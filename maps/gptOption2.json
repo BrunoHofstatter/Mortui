@@ -1,0 +1,516 @@
+{
+  "version": 1,
+  "width": 268,
+  "height": 199,
+  "next_id": 70,
+  "rooms": {
+    "a": {
+      "name": "Music Room",
+      "color": [
+        178,
+        64,
+        64
+      ]
+    },
+    "b": {
+      "name": "Ballroom",
+      "color": [
+        64,
+        120,
+        178
+      ]
+    },
+    "c": {
+      "name": "Dining room",
+      "color": [
+        88,
+        160,
+        80
+      ]
+    },
+    "d": {
+      "name": "Kitchen",
+      "color": [
+        190,
+        140,
+        50
+      ]
+    },
+    "e": {
+      "name": "Trophy room",
+      "color": [
+        140,
+        80,
+        170
+      ]
+    },
+    "f": {
+      "name": "Reception hal",
+      "color": [
+        60,
+        160,
+        160
+      ]
+    },
+    "g": {
+      "name": "Library",
+      "color": [
+        200,
+        100,
+        140
+      ]
+    },
+    "h": {
+      "name": "Garden",
+      "color": [
+        120,
+        120,
+        60
+      ]
+    },
+    "i": {
+      "name": "Taxidermy room",
+      "color": [
+        90,
+        90,
+        190
+      ]
+    },
+    "j": {
+      "name": "Master bedroom",
+      "color": [
+        170,
+        110,
+        80
+      ]
+    },
+    "k": {
+      "name": "Alchemy lab",
+      "color": [
+        70,
+        140,
+        110
+      ]
+    }
+  },
+  "objects": [
+    {
+      "id": 4,
+      "type": "door",
+      "x": 178,
+      "y": 162,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 5,
+      "type": "barricade",
+      "x": 175,
+      "y": 170,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 6,
+      "type": "barricade",
+      "x": 156,
+      "y": 147,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 8,
+      "type": "barricade",
+      "x": 147,
+      "y": 183,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 9,
+      "type": "perk_station",
+      "x": 172,
+      "y": 168,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 11,
+      "type": "armor_station",
+      "x": 126,
+      "y": 177,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 12,
+      "type": "lucky_chest",
+      "x": 126,
+      "y": 154,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 13,
+      "type": "door",
+      "x": 224,
+      "y": 90,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 14,
+      "type": "door",
+      "x": 197,
+      "y": 68,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 15,
+      "type": "player_start",
+      "x": 147,
+      "y": 164,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 16,
+      "type": "clue",
+      "x": 169,
+      "y": 179,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 17,
+      "type": "clue",
+      "x": 130,
+      "y": 153,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 18,
+      "type": "clue",
+      "x": 135,
+      "y": 156,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 19,
+      "type": "clue",
+      "x": 123,
+      "y": 174,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 20,
+      "type": "clue",
+      "x": 126,
+      "y": 179,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 27,
+      "type": "door",
+      "x": 91,
+      "y": 145,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 28,
+      "type": "perk_station",
+      "x": 105,
+      "y": 153,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 29,
+      "type": "door",
+      "x": 116,
+      "y": 164,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 30,
+      "type": "barricade",
+      "x": 81,
+      "y": 183,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 32,
+      "type": "barricade",
+      "x": 59,
+      "y": 174,
+      "rot": 3,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 34,
+      "type": "barricade",
+      "x": 85,
+      "y": 149,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 35,
+      "type": "barricade",
+      "x": 113,
+      "y": 172,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 36,
+      "type": "armor_station",
+      "x": 70,
+      "y": 159,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 37,
+      "type": "lucky_chest",
+      "x": 66,
+      "y": 179,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 38,
+      "type": "clue",
+      "x": 69,
+      "y": 167,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 44,
+      "type": "clue",
+      "x": 111,
+      "y": 174,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 45,
+      "type": "clue",
+      "x": 111,
+      "y": 155,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 47,
+      "type": "clue",
+      "x": 95,
+      "y": 178,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 48,
+      "type": "gate",
+      "x": 144,
+      "y": 149,
+      "rot": 0,
+      "props": {
+        "open_round": 10
+      }
+    },
+    {
+      "id": 49,
+      "type": "clue",
+      "x": 170,
+      "y": 161,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 50,
+      "type": "clue",
+      "x": 158,
+      "y": 179,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 51,
+      "type": "clue",
+      "x": 123,
+      "y": 158,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 52,
+      "type": "clue",
+      "x": 91,
+      "y": 163,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 55,
+      "type": "clue",
+      "x": 75,
+      "y": 164,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 56,
+      "type": "clue",
+      "x": 88,
+      "y": 169,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 57,
+      "type": "clue",
+      "x": 79,
+      "y": 170,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 58,
+      "type": "clue",
+      "x": 62,
+      "y": 161,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 59,
+      "type": "clue",
+      "x": 74,
+      "y": 180,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 60,
+      "type": "clue",
+      "x": 88,
+      "y": 154,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 61,
+      "type": "door",
+      "x": 119,
+      "y": 74,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 62,
+      "type": "gate",
+      "x": 144,
+      "y": 73,
+      "rot": 0,
+      "props": {
+        "open_round": 10
+      }
+    },
+    {
+      "id": 64,
+      "type": "door",
+      "x": 156,
+      "y": 41,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 66,
+      "type": "door",
+      "x": 137,
+      "y": 25,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 67,
+      "type": "door",
+      "x": 89,
+      "y": 84,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 68,
+      "type": "door",
+      "x": 46,
+      "y": 74,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 69,
+      "type": "door",
+      "x": 92,
+      "y": 44,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    }
+  ]
+}

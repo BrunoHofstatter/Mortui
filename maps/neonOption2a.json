@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "width": 364,
+  "height": 212,
+  "next_id": 15,
+  "rooms": {
+    "a": {
+      "name": "Music Room",
+      "color": [
+        178,
+        64,
+        64
+      ]
+    },
+    "b": {
+      "name": "Ballroom",
+      "color": [
+        64,
+        120,
+        178
+      ]
+    },
+    "c": {
+      "name": "Dining Room",
+      "color": [
+        88,
+        160,
+        80
+      ]
+    },
+    "d": {
+      "name": "Kitchen",
+      "color": [
+        190,
+        140,
+        50
+      ]
+    },
+    "e": {
+      "name": "Trophy Room",
+      "color": [
+        140,
+        80,
+        170
+      ]
+    },
+    "f": {
+      "name": "Reception Hall",
+      "color": [
+        60,
+        160,
+        160
+      ]
+    },
+    "g": {
+      "name": "Library",
+      "color": [
+        200,
+        100,
+        140
+      ]
+    },
+    "h": {
+      "name": "Garden",
+      "color": [
+        120,
+        120,
+        60
+      ]
+    },
+    "i": {
+      "name": "Taxidermy Room",
+      "color": [
+        90,
+        90,
+        190
+      ]
+    },
+    "j": {
+      "name": "Master Bedroom",
+      "color": [
+        170,
+        110,
+        80
+      ]
+    },
+    "k": {
+      "name": "Alchemy Lab",
+      "color": [
+        70,
+        140,
+        110
+      ]
+    }
+  },
+  "objects": [
+    {
+      "id": 1,
+      "type": "player_start",
+      "x": 268,
+      "y": 105,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 2,
+      "type": "door",
+      "x": 266,
+      "y": 89,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 3,
+      "type": "door",
+      "x": 266,
+      "y": 123,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 4,
+      "type": "door",
+      "x": 306,
+      "y": 58,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 5,
+      "type": "door",
+      "x": 233,
+      "y": 55,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 6,
+      "type": "door",
+      "x": 136,
+      "y": 71,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 7,
+      "type": "door",
+      "x": 127,
+      "y": 55,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 8,
+      "type": "door",
+      "x": 86,
+      "y": 106,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 9,
+      "type": "door",
+      "x": 44,
+      "y": 151,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 10,
+      "type": "door",
+      "x": 127,
+      "y": 153,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 11,
+      "type": "door",
+      "x": 233,
+      "y": 153,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 12,
+      "type": "door",
+      "x": 136,
+      "y": 141,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 13,
+      "type": "gate",
+      "x": 244,
+      "y": 103,
+      "rot": 1,
+      "props": {
+        "open_round": 10
+      }
+    },
+    {
+      "id": 14,
+      "type": "gate",
+      "x": 156,
+      "y": 103,
+      "rot": 1,
+      "props": {
+        "open_round": 10
+      }
+    }
+  ]
+}

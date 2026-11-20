@@ -102,7 +102,7 @@ Coins per hit are the same on both difficulties. But since Hard mode enemies hav
 - **Symbols** for the lucky chest, perk stations, armor stations, machines and the power switch appear only **after the player has seen them**.
 
 ### Barricades
-- Closets in the walls covered by planks with gaps between them. Barricades are **2–4 tiles wide**, and each tile has its own planks (**2 per tile** *(assumed)*).
+- Closets in the walls covered by planks with gaps between them. Barricades are **2–4 tiles wide**, and each tile has its own planks (**2 per tile**).
 - **Breaking through:** creatures break planks **one at a time**, tile by tile. A creature needs a **2-tile-wide opening** to get out, so it must break **4 planks**. Wider barricades let **more creatures through at once** (4 wide = 2 side by side).
 - Creatures spawn **inside** barricades, break the planks with **melee attacks**, then come out and chase the player.
 - Once a creature **leaves** a barricade it "falls down a step" and can **never go back in**.
@@ -113,7 +113,7 @@ Coins per hit are the same on both difficulties. But since Hard mode enemies hav
   2. it is within a set radius of the player (radius **TBD**).
   - **Fallback:** if no barricade meets both rules (e.g. the player is in a hallway), the **nearest** unlocked barricades are used instead (how many → balance value). This keeps rounds from getting stuck.
 - **Stragglers:** creatures that end up far away simply keep following the player across the map. No despawning.
-- **Repairing:** hold E near a broken barricade. After a **1.5 s** wind-up it repairs **one plank every 0.8 s** *(assumed: per plank, not per tile)* and pays coins per plank (both times → balance file).
+- **Repairing:** hold E near a broken barricade. After a **1.5 s** wind-up it repairs **one plank every 0.8 s** and pays coins per plank (both times → balance file).
   - Wider barricades have more planks, so they take longer to fix and pay more in total.
   - You **cannot repair** while **any creature is inside** that barricade. This prevents repair farming (including knocking a creature back with the knife to repair).
   - Holding E locks onto that barricade. You can move and shoot while repairing. Leaving range stops the repair but keeps plank progress.
