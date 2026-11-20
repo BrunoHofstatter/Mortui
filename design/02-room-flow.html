@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mortui room flow</title>
+<style>
+  :root { color-scheme: light dark; }
+  .wrap { font-family: var(--font-sans, system-ui, sans-serif); color: var(--foreground, #222); }
+  svg { width: 100%; height: auto; display: block; }
+  .edge { stroke: var(--muted-foreground, #888); stroke-width: 2; }
+  .gate { stroke-dasharray: 6 5; }
+  .name { font-size: 14px; font-weight: 600; fill: var(--foreground, #222); }
+  .sub  { font-size: 11px; fill: var(--muted-foreground, #777); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; margin-top: 8px; color: var(--muted-foreground, #777); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<svg viewBox="0 0 860 350" id="g" role="img" aria-label="Room connection graph"></svg>
+<div class="legend" id="legend"></div>
+</div>
+<script>
+const C = d => `var(--chart-${d+1}, ${['#c0392b','#e67e22','#d4a017','#3b82a0','#7b5ea7'][d]})`;
+const rooms = {
+  kitchen:   {n:'Kitchen',        x:650, y:40,  d:2},
+  garden:    {n:'Garden',         x:420, y:120, d:2},
+  dining:    {n:'Dining Room',    x:650, y:120, d:1},
+  master:    {n:'Master Bedroom', x:230, y:170, d:3},
+  library:   {n:'Library',        x:380, y:220, d:3},
+  ballroom:  {n:'Ballroom',       x:560, y:215, d:-1},
+  music:     {n:'Music Room',     x:770, y:215, d:0},
+  taxidermy: {n:'Taxidermy Room', x:230, y:290, d:3},
+  alchemy:   {n:'Alchemy Lab',    x:75,  y:300, d:4},
+  reception: {n:'Reception Hall', x:470, y:320, d:2},
+  trophy:    {n:'Trophy Room',    x:720, y:320, d:1},
+};
+const doors = [
+  ['music','dining'],['music','trophy'],['dining','kitchen'],['dining','garden'],
+  ['garden','library'],['garden','master'],['master','taxidermy'],['taxidermy','alchemy'],
+  ['taxidermy','reception'],['reception','trophy'],['reception','library'],
+];
+const gates = [['music','ballroom'],['library','ballroom']];
+const svg = document.getElementById('g'), NS = 'http://www.w3.org/2000/svg';
+const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+for (const [a,b] of doors) el('line',{x1:rooms[a].x,y1:rooms[a].y,x2:rooms[b].x,y2:rooms[b].y,class:'edge'});
+for (const [a,b] of gates) el('line',{x1:rooms[a].x,y1:rooms[a].y,x2:rooms[b].x,y2:rooms[b].y,class:'edge gate'});
+const sub = d => d < 0 ? 'opens round 10' : d === 0 ? 'START' : d === 1 ? '1 door' : d + ' doors';
+for (const k in rooms) {
+  const r = rooms[k], w = 132, h = 46;
+  const col = r.d < 0 ? 'var(--muted-foreground, #888)' : C(r.d);
+  const box = el('rect',{x:r.x-w/2,y:r.y-h/2,width:w,height:h,rx:7,'stroke-width':2});
+  box.style.stroke = col;
+  box.style.fill = r.d < 0 ? 'var(--background, #fff)' : `color-mix(in srgb, ${col} 22%, var(--background, #fff))`;
+  if (r.d < 0) box.setAttribute('stroke-dasharray','6 5');
+  const t1 = el('text',{x:r.x,y:r.y-3,'text-anchor':'middle',class:'name'}); t1.textContent = r.n;
+  const t2 = el('text',{x:r.x,y:r.y+13,'text-anchor':'middle',class:'sub'}); t2.textContent = sub(r.d);
+}
+const lg = document.getElementById('legend');
+['Start','1 door','2 doors','3 doors','4 doors'].forEach((t,i) => {
+  lg.insertAdjacentHTML('beforeend', `<span><i class="sw" style="border-color:${C(i)};background:color-mix(in srgb, ${C(i)} 22%, transparent)"></i>${t}</span>`);
+});
+lg.insertAdjacentHTML('beforeend', `<span><i class="sw" style="border-color:var(--muted-foreground,#888);border-style:dashed"></i>Ballroom gates (open at round 10)</span>`);
+</script>
+</body>
+</html>

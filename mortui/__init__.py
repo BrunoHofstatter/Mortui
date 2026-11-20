@@ -1,0 +1,1 @@
+"""Mortui game package."""
