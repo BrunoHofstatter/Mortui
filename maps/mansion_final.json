@@ -2,7 +2,7 @@
   "version": 1,
   "width": 374,
   "height": 218,
-  "next_id": 15,
+  "next_id": 116,
   "rooms": {
     "a": {
       "name": "Music Room",
@@ -231,6 +231,900 @@
       "props": {
         "open_round": 10
       }
+    },
+    {
+      "id": 15,
+      "type": "barricade",
+      "x": 310,
+      "y": 109,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 16,
+      "type": "barricade",
+      "x": 291,
+      "y": 126,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 18,
+      "type": "barricade",
+      "x": 262,
+      "y": 92,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 19,
+      "type": "barricade",
+      "x": 205,
+      "y": 78,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 20,
+      "type": "barricade",
+      "x": 214,
+      "y": 139,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 21,
+      "type": "barricade",
+      "x": 195,
+      "y": 139,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 22,
+      "type": "barricade",
+      "x": 256,
+      "y": 41,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 23,
+      "type": "barricade",
+      "x": 296,
+      "y": 78,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 24,
+      "type": "barricade",
+      "x": 258,
+      "y": 78,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 25,
+      "type": "upgrade_machine",
+      "x": 355,
+      "y": 60,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 26,
+      "type": "barricade",
+      "x": 316,
+      "y": 52,
+      "rot": 3,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 27,
+      "type": "barricade",
+      "x": 316,
+      "y": 68,
+      "rot": 3,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 28,
+      "type": "lucky_chest",
+      "x": 289,
+      "y": 95,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 29,
+      "type": "armor_station",
+      "x": 253,
+      "y": 117,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 30,
+      "type": "perk_station",
+      "x": 263,
+      "y": 124,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 31,
+      "type": "perk_station",
+      "x": 306,
+      "y": 47,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 32,
+      "type": "armor_station",
+      "x": 280,
+      "y": 44,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 33,
+      "type": "lucky_chest",
+      "x": 309,
+      "y": 69,
+      "rot": 1,
+      "props": {}
+    },
+    {
+      "id": 34,
+      "type": "barricade",
+      "x": 274,
+      "y": 177,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 35,
+      "type": "barricade",
+      "x": 319,
+      "y": 158,
+      "rot": 1,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 36,
+      "type": "barricade",
+      "x": 259,
+      "y": 140,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 37,
+      "type": "armor_station",
+      "x": 306,
+      "y": 172,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 38,
+      "type": "perk_station",
+      "x": 248,
+      "y": 169,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 39,
+      "type": "lucky_chest",
+      "x": 295,
+      "y": 143,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 40,
+      "type": "barricade",
+      "x": 182,
+      "y": 188,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 41,
+      "type": "barricade",
+      "x": 202,
+      "y": 183,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 42,
+      "type": "barricade",
+      "x": 162,
+      "y": 183,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 43,
+      "type": "lucky_chest",
+      "x": 138,
+      "y": 168,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 44,
+      "type": "armor_station",
+      "x": 225,
+      "y": 168,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 45,
+      "type": "perk_station",
+      "x": 157,
+      "y": 150,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 46,
+      "type": "barricade",
+      "x": 112,
+      "y": 109,
+      "rot": 3,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 47,
+      "type": "barricade",
+      "x": 160,
+      "y": 125,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 48,
+      "type": "barricade",
+      "x": 148,
+      "y": 78,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 49,
+      "type": "perk_station",
+      "x": 158,
+      "y": 94,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 50,
+      "type": "power_switch",
+      "x": 121,
+      "y": 90,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 52,
+      "type": "lucky_chest",
+      "x": 185,
+      "y": 32,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 53,
+      "type": "barricade",
+      "x": 209,
+      "y": 39,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 54,
+      "type": "barricade",
+      "x": 229,
+      "y": 71,
+      "rot": 2,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 55,
+      "type": "barricade",
+      "x": 173,
+      "y": 71,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 56,
+      "type": "barricade",
+      "x": 162,
+      "y": 39,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 57,
+      "type": "perk_station",
+      "x": 140,
+      "y": 48,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 58,
+      "type": "perk_station",
+      "x": 231,
+      "y": 48,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 59,
+      "type": "specialis_machine",
+      "x": 234,
+      "y": 89,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 61,
+      "type": "armor_station",
+      "x": 68,
+      "y": 47,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 62,
+      "type": "barricade",
+      "x": 94,
+      "y": 45,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 63,
+      "type": "barricade",
+      "x": 64,
+      "y": 81,
+      "rot": 3,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 64,
+      "type": "barricade",
+      "x": 110,
+      "y": 81,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 65,
+      "type": "perk_station",
+      "x": 108,
+      "y": 68,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 66,
+      "type": "perk_station",
+      "x": 97,
+      "y": 128,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 67,
+      "type": "armor_station",
+      "x": 111,
+      "y": 142,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 68,
+      "type": "barricade",
+      "x": 75,
+      "y": 125,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 69,
+      "type": "barricade",
+      "x": 79,
+      "y": 174,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 70,
+      "type": "barricade",
+      "x": 100,
+      "y": 174,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 71,
+      "type": "barricade",
+      "x": 64,
+      "y": 151,
+      "rot": 3,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 72,
+      "type": "lucky_chest",
+      "x": 75,
+      "y": 91,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 73,
+      "type": "lucky_chest",
+      "x": 67,
+      "y": 164,
+      "rot": 1,
+      "props": {}
+    },
+    {
+      "id": 74,
+      "type": "power_switch",
+      "x": 67,
+      "y": 66,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 75,
+      "type": "power_switch",
+      "x": 90,
+      "y": 172,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 76,
+      "type": "armor_station",
+      "x": 9,
+      "y": 145,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 77,
+      "type": "armor_station",
+      "x": 9,
+      "y": 170,
+      "rot": 0,
+      "props": {
+        "piece": "helmet",
+        "tier": "weak"
+      }
+    },
+    {
+      "id": 78,
+      "type": "perk_station",
+      "x": 32,
+      "y": 142,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 79,
+      "type": "barricade",
+      "x": 21,
+      "y": 136,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 80,
+      "type": "barricade",
+      "x": 21,
+      "y": 178,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 81,
+      "type": "clue",
+      "x": 301,
+      "y": 103,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 82,
+      "type": "clue",
+      "x": 298,
+      "y": 97,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 83,
+      "type": "clue",
+      "x": 258,
+      "y": 95,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 84,
+      "type": "clue",
+      "x": 263,
+      "y": 103,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 85,
+      "type": "clue",
+      "x": 253,
+      "y": 104,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 86,
+      "type": "clue",
+      "x": 253,
+      "y": 120,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 87,
+      "type": "clue",
+      "x": 261,
+      "y": 125,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 88,
+      "type": "clue",
+      "x": 286,
+      "y": 125,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 89,
+      "type": "clue",
+      "x": 299,
+      "y": 122,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 90,
+      "type": "clue",
+      "x": 283,
+      "y": 104,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 91,
+      "type": "clue",
+      "x": 305,
+      "y": 118,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 92,
+      "type": "clue",
+      "x": 308,
+      "y": 115,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 93,
+      "type": "clue",
+      "x": 306,
+      "y": 103,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 94,
+      "type": "clue",
+      "x": 285,
+      "y": 95,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 95,
+      "type": "clue",
+      "x": 305,
+      "y": 144,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 96,
+      "type": "clue",
+      "x": 318,
+      "y": 164,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 97,
+      "type": "clue",
+      "x": 248,
+      "y": 149,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 98,
+      "type": "clue",
+      "x": 267,
+      "y": 142,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 99,
+      "type": "clue",
+      "x": 283,
+      "y": 142,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 100,
+      "type": "clue",
+      "x": 262,
+      "y": 176,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 101,
+      "type": "clue",
+      "x": 294,
+      "y": 176,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 102,
+      "type": "clue",
+      "x": 295,
+      "y": 161,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 103,
+      "type": "clue",
+      "x": 288,
+      "y": 77,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 104,
+      "type": "clue",
+      "x": 307,
+      "y": 74,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 105,
+      "type": "clue",
+      "x": 310,
+      "y": 50,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 106,
+      "type": "clue",
+      "x": 304,
+      "y": 44,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 107,
+      "type": "clue",
+      "x": 290,
+      "y": 44,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 108,
+      "type": "clue",
+      "x": 265,
+      "y": 44,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 109,
+      "type": "clue",
+      "x": 250,
+      "y": 48,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 110,
+      "type": "clue",
+      "x": 248,
+      "y": 71,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 111,
+      "type": "clue",
+      "x": 254,
+      "y": 77,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 112,
+      "type": "clue",
+      "x": 267,
+      "y": 78,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 113,
+      "type": "clue",
+      "x": 268,
+      "y": 57,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 114,
+      "type": "clue",
+      "x": 297,
+      "y": 47,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 115,
+      "type": "clue",
+      "x": 259,
+      "y": 48,
+      "rot": 0,
+      "props": {}
     }
   ]
 }

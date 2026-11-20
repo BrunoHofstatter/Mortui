@@ -1,0 +1,616 @@
+{
+  "version": 1,
+  "width": 374,
+  "height": 218,
+  "next_id": 53,
+  "rooms": {
+    "a": {
+      "name": "Music Room",
+      "color": [
+        178,
+        64,
+        64
+      ]
+    },
+    "b": {
+      "name": "Ballroom",
+      "color": [
+        64,
+        120,
+        178
+      ]
+    },
+    "c": {
+      "name": "Dining Room",
+      "color": [
+        88,
+        160,
+        80
+      ]
+    },
+    "d": {
+      "name": "Kitchen",
+      "color": [
+        190,
+        140,
+        50
+      ]
+    },
+    "e": {
+      "name": "Trophy Room",
+      "color": [
+        140,
+        80,
+        170
+      ]
+    },
+    "f": {
+      "name": "Reception Hall",
+      "color": [
+        60,
+        160,
+        160
+      ]
+    },
+    "g": {
+      "name": "Library",
+      "color": [
+        200,
+        100,
+        140
+      ]
+    },
+    "h": {
+      "name": "Garden",
+      "color": [
+        120,
+        120,
+        60
+      ]
+    },
+    "i": {
+      "name": "Taxidermy Room",
+      "color": [
+        90,
+        90,
+        190
+      ]
+    },
+    "j": {
+      "name": "Master Bedroom",
+      "color": [
+        170,
+        110,
+        80
+      ]
+    },
+    "k": {
+      "name": "Alchemy Lab",
+      "color": [
+        70,
+        140,
+        110
+      ]
+    }
+  },
+  "objects": [
+    {
+      "id": 1,
+      "type": "player_start",
+      "x": 275,
+      "y": 109,
+      "rot": 0,
+      "props": {}
+    },
+    {
+      "id": 2,
+      "type": "door",
+      "x": 273,
+      "y": 93,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 3,
+      "type": "door",
+      "x": 273,
+      "y": 127,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 4,
+      "type": "door",
+      "x": 318,
+      "y": 59,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 5,
+      "type": "door",
+      "x": 239,
+      "y": 56,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 6,
+      "type": "door",
+      "x": 138,
+      "y": 71,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 7,
+      "type": "door",
+      "x": 128,
+      "y": 56,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 8,
+      "type": "door",
+      "x": 86,
+      "y": 110,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 9,
+      "type": "door",
+      "x": 43,
+      "y": 156,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 10,
+      "type": "door",
+      "x": 128,
+      "y": 159,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 11,
+      "type": "door",
+      "x": 239,
+      "y": 159,
+      "rot": 1,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 12,
+      "type": "door",
+      "x": 138,
+      "y": 149,
+      "rot": 0,
+      "props": {
+        "price": 750
+      }
+    },
+    {
+      "id": 13,
+      "type": "gate",
+      "x": 252,
+      "y": 107,
+      "rot": 1,
+      "props": {
+        "open_round": 10
+      }
+    },
+    {
+      "id": 14,
+      "type": "gate",
+      "x": 160,
+      "y": 107,
+      "rot": 1,
+      "props": {
+        "open_round": 10
+      }
+    },
+    {
+      "id": 15,
+      "type": "barricade",
+      "x": 287,
+      "y": 92,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 16,
+      "type": "barricade",
+      "x": 262,
+      "y": 126,
+      "rot": 2,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 17,
+      "type": "barricade",
+      "x": 262,
+      "y": 92,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 18,
+      "type": "barricade",
+      "x": 204,
+      "y": 78,
+      "rot": 0,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 19,
+      "type": "barricade",
+      "x": 204,
+      "y": 140,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 20,
+      "type": "barricade",
+      "x": 195,
+      "y": 79,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 21,
+      "type": "barricade",
+      "x": 215,
+      "y": 139,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 22,
+      "type": "barricade",
+      "x": 277,
+      "y": 41,
+      "rot": 0,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 23,
+      "type": "barricade",
+      "x": 297,
+      "y": 41,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 24,
+      "type": "barricade",
+      "x": 293,
+      "y": 78,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 25,
+      "type": "barricade",
+      "x": 339,
+      "y": 43,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 26,
+      "type": "barricade",
+      "x": 328,
+      "y": 77,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 27,
+      "type": "barricade",
+      "x": 262,
+      "y": 177,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 28,
+      "type": "barricade",
+      "x": 290,
+      "y": 177,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 29,
+      "type": "barricade",
+      "x": 292,
+      "y": 140,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 30,
+      "type": "barricade",
+      "x": 319,
+      "y": 159,
+      "rot": 1,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 31,
+      "type": "barricade",
+      "x": 182,
+      "y": 188,
+      "rot": 2,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 32,
+      "type": "barricade",
+      "x": 182,
+      "y": 147,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 33,
+      "type": "barricade",
+      "x": 138,
+      "y": 170,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 34,
+      "type": "barricade",
+      "x": 224,
+      "y": 170,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 35,
+      "type": "barricade",
+      "x": 112,
+      "y": 108,
+      "rot": 3,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 36,
+      "type": "barricade",
+      "x": 160,
+      "y": 91,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 37,
+      "type": "barricade",
+      "x": 160,
+      "y": 126,
+      "rot": 1,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 38,
+      "type": "barricade",
+      "x": 184,
+      "y": 29,
+      "rot": 0,
+      "props": {
+        "width": 4
+      }
+    },
+    {
+      "id": 39,
+      "type": "barricade",
+      "x": 139,
+      "y": 45,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 40,
+      "type": "barricade",
+      "x": 165,
+      "y": 71,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 41,
+      "type": "barricade",
+      "x": 205,
+      "y": 67,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 42,
+      "type": "barricade",
+      "x": 78,
+      "y": 174,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 43,
+      "type": "barricade",
+      "x": 98,
+      "y": 174,
+      "rot": 2,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 44,
+      "type": "barricade",
+      "x": 64,
+      "y": 157,
+      "rot": 3,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 45,
+      "type": "barricade",
+      "x": 114,
+      "y": 147,
+      "rot": 1,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 46,
+      "type": "barricade",
+      "x": 92,
+      "y": 45,
+      "rot": 0,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 47,
+      "type": "barricade",
+      "x": 64,
+      "y": 79,
+      "rot": 3,
+      "props": {
+        "width": 3
+      }
+    },
+    {
+      "id": 48,
+      "type": "barricade",
+      "x": 110,
+      "y": 67,
+      "rot": 1,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 49,
+      "type": "barricade",
+      "x": 99,
+      "y": 93,
+      "rot": 2,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 50,
+      "type": "barricade",
+      "x": 21,
+      "y": 136,
+      "rot": 0,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 51,
+      "type": "barricade",
+      "x": 0,
+      "y": 157,
+      "rot": 3,
+      "props": {
+        "width": 2
+      }
+    },
+    {
+      "id": 52,
+      "type": "barricade",
+      "x": 21,
+      "y": 178,
+      "rot": 2,
+      "props": {
+        "width": 2
+      }
+    }
+  ]
+}
