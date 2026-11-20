@@ -4,7 +4,8 @@ Run from the project folder:
     py map_editor.py               opens (or creates) maps/mansion
     py map_editor.py maps/other    opens (or creates) another map
 
-Controls are listed in the left panel of the editor.
+Controls are listed in the left panel of the editor. Several maps can be
+open at once (tabs); copy / paste works between them.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from mortui.mapdata import (  # noqa: E402
 LEFT_W = 240
 RIGHT_W = 330
 STATUS_H = 26
+TAB_H = 28
 ROOM_ROWS = 9
 ZOOMS = [2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48]
 MAX_UNDO = 300
@@ -120,7 +122,11 @@ HELP_LINES = [
     "[ ]: barricade width (2-4)",
     "Wheel: zoom    Middle / Space drag: pan",
     "Arrows: pan    Ctrl+Z / Ctrl+Y: undo / redo",
-    "Ctrl+O: open another map / save as",
+    "Ctrl+C / X / V: copy, cut, paste",
+    "Pasting: R rotate, H / J flip, Esc cancel",
+    "Ctrl+O: open map in a new tab",
+    "Ctrl+Tab: next tab    Ctrl+W: close tab",
+    "Home: fit map    L: link view of all tabs",
 ]
 
 
@@ -151,6 +157,22 @@ def norm_rect(a, b):
     return x0, y0, x1 - x0 + 1, y1 - y0 + 1
 
 
+class Doc:
+    """One open map = one tab. Its fields are reached through Editor
+    properties (self.map, self.zoom, ...) that point at the current tab."""
+
+
+# Everything that belongs to one map. Editor.<name> reads/writes the
+# current tab's value (properties are added after the Editor class).
+DOC_FIELDS = ("map", "path", "tile_surface", "labels", "selected", "region", "undo_stack", "redo_stack",
+              "pending", "stroke_changed", "dirty", "issues", "issues_scroll", "rooms_scroll",
+              "active_room", "zoom", "cam_x", "cam_y", "flash")
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 class Editor:
     def __init__(self, path: str):
         pygame.init()
@@ -172,50 +194,38 @@ class Editor:
         self.f_obj = font(11, True)
         self.text_cache: dict = {}
 
-        self.path = path
-        if os.path.exists(path + ".json") and os.path.exists(path + ".txt"):
-            self.map = MapData.load(path)
-            self.say(f"Loaded {os.path.relpath(path, HERE)}")
-        else:
-            self.map = MapData(200, 150)
-            self.say("New map (200 x 150). Save with Ctrl+S")
-
         self.tool = "wall"
         self.place_rot = 0
         self.barricade_width = 3                # width for new barricades ([ and ])
-        self.active_room = min(self.map.rooms) if self.map.rooms else None
-        self.selected: set[int] = set()
-        self.region = None                      # (x, y, w, h) area selection
         self.drag = None
         self.space = False
         self.mouse = (0, 0)
         self.show_grid = True
         self.show_screen = False
         self.show_player = False
-        self.rooms_scroll = 0
-        self.issues = None
-        self.issues_scroll = 0
-        self.flash = None
         self.focus = None                       # focused text field id
         self.buffer = ""
         self.focus_commit = None
         self.focus_numeric = False
         self.widgets = []
-        self.undo_stack, self.redo_stack = [], []
-        self.pending = None
-        self.stroke_changed = False
-        self.dirty = False
         self.quit_dialog = False
+        self.close_dialog = None                # tab waiting for "save before closing?"
         self.maps_dialog = False                # Ctrl+O: open / save as
-        self.pending_open = None                # map waiting for "discard changes?" answer
         self.save_as_name = ""
         self.running = True
-        self.labels = {}
+        self.msg, self.msg_time = "", 0.0
+        self.docs: list[Doc] = []               # open maps (tabs)
+        self.doc: Doc | None = None             # current tab
+        self.linked = False                     # L: all tabs share one camera
+        self.clipboard = None                   # shared by all tabs
+        self.paste = None                       # paste in progress (follows the mouse)
 
-        self.zoom = 6
-        self.cam_x = self.cam_y = 0.0
-        self.rebuild_surface()
-        self.center_on(self.map.width / 2, self.map.height / 2)
+        if os.path.exists(path + ".json") and os.path.exists(path + ".txt"):
+            self.add_doc(path, MapData.load(path))
+            self.say(f"Loaded {os.path.relpath(path, HERE)}")
+        else:
+            self.add_doc(path, MapData(200, 150))
+            self.say("New map (200 x 150). Save with Ctrl+S")
 
     # ------------------------------------------------------------------
     # Helpers
@@ -258,7 +268,7 @@ class Editor:
 
     def canvas_rect(self):
         w, h = self.screen.get_size()
-        return pygame.Rect(LEFT_W, 0, max(50, w - LEFT_W - RIGHT_W), max(50, h - STATUS_H))
+        return pygame.Rect(LEFT_W, TAB_H, max(50, w - LEFT_W - RIGHT_W), max(50, h - STATUS_H - TAB_H))
 
     def tile_to_screen(self, tx, ty):
         cr = self.canvas_rect()
@@ -384,7 +394,7 @@ class Editor:
     # ------------------------------------------------------------------
     @property
     def modal(self):
-        return self.quit_dialog or self.maps_dialog
+        return self.quit_dialog or self.maps_dialog or self.close_dialog is not None
 
     def maps_dir(self):
         return os.path.dirname(self.path)
@@ -401,49 +411,98 @@ class Editor:
 
     def open_maps_dialog(self):
         self.commit_focus()
-        self.cancel_drag() if self.drag else None
+        if self.drag:
+            self.cancel_drag()
         self.maps_dialog = True
-        self.pending_open = None
         self.save_as_name = ""
 
     def close_maps_dialog(self):
         self.commit_focus()
         self.maps_dialog = False
-        self.pending_open = None
 
-    def load_map(self, base):
+    # ---- tabs --------------------------------------------------------
+    def add_doc(self, path, m):
+        """Open map m (saved at path) in a new tab and switch to it."""
+        d = Doc()
+        d.map, d.path = m, path
+        d.selected, d.region = set(), None
+        d.undo_stack, d.redo_stack = [], []
+        d.pending, d.stroke_changed, d.dirty = None, False, False
+        d.issues, d.issues_scroll, d.rooms_scroll = None, 0, 0
+        d.active_room = min(m.rooms) if m.rooms else None
+        d.zoom, d.cam_x, d.cam_y, d.flash = 6, 0.0, 0.0, None
+        d.labels, d.tile_surface = {}, None
+        prev = self.doc
+        if self.drag:
+            self.cancel_drag()
+        self.commit_focus()
+        self.docs.append(d)
+        self.doc = d
+        self.rebuild_surface()
+        if self.linked and prev is not None:
+            d.zoom, d.cam_x, d.cam_y = prev.zoom, prev.cam_x, prev.cam_y
+        else:
+            self.fit_view()
+        return d
+
+    def switch_to(self, doc):
+        if doc is self.doc or doc not in self.docs:
+            return
+        self.commit_focus()
+        if self.drag:
+            self.cancel_drag()
+        prev = self.doc
+        self.doc = doc
+        if self.linked and prev is not None:
+            doc.zoom, doc.cam_x, doc.cam_y = prev.zoom, prev.cam_x, prev.cam_y
+
+    def next_tab(self, step):
+        if len(self.docs) > 1:
+            i = self.docs.index(self.doc)
+            self.switch_to(self.docs[(i + step) % len(self.docs)])
+
+    def close_tab(self, doc=None):
+        doc = doc or self.doc
+        if len(self.docs) == 1:
+            self.say("This is the only open map. Open another one first (Ctrl+O).")
+            return
+        if doc.dirty:
+            self.commit_focus()
+            self.close_dialog = doc
+            return
+        self.remove_doc(doc)
+
+    def remove_doc(self, doc):
+        self.close_dialog = None
+        i = self.docs.index(doc)
+        if doc is self.doc:
+            self.switch_to(self.docs[i + 1] if i + 1 < len(self.docs) else self.docs[i - 1])
+        self.docs.remove(doc)
+
+    def save_doc(self, doc):
+        cur = self.doc
+        self.doc = doc
+        try:
+            self.save()
+        finally:
+            self.doc = cur
+
+    def request_open(self, name):
+        """Open a map from the maps folder in a new tab (or switch to its tab)."""
+        base = os.path.join(self.maps_dir(), name)
+        for d in self.docs:
+            if same_path(d.path, base):
+                self.switch_to(d)
+                self.close_maps_dialog()
+                return
         try:
             m = MapData.load(base)
-        except Exception as ex:  # bad file: keep the current map
-            self.say(f"Could not open {os.path.basename(base)}: {ex}")
-            return False
-        self.map = m
-        self.path = base
-        self.selected.clear()
-        self.region = None
-        self.drag = None
-        self.undo_stack.clear()
-        self.redo_stack.clear()
-        self.pending = None
-        self.dirty = False
-        self.issues = None
-        self.issues_scroll = 0
-        self.rooms_scroll = 0
-        self.active_room = min(m.rooms) if m.rooms else None
-        self.rebuild_surface()
-        self.center_on(m.width / 2, m.height / 2)
-        self.say(f"Opened {os.path.relpath(base, HERE)}")
-        return True
-
-    def request_open(self, name, discard=False):
-        if os.path.join(self.maps_dir(), name) == self.path and not discard:
-            self.close_maps_dialog()
+        except Exception as ex:  # bad file: keep everything as it is
+            self.say(f"Could not open {name}: {ex}")
             return
-        if self.dirty and not discard:
-            self.pending_open = name
-            return
-        if self.load_map(os.path.join(self.maps_dir(), name)):
-            self.close_maps_dialog()
+        self.add_doc(base, m)
+        self.close_maps_dialog()
+        self.say(f"Opened {name} in a new tab")
 
     def save_as(self, name):
         name = "".join(c for c in name.strip().replace(" ", "-") if c.isalnum() or c in "-_")
@@ -457,6 +516,211 @@ class Editor:
         self.path = base
         self.save()
         self.close_maps_dialog()
+
+    # ---- view --------------------------------------------------------
+    def fit_view(self):
+        """Zoom and center so everything drawn on the map is visible."""
+        m = self.map
+        x0 = y0 = None
+        x1 = y1 = 0
+        for y, row in enumerate(m.grid):
+            line = "".join(row)
+            core = line.strip(EMPTY)
+            if not core:
+                continue
+            lx = len(line) - len(line.lstrip(EMPTY))
+            rx = lx + len(core) - 1
+            x0 = lx if x0 is None else min(x0, lx)
+            x1 = max(x1, rx)
+            y0 = y if y0 is None else y0
+            y1 = y
+        for o in m.objects:
+            x, y, w, h = o.rect
+            x0 = x if x0 is None else min(x0, x)
+            y0 = y if y0 is None else min(y0, y)
+            x1, y1 = max(x1, x + w - 1), max(y1, y + h - 1)
+        if x0 is None:
+            x0, y0, x1, y1 = 0, 0, m.width - 1, m.height - 1
+        bw, bh = x1 - x0 + 3, y1 - y0 + 3
+        cr = self.canvas_rect()
+        fits = [z for z in ZOOMS if bw * z <= cr.w - 10 and bh * z <= cr.h - 10]
+        self.zoom = max(fits) if fits else ZOOMS[0]
+        self.center_on((x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2)
+
+    def toggle_link(self):
+        self.linked = not self.linked
+        self.say("Linked view ON: every tab shows the same spot and zoom" if self.linked
+                 else "Linked view OFF: each tab keeps its own view")
+
+    # ------------------------------------------------------------------
+    # Copy / paste (the clipboard is shared by all tabs)
+    # ------------------------------------------------------------------
+    def make_clip(self, x, y, w, h, tiles, objs):
+        m = self.map
+        used = {ch for row in tiles for ch in row if ch is not None and ch in m.rooms}
+        return {
+            "w": w, "h": h, "tiles": tiles,
+            "rooms": {L: (m.rooms[L].name, tuple(m.rooms[L].color)) for L in used},
+            "objects": [{"type": o.type, "x": o.x - x, "y": o.y - y, "rot": o.rot, "props": dict(o.props)}
+                        for o in objs],
+        }
+
+    def copy(self, cut=False):
+        m = self.map
+        if self.region:
+            x, y, w, h = self.region
+            tiles = [[None if m.get(x + i, y + j) == EMPTY else m.get(x + i, y + j) for i in range(w)]
+                     for j in range(h)]
+            objs = self.objects_in(self.region)
+        elif self.selected:
+            objs = self.selected_objects()
+            x = min(o.x for o in objs)
+            y = min(o.y for o in objs)
+            w = max(o.x + o.size[0] for o in objs) - x
+            h = max(o.y + o.size[1] for o in objs) - y
+            tiles = [[None] * w for _ in range(h)]
+        else:
+            self.say("Nothing selected. Use Select (V) and drag a box, or click objects, then Ctrl+C.")
+            return
+        self.clipboard = self.make_clip(x, y, w, h, tiles, objs)
+        what = f"{w} x {h} area" if self.region else f"{len(objs)} object{'s' if len(objs) != 1 else ''}"
+        if cut:
+            self.delete_selection()
+            self.say(f"Cut {what}. Ctrl+V to paste (in any tab)")
+        else:
+            self.say(f"Copied {what}. Ctrl+V to paste (in any tab)")
+
+    def copy_room(self, letter):
+        """Copy one room: its floor, the walls around it, obstacles in it, and its objects."""
+        m = self.map
+        cells = {(x, y) for y in range(m.height) for x in range(m.width) if m.grid[y][x] == letter}
+        if not cells:
+            self.say("That room has no floor to copy")
+            return
+        solid = (WALL, OBSTACLE_SOLID, OBSTACLE_LOW)
+        extra = set()
+        for x, y in cells:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    n = (x + dx, y + dy)
+                    if n not in cells and m.get(*n) in solid:
+                        extra.add(n)
+        # obstacles bigger than 1 tile: take the whole connected block
+        queue = deque(t for t in extra if m.get(*t) != WALL)
+        while queue:
+            x, y = queue.popleft()
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n not in extra and n not in cells and m.get(*n) in (OBSTACLE_SOLID, OBSTACLE_LOW):
+                    extra.add(n)
+                    queue.append(n)
+        cells |= extra
+        objs = [o for o in m.objects
+                if m.object_room(o) == letter or (o.type in ("door", "gate") and letter in m.door_rooms(o))]
+        pts = list(cells) + [t for o in objs for t in o.tiles()]
+        x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
+        x1, y1 = max(p[0] for p in pts), max(p[1] for p in pts)
+        w, h = x1 - x0 + 1, y1 - y0 + 1
+        tiles = [[None] * w for _ in range(h)]
+        for x, y in cells:
+            tiles[y - y0][x - x0] = m.grid[y][x]
+        self.clipboard = self.make_clip(x0, y0, w, h, tiles, objs)
+        self.say(f"Copied room '{m.room_name(letter)}' ({w} x {h}, {len(objs)} objects). Ctrl+V to paste")
+
+    def start_paste(self):
+        if not self.clipboard:
+            self.say("Clipboard is empty. Copy something first (Ctrl+C)")
+            return
+        c = self.clipboard
+        self.paste = {"clip": {"w": c["w"], "h": c["h"], "tiles": [row[:] for row in c["tiles"]],
+                               "rooms": dict(c["rooms"]),
+                               "objects": [dict(o, props=dict(o["props"])) for o in c["objects"]]},
+                      "surf": None}
+        if self.drag:
+            self.cancel_drag()
+        self.say("Pasting: click to place.  R rotate,  H / J flip,  Esc or right click cancels")
+
+    @staticmethod
+    def _obj_size(od):
+        return MapObject(0, od["type"], 0, 0, od["rot"], od["props"]).size
+
+    def transform_paste(self, how):
+        c = self.paste["clip"]
+        w, h, t = c["w"], c["h"], c["tiles"]
+        for od in c["objects"]:
+            ow, oh = self._obj_size(od)
+            rots = OBJECT_TYPES[od["type"]]["rotations"]
+            if how == "rotate":            # 90 degrees clockwise
+                od["x"], od["y"] = h - (od["y"] + oh), od["x"]
+                if rots > 1:
+                    od["rot"] = (od["rot"] + 1) % rots
+            elif how == "flip_h":
+                od["x"] = w - (od["x"] + ow)
+                if od["type"] == "barricade":
+                    od["rot"] = {1: 3, 3: 1}.get(od["rot"], od["rot"])
+            else:                          # flip_v
+                od["y"] = h - (od["y"] + oh)
+                if od["type"] == "barricade":
+                    od["rot"] = {0: 2, 2: 0}.get(od["rot"], od["rot"])
+        if how == "rotate":
+            c["tiles"] = [[t[h - 1 - nx][ny] for nx in range(h)] for ny in range(w)]
+            c["w"], c["h"] = h, w
+        elif how == "flip_h":
+            c["tiles"] = [row[::-1] for row in t]
+        else:
+            c["tiles"] = t[::-1]
+        self.paste["surf"] = None
+
+    def paste_origin(self):
+        c = self.paste["clip"]
+        mx, my = self.screen_to_tile(*self.mouse)
+        return mx - c["w"] // 2, my - c["h"] // 2
+
+    def place_paste(self):
+        c = self.paste["clip"]
+        m = self.map
+        ox, oy = self.paste_origin()
+        self.checkpoint()
+        # rooms are matched by NAME, so "Garden" stays "Garden" whatever its letter
+        by_name = {r.name.strip().lower(): L for L, r in m.rooms.items()}
+        mapping, created = {}, []
+        for L, (name, color) in c["rooms"].items():
+            key = name.strip().lower()
+            if key in by_name:
+                mapping[L] = by_name[key]
+                continue
+            nl = L if L not in m.rooms else m.free_room_letter()
+            if nl is None:
+                mapping[L] = FLOOR_NO_ROOM
+                continue
+            m.rooms[nl] = Room(nl, name, tuple(color))
+            by_name[key] = nl
+            mapping[L] = nl
+            created.append(name)
+        for j, row in enumerate(c["tiles"]):
+            for i, ch in enumerate(row):
+                if ch is not None:        # empty tiles never overwrite
+                    m.set(ox + i, oy + j, mapping.get(ch, ch))
+        has_start = any(o.type == "player_start" for o in m.objects)
+        new_ids, skipped = [], 0
+        for od in c["objects"]:
+            if od["type"] == "player_start":
+                if has_start:
+                    skipped += 1
+                    continue
+                has_start = True
+            o = m.add_object(od["type"], od["x"] + ox, od["y"] + oy, od["rot"], dict(od["props"]))
+            new_ids.append(o.id)
+        self.rebuild_surface()
+        self.paste = None
+        self.tool = "select"
+        self.region = self.clamp_rect((ox, oy, c["w"], c["h"]))
+        self.selected = set(new_ids)
+        msg = f"Pasted {c['w']} x {c['h']}"
+        if created:
+            msg += f"; new room{'s' if len(created) > 1 else ''}: {', '.join(created)}"
+        if skipped:
+            msg += "; skipped the player start (this map already has one)"
+        self.say(msg + ". Drag the yellow box to move it")
 
     # ------------------------------------------------------------------
     # Save
@@ -741,10 +1005,19 @@ class Editor:
     # ------------------------------------------------------------------
     # Events
     # ------------------------------------------------------------------
+    def dirty_docs(self):
+        return [d for d in self.docs if d.dirty]
+
+    def save_all_and_quit(self):
+        for d in self.dirty_docs():
+            self.save_doc(d)
+        self.running = False
+
     def request_quit(self):
-        if self.dirty:
+        if self.dirty_docs():
             self.commit_focus()
             self.maps_dialog = False
+            self.close_dialog = None
             self.quit_dialog = True
         else:
             self.running = False
@@ -771,12 +1044,21 @@ class Editor:
     def on_key(self, e):
         if self.quit_dialog:
             if e.key == pygame.K_y:
-                self.save()
-                self.running = False
+                self.save_all_and_quit()
             elif e.key == pygame.K_n:
                 self.running = False
             elif e.key == pygame.K_ESCAPE:
                 self.quit_dialog = False
+            return
+        if self.close_dialog is not None:
+            d = self.close_dialog
+            if e.key == pygame.K_y:
+                self.save_doc(d)
+                self.remove_doc(d)
+            elif e.key == pygame.K_n:
+                self.remove_doc(d)
+            elif e.key == pygame.K_ESCAPE:
+                self.close_dialog = None
             return
         if self.focus:
             if e.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_TAB):
@@ -795,8 +1077,23 @@ class Editor:
             return
         ctrl = e.mod & pygame.KMOD_CTRL
         if ctrl:
+            shift = e.mod & pygame.KMOD_SHIFT
             if e.key == pygame.K_o:
                 self.open_maps_dialog()
+            elif e.key == pygame.K_c:
+                self.copy()
+            elif e.key == pygame.K_x:
+                self.copy(cut=True)
+            elif e.key == pygame.K_v:
+                self.start_paste()
+            elif e.key == pygame.K_w:
+                self.close_tab()
+            elif e.key == pygame.K_TAB:
+                self.next_tab(-1 if shift else 1)
+            elif pygame.K_1 <= e.key <= pygame.K_9:
+                i = e.key - pygame.K_1
+                if i < len(self.docs):
+                    self.switch_to(self.docs[i])
             elif e.key == pygame.K_s:
                 self.save()
             elif e.key == pygame.K_z:
@@ -804,8 +1101,20 @@ class Editor:
             elif e.key == pygame.K_y:
                 self.redo()
             return
+        if self.paste:
+            if e.key == pygame.K_ESCAPE:
+                self.paste = None
+                self.say("Paste cancelled")
+                return
+            if e.key in (pygame.K_r, pygame.K_h, pygame.K_j):
+                self.transform_paste({pygame.K_r: "rotate", pygame.K_h: "flip_h", pygame.K_j: "flip_v"}[e.key])
+                return
         if e.key == pygame.K_SPACE:
             self.space = True
+        elif e.key == pygame.K_HOME:
+            self.fit_view()
+        elif e.key == pygame.K_l:
+            self.toggle_link()
         elif e.key == pygame.K_ESCAPE:
             if self.drag:
                 self.cancel_drag()
@@ -845,6 +1154,7 @@ class Editor:
 
     def set_tool(self, tool):
         self.tool = tool
+        self.paste = None
         if tool in OBJECT_TYPES:
             self.place_rot = 0
         if tool != "select":
@@ -896,6 +1206,14 @@ class Editor:
 
         if e.button == 2 or (e.button == 1 and self.space):
             self.drag = {"mode": "pan", "button": e.button}
+            return
+
+        if self.paste:
+            if e.button == 1:
+                self.place_paste()
+            elif e.button == 3:
+                self.paste = None
+                self.say("Paste cancelled")
             return
 
         if e.button == 3:
@@ -1075,8 +1393,8 @@ class Editor:
 
         def tool_btn(tid, label, hk, swatch=None):
             nonlocal y
-            self.button((x, y, w, 23), label, lambda: self.set_tool(tid), self.tool == tid, hk, swatch)
-            y += 25
+            self.button((x, y, w, 21), label, lambda: self.set_tool(tid), self.tool == tid, hk, swatch)
+            y += 23
 
         self.section(x, y, w, "TILES")
         y += 20
@@ -1111,11 +1429,15 @@ class Editor:
         self.button((x + 2 * (hw + 2), y, hw, 23), "Player F3", lambda: setattr(self, "show_player", not self.show_player),
                     self.show_player, None, font=self.f_small)
         y += 27
+        half = (w - 2) // 2
+        self.button((x, y, half, 23), "Fit map  Home", self.fit_view, font=self.f_small)
+        self.button((x + half + 2, y, half, 23), "Link tabs  L", self.toggle_link, self.linked, font=self.f_small)
+        y += 27
         self.button((x, y, hw, 23), "Save", self.save, font=self.f_small, color=GOLD if self.dirty else TEXT)
         self.button((x + hw + 2, y, hw, 23), "Undo", self.undo, font=self.f_small)
         self.button((x + 2 * (hw + 2), y, hw, 23), "Redo", self.redo, font=self.f_small)
         y += 27
-        self.button((x, y, w, 23), f"Maps: {os.path.basename(self.path)}", self.open_maps_dialog,
+        self.button((x, y, w, 23), "Open map / Save as...", self.open_maps_dialog,
                     hotkey="Ctrl+O", font=self.f_small)
         y += 31
         for line in HELP_LINES:
@@ -1151,9 +1473,11 @@ class Editor:
         room = self.map.rooms.get(self.active_room)
         if room:
             self.text("Name", (x, y + 11), self.f_small, MUTED, "midleft")
-            self.field("room_name", (x + 44, y, w - 44 - 70, 22), room.name,
+            self.field("room_name", (x + 44, y, w - 44 - 134, 22), room.name,
                        lambda v, l=room.letter: self.rename_room(l, v), placeholder="type a name")
-            self.button((x + w - 64, y, 64, 22), "Delete", lambda l=room.letter: self.delete_room(l),
+            self.button((x + w - 128, y, 60, 22), "Copy", lambda l=room.letter: self.copy_room(l),
+                        font=self.f_small)
+            self.button((x + w - 62, y, 62, 22), "Delete", lambda l=room.letter: self.delete_room(l),
                         font=self.f_small, color=ERROR)
         else:
             self.text("Select a room to paint its floor or rename it.", (x, y + 4), self.f_small, MUTED)
@@ -1202,6 +1526,21 @@ class Editor:
             self.text(self.fit(str(value), self.f, w - 92), (x + 92, y - 1), self.f, color)
             y += 20
 
+        if self.paste:
+            c = self.paste["clip"]
+            self.text("Pasting", (x, y), self.f_bold, GOLD)
+            y += 22
+            row("Size", f"{c['w']} x {c['h']} tiles")
+            row("Objects", len(c["objects"]))
+            names = ", ".join(sorted(n for n, _ in c["rooms"].values())) or "none"
+            row("Rooms", names)
+            for line in ("Click to place it.  Empty tiles don't overwrite.",
+                         "R rotate,  H flip left-right,  J flip up-down.",
+                         "Esc or right click cancels.",
+                         "You can switch tabs before placing it."):
+                self.text(line, (x, y), self.f_small, MUTED)
+                y += 16
+            return y + 4
         objs = self.selected_objects()
         if self.region:
             rx, ry, rw, rh = self.region
@@ -1209,7 +1548,9 @@ class Editor:
             row("Objects", f"{len(objs)} inside")
             self.text("Drag inside the area to move it.", (x, y), self.f_small, MUTED)
             y += 16
-            self.text("Del clears it. Esc deselects.", (x, y), self.f_small, MUTED)
+            self.text("Ctrl+C copy, Ctrl+X cut, Del clears it.", (x, y), self.f_small, MUTED)
+            y += 16
+            self.text("Esc deselects.", (x, y), self.f_small, MUTED)
             return y + 18
         if len(objs) == 1:
             o = objs[0]
@@ -1317,6 +1658,8 @@ class Editor:
             else:
                 parts.append(f"Tile {tx}, {ty} (outside map)")
         parts.append(f"Zoom {self.zoom}px")
+        if self.linked:
+            parts.append("LINKED VIEW")
         parts.append(f"Map {self.map.width} x {self.map.height}")
         if self.dirty:
             parts.append("UNSAVED")
@@ -1387,6 +1730,42 @@ class Editor:
         self.screen.blit(tmp, pos)
         if outline:
             pygame.draw.rect(self.screen, outline, (pos[0], pos[1], w * z, h * z), 2)
+
+    def draw_paste_ghost(self):
+        c = self.paste["clip"]
+        if self.paste["surf"] is None:
+            surf = pygame.Surface((c["w"], c["h"]), pygame.SRCALPHA)
+            surf.fill((0, 0, 0, 0))
+            for j, row in enumerate(c["tiles"]):
+                for i, ch in enumerate(row):
+                    if ch is None:
+                        continue
+                    if ch in TILE_COLORS:
+                        col = TILE_COLORS[ch]
+                    elif ch in c["rooms"]:
+                        col = floor_color(c["rooms"][ch][1])
+                    else:
+                        col = (220, 0, 220)
+                    surf.set_at((i, j), (*col, 255))
+            self.paste["surf"] = surf
+        ox, oy = self.paste_origin()
+        z = self.zoom
+        cr = self.canvas_rect()
+        # only scale the part that is on screen
+        i0 = max(0, int(self.cam_x) - ox)
+        j0 = max(0, int(self.cam_y) - oy)
+        i1 = min(c["w"], int(self.cam_x + cr.w / z) + 2 - ox)
+        j1 = min(c["h"], int(self.cam_y + cr.h / z) + 2 - oy)
+        if i1 > i0 and j1 > j0:
+            sub = self.paste["surf"].subsurface((i0, j0, i1 - i0, j1 - j0))
+            img = pygame.transform.scale(sub, ((i1 - i0) * z, (j1 - j0) * z))
+            img.set_alpha(165)
+            self.screen.blit(img, self.tile_to_screen(ox + i0, oy + j0))
+        for od in c["objects"]:
+            self.draw_ghost(MapObject(0, od["type"], od["x"] + ox, od["y"] + oy, od["rot"], od["props"]), 165)
+        rect = self.tile_rect(ox, oy, c["w"], c["h"])
+        self.dashed_rect(rect, GOLD)
+        self.size_label(rect, c["w"], c["h"])
 
     def tile_rect(self, x, y, w=1, h=1):
         sx, sy = self.tile_to_screen(x, y)
@@ -1500,6 +1879,8 @@ class Editor:
             else:
                 self.dashed_rect(rect, SELECT_COLOR)
             self.size_label(rect, w, h)
+        elif mouse_in and not drag and self.paste:
+            self.draw_paste_ghost()
         elif mouse_in and not drag:
             g = self.ghost_object()
             if g:
@@ -1528,26 +1909,73 @@ class Editor:
 
         s.set_clip(None)
 
-    def draw_dialog(self):
+    def draw_confirm(self, title, subtitle, buttons):
         sw, sh = self.screen.get_size()
         shade = pygame.Surface((sw, sh), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 160))
         self.screen.blit(shade, (0, 0))
-        box = pygame.Rect(0, 0, 460, 150)
+        box = pygame.Rect(0, 0, 480, 150)
         box.center = (sw // 2, sh // 2)
         pygame.draw.rect(self.screen, PANEL, box, border_radius=8)
         pygame.draw.rect(self.screen, GOLD, box, 1, border_radius=8)
-        self.text("You have unsaved changes.", (box.centerx, box.y + 30), self.f_bold, TEXT, "center")
-        self.text("Save before quitting?", (box.centerx, box.y + 54), self.f, MUTED, "center")
-        bw = 136
-        labels = [("Save & quit  Y", lambda: (self.save(), setattr(self, "running", False))),
-                  ("Don't save  N", lambda: setattr(self, "running", False)),
-                  ("Cancel  Esc", lambda: setattr(self, "quit_dialog", False))]
-        for i, (label, cb) in enumerate(labels):
+        self.text(self.fit(title, self.f_bold, box.w - 30), (box.centerx, box.y + 30), self.f_bold, TEXT, "center")
+        self.text(subtitle, (box.centerx, box.y + 54), self.f, MUTED, "center")
+        bw = 144
+        for i, (label, cb) in enumerate(buttons):
             r = pygame.Rect(box.x + 14 + i * (bw + 8), box.bottom - 46, bw, 30)
             pygame.draw.rect(self.screen, ACCENT if i == 0 else PANEL_2, r, border_radius=4)
             self.text(label, r.center, self.f_small, TEXT, "center")
             self.widgets.append((r, "dialog", cb))
+
+    def draw_dialog(self):
+        names = ", ".join(os.path.basename(d.path) for d in self.dirty_docs())
+        self.draw_confirm(f"Unsaved changes in: {names}", "Save before quitting?",
+                          [("Save all & quit  Y", self.save_all_and_quit),
+                           ("Don't save  N", lambda: setattr(self, "running", False)),
+                           ("Cancel  Esc", lambda: setattr(self, "quit_dialog", False))])
+
+    def draw_close_dialog(self):
+        d = self.close_dialog
+        self.draw_confirm(f"'{os.path.basename(d.path)}' has unsaved changes.", "Save before closing the tab?",
+                          [("Save & close  Y", lambda: (self.save_doc(d), self.remove_doc(d))),
+                           ("Don't save  N", lambda: self.remove_doc(d)),
+                           ("Cancel  Esc", lambda: setattr(self, "close_dialog", None))])
+
+    def draw_tabs(self):
+        cr = self.canvas_rect()
+        bar = pygame.Rect(cr.x, 0, cr.w, TAB_H)
+        pygame.draw.rect(self.screen, (20, 18, 23), bar)
+        pygame.draw.line(self.screen, BORDER, (bar.x, TAB_H - 1), (bar.right, TAB_H - 1))
+        n = len(self.docs)
+        tw = max(70, min(200, (bar.w - 40) // n))
+        x = bar.x + 4
+        self.screen.set_clip(bar)
+        for d in self.docs:
+            active = d is self.doc
+            r = pygame.Rect(x, 4, tw - 4, TAB_H - 4)
+            hover = r.collidepoint(self.mouse) and not self.modal
+            bg = PANEL if active else ((48, 43, 53) if hover else (32, 29, 35))
+            pygame.draw.rect(self.screen, bg, r, border_top_left_radius=5, border_top_right_radius=5)
+            if active:
+                pygame.draw.line(self.screen, GOLD, (r.x + 3, r.y), (r.right - 4, r.y), 2)
+            label = os.path.basename(d.path) + ("  •" if d.dirty else "")
+            close_w = 20 if n > 1 else 0
+            self.text(self.fit(label, self.f_small, r.w - 14 - close_w), (r.x + 8, r.centery),
+                      self.f_small, TEXT if active else MUTED, "midleft")
+            self.widgets.append((r, "button", lambda d=d: self.switch_to(d)))
+            if n > 1:
+                xr = pygame.Rect(r.right - 20, r.centery - 8, 16, 16)
+                if xr.collidepoint(self.mouse) and not self.modal:
+                    pygame.draw.rect(self.screen, ACCENT, xr, border_radius=3)
+                self.text("×", xr.center, self.f, TEXT if active else MUTED, "center")
+                self.widgets.append((xr, "button", lambda d=d: self.close_tab(d)))
+            x += tw
+        plus = pygame.Rect(x, 6, 26, TAB_H - 10)
+        if plus.collidepoint(self.mouse) and not self.modal:
+            pygame.draw.rect(self.screen, (48, 43, 53), plus, border_radius=4)
+        self.text("+", plus.center, self.f_bold, GOLD, "center")
+        self.widgets.append((plus, "button", self.open_maps_dialog))
+        self.screen.set_clip(None)
 
     def draw_maps_dialog(self):
         sw, sh = self.screen.get_size()
@@ -1562,30 +1990,23 @@ class Editor:
         pygame.draw.rect(self.screen, GOLD, box, 1, border_radius=8)
         x, w = box.x + 18, box.w - 36
         y = box.y + 14
-        self.text("MAPS", (x, y), self.f_head, GOLD)
-        self.text(os.path.relpath(self.maps_dir(), HERE) + os.sep, (x + 50, y + 1), self.f_small, MUTED)
+        t = self.text("OPEN A MAP IN A NEW TAB", (x, y), self.f_head, GOLD)
+        folder = self.fit(os.path.relpath(self.maps_dir(), HERE) + os.sep, self.f_small, box.right - 18 - t.right - 16)
+        self.text(folder, (box.right - 18, y + 1), self.f_small, MUTED, "topright")
         y += 26
-        if self.pending_open:
-            self.text(f"Unsaved changes in '{os.path.basename(self.path)}'.", (x, y), self.f_bold, ERROR)
-            y += 26
-            bw = (w - 16) // 3
-            self.button((x, y, bw, 28), "Save, then open", lambda: (self.save(), self.request_open(self.pending_open, True)),
-                        font=self.f_small, kind="dialog")
-            self.button((x + bw + 8, y, bw, 28), "Discard & open", lambda: self.request_open(self.pending_open, True),
-                        font=self.f_small, color=ERROR, kind="dialog")
-            self.button((x + 2 * (bw + 8), y, bw, 28), "Cancel", lambda: setattr(self, "pending_open", None),
-                        font=self.f_small, kind="dialog")
-            return
+        open_paths = [d.path for d in self.docs]
         for name in names[:rows]:
-            current = os.path.join(self.maps_dir(), name) == self.path
-            label = name + ("   (open now)" if current else "")
+            base = os.path.join(self.maps_dir(), name)
+            current = same_path(base, self.path)
+            is_open = any(same_path(base, p) for p in open_paths)
+            label = name + ("   (this tab)" if current else "   (open in a tab)" if is_open else "")
             self.button((x, y, w, 24), label, lambda n=name: self.request_open(n), active=current,
                         font=self.f_small, kind="dialog")
             y += 28
         if len(names) > rows:
             self.text(f"... and {len(names) - rows} more", (x, y), self.f_small, MUTED)
         y += 10
-        self.text("Save a copy as a new map (then keep editing the copy):", (x, y), self.f_small, MUTED)
+        self.text("Save this tab as a new map (the tab then edits the copy):", (x, y), self.f_small, MUTED)
         y += 20
         fr = pygame.Rect(x, y, w - 120, 26)
         self.field("save_as", fr, self.save_as_name,
@@ -1602,11 +2023,14 @@ class Editor:
         self.widgets = []
         self.screen.fill(BG)
         self.draw_canvas()
+        self.draw_tabs()
         self.draw_left()
         self.draw_right()
         self.draw_status()
         if self.maps_dialog:
             self.draw_maps_dialog()
+        if self.close_dialog is not None:
+            self.draw_close_dialog()
         if self.quit_dialog:
             self.draw_dialog()
         name = os.path.basename(self.path)
@@ -1621,6 +2045,15 @@ class Editor:
             self.draw()
             pygame.display.flip()
         pygame.quit()
+
+
+def _doc_property(name):
+    return property(lambda self: getattr(self.doc, name),
+                    lambda self, value: setattr(self.doc, name, value))
+
+
+for _name in DOC_FIELDS:
+    setattr(Editor, _name, _doc_property(_name))
 
 
 def main():
