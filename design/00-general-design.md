@@ -137,15 +137,18 @@ Details → [`02-map-and-rooms.md`](02-map-and-rooms.md).
 
 ## 5. Enemies
 
-- Many creature types (not only zombies), each with different attributes. List **TBD**.
-- All normal creatures spawn **inside barricades**, break the planks by melee and pursue the player.
-- Attacks have a visible **wind-up** and a **cooldown**. A knife hit cancels the wind-up.
+Details → [`03-enemies.md`](03-enemies.md). Bosses & scaling → `04-rounds-and-difficulty.md`.
+
+- **14 spawnable normal creatures** (+ Baby Zombie dropped by Carrier Zombie): Zombies (basic, Poison, Carrier), Spiders (fast, Web trail, Translucent), Tank *(original #1)*, Ranged (Skeleton mid-range, Splasher *original #2* long-range), Bomb Skeletons (normal & Volatile), Bats (normal & Zigzag, fly over `+`), and Latching Hound *(original #3, faster than sprint, latches & drains)*.
+- **Energy Shield modifier:** spawns on eligible enemies (excludes Bats, Bomb Skeletons, Latching Hound); absorbs 1 hit of infinite damage (entire trigger pull for shotguns), gives 0 coins, blocks knockback and knife interrupt.
+- All normal creatures spawn **inside barricades** (2 tiles / 4 planks for normal, 1 tile / 2 planks for tiny/small), break planks by melee (closest tile first, then fastest opening), and pursue the player via shared flow fields.
+- Attacks have a visible **wind-up** and **cooldown**. Melee hits can be dodged (must be within range + 0.3 tiles at end of wind-up). Knife hits cancel wind-ups (and the Bomb Skeleton's 0.3 s fuse) unless blocked by an Energy Shield.
+- **`armor_pierce` stat:** lets heavy enemies, explosions, hounds, and bosses ignore part of the player's armor. Health bars show on **bosses only**.
 - **Bosses** are the only creatures that don't use barricades. Each has its own entrance animation.
   - **Round 10 boss:** spawns in the **Ballroom**. The Ballroom gates open automatically (no door to buy). The player must be pushed to go there somehow (**TBD**), and once they enter, they **cannot leave** (until the boss dies *(assumed)*). After round 10 the Ballroom stays open for good.
   - **Round 20 boss:** spawns **close to the player** (no fixed room) and follows them.
 - Boss rounds also include normal creatures spawning from barricades.
-- Exact boss round flow → rounds doc.
-- Proposed: an `armor_pierce` stat so some creatures/bosses ignore part of the player's armor.
+- Exact boss designs & round flow → rounds doc (`04-rounds-and-difficulty.md`).
 
 ---
 
@@ -351,7 +354,7 @@ Details **TBD**.
 - **Round 20 win:** does it end when the boss dies, or when every creature is dead?
 - **Power task flow:** can you quit a task with Esc (losing the coins)? Is the 1-of-3 task choice also paused? Does the game stay paused between the 3 attempts? Short invulnerability when returning, so creatures next to the switch can't hit you instantly?
 - **Dragon's Wrath:** does it go off on purchase at the machine, or is it stored as a charge you trigger later (e.g. right click)? Do its kills give coins? Does it kill creatures inside barricades?
-- **Enemies doc:** are fast creatures faster than walk or sprint speed? Can the knife cancel boss wind-ups?
+- **Rounds & bosses doc:** can the knife cancel boss wind-ups?
 
 ---
 
@@ -361,8 +364,8 @@ Details **TBD**.
 |---|---|---|---|
 | 01 | [`01-player-core.md`](01-player-core.md) | Movement, sprint, health & regen, armor, getting hit, melee slot & knife, weapon handling, controls, camera | ✅ Written & reviewed |
 | 02 | [`02-map-and-rooms.md`](02-map-and-rooms.md) | Layout, room names, doors, barricades, spawn rule, placement of everything | ✅ Written |
-| 03 | `03-enemies.md` | Creature types, AI & pathfinding, bosses | |
-| 04 | `04-rounds-and-difficulty.md` | Enemy counts, scaling, breaks, Max Ammo timing | |
+| 03 | [`03-enemies.md`](03-enemies.md) | Creature types, variants, Energy Shield, AI & pathfinding, base stats | ✅ Written |
+| 04 | `04-rounds-and-difficulty.md` | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | |
 | 05 | `05-weapons.md` | Gun & melee list, stats, ammo, coins per hit, upgrade trees | |
 | 06 | `06-lucky-chest.md` | Pool, roll tiers, swapping | |
 | 07 | `07-power.md` | Candidate rooms, clues, activation flow | |
