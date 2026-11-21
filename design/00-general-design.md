@@ -139,7 +139,8 @@ Details → [`02-map-and-rooms.md`](02-map-and-rooms.md).
 
 Details → [`03-enemies.md`](03-enemies.md). Bosses & scaling → `04-rounds-and-difficulty.md`.
 
-- **14 spawnable normal creatures** (+ Baby Zombie dropped by Carrier Zombie): Zombies (basic, Poison, Carrier), Spiders (fast, Web trail, Translucent), Tank *(original #1)*, Ranged (Skeleton mid-range, Splasher *original #2* long-range), Bomb Skeletons (normal & Volatile), Bats (normal & Zigzag, fly over `+`), and Latching Hound *(original #3, faster than sprint, latches & drains)*.
+- **14 spawnable normal creatures** (+ Baby Zombie dropped by Carrier Zombie): Zombies (basic, Poison, Carrier), Spiders (fast, Web trail, Translucent), Tank *(original #1)*, Ranged (Skeleton mid-range, Splasher *original #2* long-range), Bomb Skeletons (normal & Volatile), Bats (normal & Zigzag, fly over `+`), and Latching Hound *(original #3, faster than sprint, latches & drains; max 3 latched, extras circle the player)*.
+- **Ranged:** Skeleton 8 tiles, Splasher 14 tiles (always inside the visible screen). Shots fly up to 20 tiles; the Splasher's splash hurts only the player.
 - **Energy Shield modifier:** spawns on eligible enemies (excludes Bats, Bomb Skeletons, Latching Hound); absorbs 1 hit of infinite damage (entire trigger pull for shotguns), gives 0 coins, blocks knockback and knife interrupt.
 - All normal creatures spawn **inside barricades** (2 tiles / 4 planks for normal, 1 tile / 2 planks for tiny/small), break planks by melee (closest tile first, then fastest opening), and pursue the player via shared flow fields.
 - Attacks have a visible **wind-up** and **cooldown**. Melee hits can be dodged (must be within range + 0.3 tiles at end of wind-up). Knife hits cancel wind-ups (and the Bomb Skeleton's 0.3 s fuse) unless blocked by an Energy Shield.

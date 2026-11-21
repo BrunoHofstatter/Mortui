@@ -43,7 +43,7 @@ Total: **14 spawnable normal creatures** + **Baby Zombie** (spawned on Carrier d
 
 ### Spiders (Fast)
 - **Spider:** Faster than player walk, slower than sprint. Forces you to stop shooting and sprint, or burn your knife cooldown.
-- **Web Spider:** Leaves a **cobweb trail** behind it as it moves. Web patches **slow the player** while standing on them and **decay over time**.
+- **Web Spider:** Leaves a **cobweb trail** behind it as it moves. Web patches **slow the player** while standing on them and **decay over time**. Webs affect **only the player**, never other creatures.
 - **Translucent Spider:** Drawn **semi-transparent** (harder to spot, especially before Power brightens the map). Briefly **flashes fully visible** when it takes damage.
 
 ### Tank — Original Monster #1
@@ -53,13 +53,17 @@ Total: **14 spawnable normal creatures** + **Baby Zombie** (spawned on Carrier d
 ### Ranged — Skeleton & Splasher
 Both ranged enemies move at the same speed as a normal Zombie and share the same aiming model:
 - **Fast, non-homing shots:** They fire a fast projectile aimed at **where the player was when the shot released** (no predictive leading). You don't lazily weave around slow bullets — instead, **strafing sideways** causes shots to miss, while standing still or running straight toward/away from them gets you hit.
-- **Skeleton (Mid-Range):** Fires a fast straight projectile (e.g., thrown bone / arrow). Blocked by walls (`#`) and solid obstacles (`O`); passes over low obstacles (`+`).
-- **Original Monster #2 (Long-Range Splasher):** Longer attack range. Throws a fast projectile that is blocked by walls (`#`) and solid obstacles (`O`) (passes over `+`), and **explodes in a small splash circle on impact** with the player, a wall, or a solid obstacle.
+- **Projectile travel:** Both projectiles fly until they hit the player, a wall (`#`) or a solid obstacle (`O`), or until they have travelled **`PROJ_MAX_DISTANCE` (20 tiles)**. They pass over low obstacles (`+`).
+- **Point-blank:** Ranged creatures have **no melee attack**. If the player is right next to them, they **keep shooting**.
+- **Skeleton (Mid-Range, 8 tiles):** Fires a fast straight projectile (e.g., thrown bone / arrow). It simply disappears when it hits something or reaches max distance.
+- **Original Monster #2 (Long-Range Splasher, 14 tiles):** Throws a fast projectile that **splashes in a small circle (1.5-tile radius)** when it hits the player, a wall or a solid obstacle, **and also when it reaches max distance** (like a thrown flask). The splash hurts **only the player**, never other creatures.
+- **On-screen rule:** Max ranges (14 tiles) stay inside the visible screen (64 × 36 tiles), so the player is never shot by something they can't see.
 
 ### Hazards — Bomb Skeletons
 - Small skeletons running at the player with a lit bomb. **1-tile (2-plank) barricade opening**, **slightly faster than player sprint** (`1.55×`), low HP so you can shoot them down in a panic.
-- **Fuse on contact:** When reaching contact/trigger range, the bomb starts a **`0.3 s` flashing fuse** before exploding.
+- **Fuse on contact:** When it gets within **1.5 tiles** of the player (trigger range, edge to edge), the bomb starts a **`0.3 s` flashing fuse** before exploding. The blast has a **2.5-tile radius**.
 - **Knife counter:** A **knife hit cancels the fuse** and knocks the bomber away.
+  - **Requirement for Part 05:** knife reach must be **≥ 1.5 tiles**, otherwise the player can't reach a bomber during its fuse.
 - **Bomb Skeleton:** Explodes **only** if its fuse finishes. Killing it before detonation defuses it safely (no explosion).
 - **Volatile Bomb Skeleton** *(slight visual difference)*: Explodes **both** if its fuse finishes **and** when killed — punishing players who kill it too close.
 - **Explosion damage:** Heavy damage (with `armor_pierce`) to the player; also deals **small damage + knockback to nearby creatures**.
@@ -73,10 +77,16 @@ Both ranged enemies move at the same speed as a normal Zombie and share the same
 
 ### Stalker — Original Monster #3 (Latching Hound)
 - A fast, dog-like original monster. **1-tile (2-plank) barricade opening**, low HP, **faster than Spiders and faster than player sprint** (`1.65×`).
-- **Latch mechanic:** On contact, it **attaches to the player**, **slows the player's movement**, and **continuously drains HP** in periodic ticks (no i-frames/knockback on ticks; resets the 10 s regen timer).
+- **Latch mechanic:** On contact, it **latches onto the player**:
+  - It stays **pressed against the player's body**, on the side where it reached them, and **moves with the player** (it doesn't rotate with aim).
+  - It **drains HP** every tick: **0.5 HP per 0.5 s** (1 HP/s per hound). Ticks give no i-frames or knockback and reset the 10 s regen timer.
+  - It **slows the player** by a total that depends on how many hounds are latched: **1 → 20%, 2 → 30%, 3 → 35%** (`HOUND_LATCH_SLOW_BY_COUNT`). It doesn't stack beyond that.
+- **Max 3 latched at once** (`HOUND_MAX_LATCHED`). Extra hounds **circle the player at about 4 tiles** (`HOUND_CIRCLE_RADIUS`) and **never attack** while circling. When a slot frees up, the **closest** circling hound pounces.
 - **Getting it off:**
-  - **Knife (`Q` + click):** immediately **detaches** it (knocking it off and dealing knife damage).
-  - **Guns:** you can shoot it off, but it only detaches once **killed**.
+  - **Knife:** a swing hits every latched hound inside its arc. A hit **detaches** it (knockback + knife damage). With 3 latched, the player may need to turn to reach them all.
+  - **Guns:** aim at it and shoot. It only detaches once **killed**.
+  - **Bullet origin rule:** player bullets are checked for hits **starting from the player's center**, so a hound pressed against the player is hit even though the gun barrel sticks out past it. Player bullets **never hurt the player**.
+- After being knocked off, a hound waits **`cooldown`** before it can latch again.
 - Excluded from the Energy Shield modifier; keeps a normal `1.0` coin multiplier.
 
 ---
@@ -111,6 +121,7 @@ Sprint reliably escapes Zombies, Spiders, and crowds (at the cost of not shootin
 ### Melee attacks & dodging
 - Every attack has a visible **wind-up** and a **cooldown**.
 - **Melee hits can be dodged:** at the end of a creature's melee wind-up, the hit lands **only if the player is still within `attack_range + 0.3` tiles** (`MELEE_HIT_LENIENCY`).
+- **All ranges are measured edge to edge** (between hitbox circles), not center to center.
 - **Knife cancel:** a knife hit cancels an active enemy wind-up (including a Bomb Skeleton's `0.3 s` fuse), **unless** absorbed by an Energy Shield.
 
 ### Armor pierce
@@ -148,7 +159,7 @@ Periodic damage from **Poison** and **Latching Hound drain**:
 - **Ground flow field:** One BFS flow field over the tile grid from the player's tile (recomputed when the player changes tile), shared by all ground creatures. Combined with soft local separation steering so crowds spread naturally.
 - **Flying flow field (Bats):** A second lightweight flow field (or passability layer) where low obstacles (`+`) are walkable, while walls (`#`) and solid obstacles (`O`) remain blocked. Zigzag Bats add a perpendicular sine-wave offset when moving in open space.
 - **Locked doors:** Creatures never path through locked doors.
-- **Ranged positioning:** Skeletons and Splashers follow the flow field until they are within `attack_range` **and** have a clear line of sight (no `#` walls or `O` solid obstacles blocking them), at which point they stop, wind up, and fire.
+- **Ranged positioning:** Skeletons and Splashers follow the flow field until they are within `attack_range` **and** have a clear line of sight (no `#` walls or `O` solid obstacles blocking them), at which point they stop, wind up, and fire. They have no melee and keep shooting even at point-blank range.
 - **Targets:** Creatures only target the player (never each other, aside from Bomb Skeleton explosion splash).
 
 ---
@@ -167,23 +178,25 @@ All values live in `balance.py` → `ENEMIES` section.
 
 ### Base creature stats (Round 1 — before hidden scaling)
 
-| Creature | `hp` | `speed` (× walk) | `damage` | `armor_pierce` | `attack_range` (tiles) | `windup` / `cooldown` (s) | `kb_resist` | `barricade_tiles` / `hitbox` | `plank_time` (s/plank) | `coin_mult` |
+| Creature | `hp` | `speed` (× walk) | `damage` | `armor_pierce` | `attack_range` (tiles, edge to edge) | `windup` / `cooldown` (s) | `kb_resist` | `barricade_tiles` / `hitbox` (diameter, tiles) | `plank_time` (s/plank) | `coin_mult` |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **Zombie** | 100 | 0.75 | 4.0 | 0.00 | 1.3 | 0.35 / 1.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
 | **Poison Zombie** | 100 | 0.75 | 2.5 | 0.00 | 1.3 | 0.35 / 1.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
 | **Carrier Zombie** | 120 | 0.70 | 4.0 | 0.00 | 1.3 | 0.35 / 1.0 | 0.15 | 2 / 1.6 | 1.2 | 1.0 |
-| **Baby Zombie** | 40 | 1.25 | 2.5 | 0.00 | 1.0 | 0.20 / 0.7 | 0.00 | 1 / 1.0 | 1.0 | 1.0 |
+| **Baby Zombie** | 40 | 1.25 | 2.5 | 0.00 | 1.0 | 0.20 / 0.7 | 0.00 | 1 / 0.85 | 1.0 | 1.0 |
 | **Spider** | 65 | 1.25 | 3.0 | 0.00 | 1.2 | 0.25 / 0.8 | 0.10 | 2 / 1.5 | 1.2 | 1.0 |
 | **Web Spider** | 65 | 1.20 | 3.0 | 0.00 | 1.2 | 0.25 / 0.8 | 0.10 | 2 / 1.5 | 1.2 | 1.0 |
 | **Translucent Spider** | 55 | 1.25 | 3.0 | 0.00 | 1.2 | 0.25 / 0.8 | 0.10 | 2 / 1.5 | 1.2 | 1.0 |
 | **Tank (#1)** | 350 | 0.55 | 8.0 | 0.30 | 1.8 | 0.65 / 1.6 | 0.75 | 2 / 1.6 | 0.5 | 1.0 |
-| **Skeleton** | 80 | 0.75 | 3.5 | 0.00 | 16.0 | 0.40 / 1.4 | 0.00 | 2 / 1.5 | 1.2 | 1.0 |
-| **Splasher (#2)** | 90 | 0.75 | 4.5 | 0.20 | 26.0 | 0.55 / 2.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
-| **Bomb Skeleton** | 45 | 1.55 | 9.0 | 0.35 | 2.5 *(trigger)* | 0.30 *(fuse)* / — | 0.00 | 1 / 1.0 | 0.9 | 1.0 |
-| **Volatile Bomber** | 55 | 1.55 | 9.0 | 0.35 | 2.5 *(trigger)* | 0.30 *(fuse)* / — | 0.00 | 1 / 1.0 | 0.9 | 1.0 |
-| **Bat** | 25 | 1.05 | 1.5 | 0.00 | 1.0 | 0.20 / 0.9 | 0.00 | 1 / 0.8 | 1.0 | 0.4 |
-| **Zigzag Bat** | 25 | 1.05 | 1.5 | 0.00 | 1.0 | 0.20 / 0.9 | 0.00 | 1 / 0.8 | 1.0 | 0.4 |
-| **Latching Hound (#3)** | 45 | 1.65 | 1.5 *(tick)* | 0.25 | 1.2 | 0.15 / 0.5 *(drain)* | 0.10 | 1 / 1.0 | 1.0 | 1.0 |
+| **Skeleton** | 80 | 0.75 | 3.5 | 0.00 | 8.0 | 0.40 / 1.4 | 0.00 | 2 / 1.5 | 1.2 | 1.0 |
+| **Splasher (#2)** | 90 | 0.75 | 4.5 | 0.20 | 14.0 | 0.55 / 2.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
+| **Bomb Skeleton** | 45 | 1.55 | 9.0 | 0.35 | 1.5 *(trigger)* | 0.30 *(fuse)* / — | 0.00 | 1 / 0.85 | 0.9 | 1.0 |
+| **Volatile Bomber** | 45 | 1.55 | 9.0 | 0.35 | 1.5 *(trigger)* | 0.30 *(fuse)* / — | 0.00 | 1 / 0.85 | 0.9 | 1.0 |
+| **Bat** | 25 | 1.05 | 1.5 | 0.00 | 1.0 | 0.20 / 0.9 | 0.00 | 1 / 0.7 | 1.0 | 0.4 |
+| **Zigzag Bat** | 25 | 1.05 | 1.5 | 0.00 | 1.0 | 0.20 / 0.9 | 0.00 | 1 / 0.7 | 1.0 | 0.4 |
+| **Latching Hound (#3)** | 45 | 1.65 | 0.5 *(per drain tick)* | 0.25 | 1.2 *(pounce)* | 0.15 *(pounce)* / 1.5 *(re-latch after knocked off)* | 0.10 | 1 / 0.85 | 1.0 | 1.0 |
+
+**Hitbox clearance:** every hitbox is smaller than its barricade opening, so collision never snags on plank edges: 2-tile creatures are ≤ 1.6 (0.4 spare), 1-tile creatures 0.85 (0.15 spare), Bats 0.7.
 
 ### Combat & special-effect constants
 
@@ -200,15 +213,18 @@ All values live in `balance.py` → `ENEMIES` section.
 | `TRANSLUCENT_FLASH_TIME` | 0.35 s | Duration it flashes to 100% opacity when damaged |
 | `SKELETON_PROJ_SPEED` | TBD tiles/s | Projectile speed (fast, non-homing) |
 | `SPLASHER_PROJ_SPEED` | TBD tiles/s | Splash projectile speed (fast, non-homing) |
-| `SPLASHER_RADIUS` | 3.0 tiles | Splash damage radius on impact |
+| `PROJ_MAX_DISTANCE` | 20 tiles | Max travel of Skeleton & Splasher projectiles (Splasher splashes there) |
+| `SPLASHER_RADIUS` | 1.5 tiles | Splash damage radius (player only) |
 | `BOMB_FUSE_TIME` | 0.3 s | Flashing fuse duration on contact before detonation |
-| `BOMB_RADIUS` | 4.5 tiles | Explosion radius |
+| `BOMB_RADIUS` | 2.5 tiles | Explosion radius |
 | `BOMB_FRIENDLY_DAMAGE` | 25 | Flat damage dealt to nearby creatures (scaled with enemy HP scale) |
 | `BOMB_FRIENDLY_KNOCKBACK` | TBD | Knockback applied to nearby creatures on explosion |
 | `ZIGZAG_AMPLITUDE` | 2.5 tiles | Side-to-side weave width of Zigzag Bat |
 | `ZIGZAG_FREQUENCY` | TBD Hz | Weave frequency of Zigzag Bat |
-| `HOUND_LATCH_SLOW` | 0.20 | Player movement reduction (20%) while a Hound is attached |
-| `HOUND_DRAIN_DAMAGE` | 1.5 | Damage per drain tick while attached |
+| `HOUND_LATCH_SLOW_BY_COUNT` | [0.20, 0.30, 0.35] | Total player slow with 1 / 2 / 3 hounds latched (not stacking) |
+| `HOUND_MAX_LATCHED` | 3 | Max hounds latched at once |
+| `HOUND_CIRCLE_RADIUS` | 4.0 tiles | Distance at which extra hounds circle the player (they never attack while circling) |
+| `HOUND_DRAIN_DAMAGE` | 0.5 | Damage per drain tick while attached |
 | `HOUND_DRAIN_INTERVAL` | 0.5 s | Time between drain ticks while attached |
 
 ---
