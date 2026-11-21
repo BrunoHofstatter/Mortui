@@ -81,15 +81,17 @@ Coins per hit are the same on both difficulties. But since Hard mode enemies hav
 
 ## 4. Map & rooms
 
+Details → [`02-map-and-rooms.md`](02-map-and-rooms.md).
+
 - **One floor only**, everything on one plane, no stairs.
 - Built on a **tile grid** with **small tiles / many tiles** for detail. Exact tile size **TBD**. Tiles are a logic grid only — the visuals will not look like squares.
-- **8–12 rooms**, each with a name.
-- The game starts in one room. Other rooms are unlocked by paying coins to open **doors**.
+- **11 rooms**, each with a name.
+- The game starts in one room. Other rooms are unlocked by paying coins to open **doors** (tiered prices; can be opened from either side).
 - Once opened, a door stays open.
-- **Scale:** the grid is tied to the player, not the screen. Player ≈ 2 tiles wide, walls 1 tile thick, doors 5 tiles wide, Ballroom gates 7 wide, barricades 2–4 wide (set per barricade), corridors ≥ 7 tiles (odd widths keep a 5-wide door centered). The screen shows 64 × 36 tiles (camera zoom, a balance value; 30 px tiles at 1920×1080, 20 px at 1280×720).
-- **Starting room** fits on one screen when the player stands in the middle (interior ≤ ≈ 60 × 32 tiles), and shows 2–3 barricades and 1–2 doors. The Music Room is the size reference for normal rooms; the Ballroom is the biggest room.
-- **Loops:** the layout should allow running creatures in circles (around furniture, between rooms). Avoid dead-end rooms with a single entrance.
-- **Map files:** `maps/mansion.txt` is a plain text grid, one character per tile (`.` empty, `#` wall, `O` obstacle that blocks bullets, `+` obstacle bullets pass over, `a`–`z` floor of that room). `maps/mansion.json` holds room names and objects (doors, barricades, stations…). Both are edited with the custom pygame editor `map_editor.py`; the shared loading code is `mortui/mapdata.py`.
+- **Scale:** the grid is tied to the player, not the screen. Player ≈ 2 tiles wide, walls 1 tile thick, doors 5 tiles wide, Ballroom gates 7 wide, barricades 2–4 wide (set per barricade), standard corridors 9 tiles wide (plus a 3-wide narrow secret tunnel to the Alchemy Lab). The screen shows 64 × 36 tiles (camera zoom, a balance value; 30 px tiles at 1920×1080, 20 px at 1280×720).
+- **Starting room** fits on one screen when the player stands in the middle (57 × 33 tiles), and shows 3 barricades and 2 doors (plus 1 Ballroom gate). The Music Room is the size reference for normal rooms; the Ballroom is the biggest room.
+- **Loops:** most rooms form interconnected loops for kiting creatures around furniture and between rooms; **Kitchen** and **Alchemy Lab** are the 2 intentional dead-end rooms.
+- **Map files:** `maps/mansion_final.txt` is a plain text grid, one character per tile (`.` empty, `#` wall, `O` obstacle that blocks bullets, `+` obstacle bullets pass over, `a`–`z` floor of that room). `maps/mansion_final.json` holds room names and objects (doors, barricades, stations…). Both are edited with the custom pygame editor `map_editor.py`; the shared loading code is `mortui/mapdata.py`.
 - **Library:** the project uses **pygame-ce** (community edition, same `import pygame`), because the original pygame has no build for Python 3.14.
 
 ### Minimap
@@ -240,8 +242,8 @@ Roll for a random weapon (guns and melee weapons). It **never gives a weapon you
 The match starts with **power off**. Power unlocks perks, the Upgrade machine and the Specialis machine.
 
 ### Finding it
-- The power switch is in a **random room**, chosen each match from a fixed list of candidate rooms (list **TBD**).
-- **Clues** are notes with a distinctive look, placed at predefined spots in **early rooms** (the starting room, and rooms that need only one door opened). Interact to read the clue on screen. The game does not pause.
+- The power switch is in a **random room**, chosen each match from **3 candidate rooms**: **Library**, **Taxidermy Room**, and **Master Bedroom** (the 2 unchosen spots are empty floor).
+- **1 clue note** spawns per match (33% chance in the Music Room, 67% chance in whichever of Dining Room or Trophy Room the player opens first). Interact to read the clue on screen. The game does not pause.
 - Each candidate room has its own hand-written clue puzzles that point to it using room names from the minimap.
 
 ### Activating it
@@ -345,11 +347,10 @@ Details **TBD**.
 - What happens to the third gun if the **+1 Weapon Slot** perk is replaced by another perk?
 - Can you buy the weak armor piece if you already own the strong one? (Probably not — no reason to.)
 - Does a round end only when every creature is dead? (Assumed yes.)
-- **Boss spawn points:** what if none are in an unlocked room by round 10? (Suggestion: only use points in unlocked rooms, and put one in the starting room.)
+- **Round 10 Ballroom gates:** what happens to the Library ↔ Ballroom gate if Library isn't unlocked yet, and do spawns during the Round 10 lock-in use only Ballroom barricades?
 - **Round 20 win:** does it end when the boss dies, or when every creature is dead?
 - **Power task flow:** can you quit a task with Esc (losing the coins)? Is the 1-of-3 task choice also paused? Does the game stay paused between the 3 attempts? Short invulnerability when returning, so creatures next to the switch can't hit you instantly?
 - **Dragon's Wrath:** does it go off on purchase at the machine, or is it stored as a charge you trigger later (e.g. right click)? Do its kills give coins? Does it kill creatures inside barricades?
-- **Armor stations (8):** one per piece × weak/strong, or does each station sell everything?
 - **Enemies doc:** are fast creatures faster than walk or sprint speed? Can the knife cancel boss wind-ups?
 
 ---
@@ -359,7 +360,7 @@ Details **TBD**.
 | # | File | Covers | Status |
 |---|---|---|---|
 | 01 | [`01-player-core.md`](01-player-core.md) | Movement, sprint, health & regen, armor, getting hit, melee slot & knife, weapon handling, controls, camera | ✅ Written & reviewed |
-| 02 | `02-map-and-rooms.md` | Layout, room names, doors, barricades, spawn rule, placement of everything | |
+| 02 | [`02-map-and-rooms.md`](02-map-and-rooms.md) | Layout, room names, doors, barricades, spawn rule, placement of everything | ✅ Written |
 | 03 | `03-enemies.md` | Creature types, AI & pathfinding, bosses | |
 | 04 | `04-rounds-and-difficulty.md` | Enemy counts, scaling, breaks, Max Ammo timing | |
 | 05 | `05-weapons.md` | Gun & melee list, stats, ammo, coins per hit, upgrade trees | |
