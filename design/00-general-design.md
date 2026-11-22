@@ -49,6 +49,7 @@ Details → [`01-player-core.md`](01-player-core.md).
 | Melee weapon | Q (Q again → back to last gun) |
 | Cycle guns | Mouse wheel (guns only, not melee) |
 | Expand minimap | Hold Tab |
+| Detonate Tech Charge | Right click (only while holding it) |
 | Pause menu | Esc |
 
 ### Difficulty
@@ -177,14 +178,19 @@ Details → [`03-enemies.md`](03-enemies.md). Bosses & scaling → `04-rounds-an
 - **Weapon switch time:** 0.1 s.
 - **Switching mid-reload:** the reload pauses and resumes from where it stopped when you switch back.
 - No gun weight — all weapons move at the same speed.
-- Full gun list and stats **TBD**.
+
+Details → [`05-weapons.md`](05-weapons.md).
+- **Guns:** Pistol (start), Shotgun, Sniper, Rifle, Rainbow Rifle, Pulse Cannon, Ray Gun, Laser Pistol (infinite ammo via overheat), and 3 high-skill guns: Slime Gun (bounces raise damage & coins), Tech Charge (throw + right-click detonate, hurts the player), Robotic Boomerang (throw / recall through walls, no ammo).
+- **Global rules:** instant hits for normal guns, moving objects for Pulse / Slime / Charge / Boomerang; shots start at the player's center; 100% accuracy (shotgun = fixed pellet fan); no damage falloff; max range 30 tiles by default; pierce has no damage loss; full-magazine reloads with a shared default time; one `fire_interval` for auto and semi-auto (with a 0.1 s click buffer).
+- **Guns and explosives never hurt creatures inside a barricade** — only melee reaches in.
+- **Stat sheet written** in the weapons doc §5 (starting values, tweak in `balance.py`). Upgrade trees come **after Part 04**, sized against the HP scaling.
 
 ### Knife & melee weapons
 - The player has a **melee slot**, separate from the weapon slots and never empty. It starts with the **knife**. **Q** equips it, left click swings.
-- Low damage, **knockback** is its main purpose. Hits several enemies in a short arc. **2 s** cooldown.
+- Low damage, **knockback** is its main purpose. Hits several enemies in a short arc. **2 s** cooldown. Stats for all 3 melee weapons → `05-weapons.md` §5.3.
 - Gives coins, hits and knocks back bosses, works while sprinting, cancels enemy wind-ups.
 - Can be upgraded at the upgrade machine.
-- **1–2 other melee weapons** come from the lucky chest and **replace** the current melee weapon. **The knife can be lost** this way.
+- **2 other melee weapons** come from the lucky chest and **replace** the current melee weapon: **Hammer** (more knockback & reach, longer cooldown) and **Red Light Saber** (more damage, less knockback). **The knife can be lost** this way.
 
 ### Ways to refill ammo
 There is intentionally **no** way to buy ammo before the power is on.
@@ -306,7 +312,7 @@ The match starts with **power off**. Power unlocks perks, the Upgrade machine an
 
 ### Specialis machine
 - **Ammo refill:** pay to refill all ammo of all your guns.
-- **Dragon's Wrath:** pay to kill every creature within a radius around you (radius **TBD**).
+- **Dragon's Wrath:** pay to kill every creature within a radius around you (radius **TBD**). It goes off **immediately on purchase**.
   - Limit **1 per round**.
   - Does **not** damage bosses.
   - Very expensive.
@@ -335,7 +341,7 @@ The match starts with **power off**. Power unlocks perks, the Upgrade machine an
 
 Shows at least:
 - Health (hearts) and defense (shields)
-- Weapons (slots, current weapon, magazine / reserve ammo)
+- Weapons (slots, current weapon, magazine / reserve ammo; a heat bar for the Laser Pistol)
 - Perks
 - Coins
 - Round number
@@ -354,7 +360,7 @@ Details **TBD**.
 - **Round 10 Ballroom gates:** what happens to the Library ↔ Ballroom gate if Library isn't unlocked yet, and do spawns during the Round 10 lock-in use only Ballroom barricades?
 - **Round 20 win:** does it end when the boss dies, or when every creature is dead?
 - **Power task flow:** can you quit a task with Esc (losing the coins)? Is the 1-of-3 task choice also paused? Does the game stay paused between the 3 attempts? Short invulnerability when returning, so creatures next to the switch can't hit you instantly?
-- **Dragon's Wrath:** does it go off on purchase at the machine, or is it stored as a charge you trigger later (e.g. right click)? Do its kills give coins? Does it kill creatures inside barricades?
+- **Dragon's Wrath:** it goes off **on purchase** (decided). Still open: do its kills give coins? Does it kill creatures inside barricades?
 - **Rounds & bosses doc:** can the knife cancel boss wind-ups?
 
 ---
@@ -367,7 +373,7 @@ Details **TBD**.
 | 02 | [`02-map-and-rooms.md`](02-map-and-rooms.md) | Layout, room names, doors, barricades, spawn rule, placement of everything | ✅ Written |
 | 03 | [`03-enemies.md`](03-enemies.md) | Creature types, variants, Energy Shield, AI & pathfinding, base stats | ✅ Written |
 | 04 | `04-rounds-and-difficulty.md` | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | |
-| 05 | `05-weapons.md` | Gun & melee list, stats, ammo, coins per hit, upgrade trees | |
+| 05 | [`05-weapons.md`](05-weapons.md) | Gun & melee list, stats, ammo, coins per hit, upgrade trees | 🟡 Rules & stat sheet written; upgrade trees after Part 04 |
 | 06 | `06-lucky-chest.md` | Pool, roll tiers, swapping | |
 | 07 | `07-power.md` | Candidate rooms, clues, activation flow | |
 | 08 | `08-power-tasks.md` | All tasks, easy & hard versions | |

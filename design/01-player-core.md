@@ -190,7 +190,7 @@ Full gun rules → weapons doc. What belongs to the player core:
 | Cycle guns | Mouse wheel (guns only) |
 | Expand minimap | **Hold** Tab |
 | Pause menu | Esc |
-| Right click | Unused (reserved) |
+| Right click | Detonate the Tech Charge (only while holding it, see `05-weapons.md`). Unused by every other weapon |
 
 ### Interacting
 - **Priority:** when several interactables are in range, E acts on the **closest** one. An on-screen prompt shows what will happen ("Hold E to repair", "Press E – Open door: 750").
@@ -242,10 +242,10 @@ All in `balance.py` → `PLAYER` section (and `KNIFE`, `CAMERA`). **TBD** values
 | `ARMOR_STRONG` | helmet 4, chest 6, legs 6, boots 4 | Strong armor defense |
 | `WEAPON_SWITCH_TIME` | 0.1 s | Time to switch weapons |
 | `KNIFE_COOLDOWN` | 2.0 s | Time between swings |
-| `KNIFE_HIT_DELAY` | small, TBD | Delay between click and hit |
-| `KNIFE_ARC` | ~90°, TBD | Width of the swing |
-| `KNIFE_RANGE` | TBD | Reach of the swing |
-| `KNIFE_KNOCKBACK` | TBD | How far enemies are pushed |
+| `KNIFE_HIT_DELAY` | 0.10 s | Delay between click and hit |
+| `KNIFE_ARC` | 90° | Width of the swing |
+| `KNIFE_RANGE` | 1.6 tiles | Reach of the swing |
+| `KNIFE_KNOCKBACK` | 3.0 tiles | How far enemies are pushed |
 | `INTERACT_RADIUS` | TBD | How close you must be to interact |
 | `CAMERA_LOOKAHEAD` | TBD | How much the camera leans toward the mouse |
 | `CAMERA_SMOOTHING` | TBD | How smoothly the camera follows |
