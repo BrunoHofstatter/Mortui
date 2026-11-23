@@ -191,6 +191,8 @@ Full gun rules → weapons doc. What belongs to the player core:
 | Expand minimap | **Hold** Tab |
 | Pause menu | Esc |
 | Right click | Detonate the Tech Charge (only while holding it, see `05-weapons.md`). Unused by every other weapon |
+| F | Dispose the weapon waiting on the lucky chest (`06-lucky-chest.md`) |
+| C | Toggle the clue panel (`07-power.md`) |
 
 ### Interacting
 - **Priority:** when several interactables are in range, E acts on the **closest** one. An on-screen prompt shows what will happen ("Hold E to repair", "Press E – Open door: 750").

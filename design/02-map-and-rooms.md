@@ -90,7 +90,7 @@ The map has **33 barricades** across all 11 rooms (widths 2, 3, or 4). Larger ro
 | Alchemy Lab | 2 | `3, 3` | 6 | 12 |
 
 ### Plank & traversal rules
-- Every barricade starts **fully planked** at match start *(default)*.
+- Every barricade starts **fully planked** at match start *(default)*. Broken planks **stay broken between rounds** until repaired.
 - Each tile of width holds **2 planks** (2-wide = 4 planks, 3-wide = 6 planks, 4-wide = 8 planks).
 - Creatures spawn inside the 2-tile-deep closet behind the wall, break planks **one at a time, tile by tile**, and need a **2-tile-wide clear opening** (4 broken planks on two adjacent tiles) to step out.
 - **Width effect:** a **4-wide** barricade lets **2 creatures** break and climb through **side by side**; 2-wide and 3-wide barricades let 1 creature through at a time.
@@ -105,10 +105,10 @@ The map has **33 barricades** across all 11 rooms (widths 2, 3, or 4). Larger ro
 - **No per-round cap** on repair coins.
 
 ### Active spawn rule
-A barricade is eligible to spawn creatures when **both** conditions hold:
-1. Its room is **unlocked**.
-2. It is within **`SPAWN_RADIUS`** tiles of the player.
-- **Fallback:** if no barricade meets both rules (e.g. while standing in a long hallway), the game spawns from the **`SPAWN_FALLBACK_COUNT`** nearest unlocked barricades instead so rounds never stall.
+A barricade is eligible to spawn creatures when its **walking distance** from the player is ≤ **`SPAWN_PATH_RADIUS`** (60 tiles).
+- Walking distance = the ground flow field's BFS distance to the barricade's front tile. Closed doors block the flow field, so barricades in locked rooms are never reachable (the "room is unlocked" rule comes for free), and spawns never leak through walls.
+- **Fallback:** if none is eligible, the **`SPAWN_FALLBACK_COUNT`** (3) closest **reachable** barricades are used, so rounds never stall.
+- Which eligible barricades each wave uses (3 closest always + up to 3 random, 6 max) and how creatures are dealt → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §3.
 - Barricades can spawn regardless of whether their planks are intact or already broken *(default)*.
 - **Stragglers:** enemies never despawn; distant enemies keep following the flow field toward the player.
 
@@ -151,7 +151,7 @@ All positions are authored directly in `maps/mansion_final.json`.
 ### Lucky Chests (7 spots)
 - Only **1 chest is active** at a time; the other 6 are locked (interacting with a locked chest tells you which room holds the active one).
 - **Match start:** the first active chest is chosen **at random** among **Music Room**, **Dining Room**, or **Trophy Room** (independent of the clue note rule).
-- After **`LUCKY_CHEST_USES_BEFORE_MOVE` (3)** rolls, active status moves to a random chest in **another room** (can move to a still-locked room).
+- After **`LUCKY_CHEST_USES_BEFORE_MOVE` (3)** rolls, active status moves to a chest in **another room**. The **first move** only goes to a room at most 1 locked door away; later moves are fully random (locked rooms allowed). Details → [`06-lucky-chest.md`](06-lucky-chest.md) §5.
 
 ### Power Switch (3 candidate rooms)
 - Candidate rooms: **Library**, **Taxidermy Room**, and **Master Bedroom** (all 3 doors away from start).
@@ -164,7 +164,7 @@ All positions are authored directly in `maps/mansion_final.json`.
   1. Roll against **`CLUE_START_ROOM_CHANCE` (0.33 = 33% Music Room / 67% second opened room)**.
   2. If **Music Room** wins → pick 1 of the 14 Music Room spots at random and place the clue there.
   3. If **second room** wins → roll 1 candidate spot in **Dining Room** (from 13) and 1 in **Trophy Room** (from 8). Whichever of those two rooms the player unlocks **first** keeps its clue note, and the clue in the other room **immediately disappears**.
-- After power is turned on, the clue note **stays on the floor** (remains readable).
+- The note is invisible until the player is within 7 tiles with line of sight, and **E picks it up** (it leaves the floor; the clue stays in a side panel). Details → [`07-power.md`](07-power.md) §3.
 
 ### Perk Stations (10 fixed spots)
 - Every station has a **fixed perk** assigned to it (not randomized).
@@ -283,8 +283,10 @@ All in `balance.py` → `MAP` / `BARRICADES` / `SPAWN` sections.
 | `BARRICADE_REPAIR_WINDUP` | 1.5 s | Hold-E wind-up before the first plank is repaired |
 | `BARRICADE_REPAIR_INTERVAL` | 0.8 s | Time between each repaired plank |
 | `BARRICADE_REPAIR_COINS` | TBD | Coins earned per repaired plank (economy doc) |
-| `SPAWN_RADIUS` | TBD tiles | Max distance from player for an unlocked barricade to spawn |
-| `SPAWN_FALLBACK_COUNT` | TBD | Number of nearest unlocked barricades used if none are in radius |
+| `SPAWN_PATH_RADIUS` | 60 tiles | Max walking distance from the player for a barricade to spawn |
+| `SPAWN_FALLBACK_COUNT` | 3 | Closest reachable barricades used if none is eligible |
+
+Other spawn values (`SPAWN_CORE_COUNT`, `SPAWN_MAX_BARRICADES`, `SPAWN_CLOSE_BONUS`, `MAX_ALIVE`) → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §11.
 | `CLUE_START_ROOM_CHANCE` | 0.33 | Chance (33%) the clue spawns in Music Room instead of the 2nd opened room |
 | `LUCKY_CHEST_USES_BEFORE_MOVE` | 3 | Uses before the active chest moves to another room |
 

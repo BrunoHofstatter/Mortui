@@ -24,7 +24,7 @@ Three creatures (**Tank**, **Splasher**, **Latching Hound**) are **original mons
 | **Swarm** | **Bat**, **Zigzag Bat** | 1 tile | No |
 | **Stalker** | **Original Monster #3 (Latching Hound)** | 1 tile | No |
 
-Total: **14 spawnable normal creatures** + **Baby Zombie** (spawned on Carrier death) + **Energy Shield** global modifier.
+Total: **14 spawnable normal creatures** + **Baby Zombie** (spawned on Carrier death, and also placeable directly in rounds → `04-rounds-and-difficulty.md` §8) + **Energy Shield** global modifier.
 
 ---
 

@@ -33,7 +33,7 @@ Details → [`01-player-core.md`](01-player-core.md).
 | Death | Game over |
 | Rounds | 20 rounds total. Boss rounds at **10** and **20** |
 | Difficulty | Chosen at the start: **Easy** or **Hard** |
-| Pausing | Only the **power task** (and the Esc pause menu) pauses the game. All other menus and screens (lucky chest, perks, machines, clues, expanded minimap) do **not** pause |
+| Pausing | Only the **power task**, the **lucky chest menu** and the Esc pause menu pause the game. All other menus and screens (perks, machines, clues, expanded minimap) do **not** pause |
 | Screen | Game draws to a fixed 16:9 internal surface, scaled to the window. Exact resolution → visuals doc. 60 FPS, delta time |
 
 ### Controls
@@ -50,6 +50,8 @@ Details → [`01-player-core.md`](01-player-core.md).
 | Cycle guns | Mouse wheel (guns only, not melee) |
 | Expand minimap | Hold Tab |
 | Detonate Tech Charge | Right click (only while holding it) |
+| Dispose rolled weapon | F (at the lucky chest, while a rolled weapon waits) |
+| Clue panel | C (toggle, after picking up the clue note) |
 | Pause menu | Esc |
 
 ### Difficulty
@@ -57,7 +59,10 @@ Hard mode changes:
 - Enemy health (higher)
 - Number of enemies (more)
 - Enemy damage (higher)
+- Energy Shield count (higher per round)
 - Power task difficulty (harder versions)
+
+Same creatures and introduction rounds on both; Hard just has more of them. Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §5.
 
 Coins per hit are the same on both difficulties. But since Hard mode enemies have more HP (more hits per kill) and there are more of them, **Hard mode earns more coins** in total. This is intended: a harder game lets you buy more.
 
@@ -111,10 +116,8 @@ Details → [`02-map-and-rooms.md`](02-map-and-rooms.md).
 - Once a creature **leaves** a barricade it "falls down a step" and can **never go back in**.
 - **No shooting through the gaps** — neither the player nor creatures.
 - **Melee can reach in:** the knife (and other melee weapons) can hit creatures still inside the barricade: deals damage, gives coins, and knocks them back deeper.
-- **Active spawn rule:** a barricade can spawn creatures only if
-  1. it is in a room the player has unlocked, **and**
-  2. it is within a set radius of the player (radius **TBD**).
-  - **Fallback:** if no barricade meets both rules (e.g. the player is in a hallway), the **nearest** unlocked barricades are used instead (how many → balance value). This keeps rounds from getting stuck.
+- **Active spawn rule:** a barricade can spawn if its **walking distance** (flow-field distance) from the player is ≤ **60 tiles**. Locked rooms are unreachable, so they never spawn. If none qualifies, the **3 closest reachable** barricades are used.
+  - Each wave: the **3 closest** always spawn, plus up to 3 more picked at random (slight lean toward closer ones), **6 max**. Creatures are dealt one per barricade, closest first. Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §3.
 - **Stragglers:** creatures that end up far away simply keep following the player across the map. No despawning.
 - **Repairing:** hold E near a broken barricade. After a **1.5 s** wind-up it repairs **one plank every 0.8 s** and pays coins per plank (both times → balance file).
   - Wider barricades have more planks, so they take longer to fix and pay more in total.
@@ -140,7 +143,7 @@ Details → [`02-map-and-rooms.md`](02-map-and-rooms.md).
 
 Details → [`03-enemies.md`](03-enemies.md). Bosses & scaling → `04-rounds-and-difficulty.md`.
 
-- **14 spawnable normal creatures** (+ Baby Zombie dropped by Carrier Zombie): Zombies (basic, Poison, Carrier), Spiders (fast, Web trail, Translucent), Tank *(original #1)*, Ranged (Skeleton mid-range, Splasher *original #2* long-range), Bomb Skeletons (normal & Volatile), Bats (normal & Zigzag, fly over `+`), and Latching Hound *(original #3, faster than sprint, latches & drains; max 3 latched, extras circle the player)*.
+- **15 spawnable normal creatures** (Baby Zombie can be placed in rounds too, besides being dropped by Carrier Zombies): Zombies (basic, Poison, Carrier), Spiders (fast, Web trail, Translucent), Tank *(original #1)*, Ranged (Skeleton mid-range, Splasher *original #2* long-range), Bomb Skeletons (normal & Volatile), Bats (normal & Zigzag, fly over `+`), and Latching Hound *(original #3, faster than sprint, latches & drains; max 3 latched, extras circle the player)*.
 - **Ranged:** Skeleton 8 tiles, Splasher 14 tiles (always inside the visible screen). Shots fly up to 20 tiles; the Splasher's splash hurts only the player.
 - **Energy Shield modifier:** spawns on eligible enemies (excludes Bats, Bomb Skeletons, Latching Hound); absorbs 1 hit of infinite damage (entire trigger pull for shotguns), gives 0 coins, blocks knockback and knife interrupt.
 - All normal creatures spawn **inside barricades** (2 tiles / 4 planks for normal, 1 tile / 2 planks for tiny/small), break planks by melee (closest tile first, then fastest opening), and pursue the player via shared flow fields.
@@ -156,10 +159,14 @@ Details → [`03-enemies.md`](03-enemies.md). Bosses & scaling → `04-rounds-an
 
 ## 6. Rounds
 
-- Each round spawns a number of creatures from active barricades. The round ends when they are all dead *(assumed)*.
-- Enemy count and stat scaling per round **TBD**.
-- Break between rounds **TBD**.
-- **Max Ammo drop:** on rounds **3, 6, 9, 11, 13, 16, 19**, one random creature of that round drops a Max Ammo pickup. It disappears after a number of seconds (**TBD**).
+Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md).
+
+- **3 s** grace before Round 1, **10 s** break between rounds. A round ends when every creature is dead (closets and dropped Babies included). Broken planks stay broken between rounds.
+- Each round is split into **waves** (usually 3–5). A round gives total counts that the game spreads evenly over the waves, or lists each wave by hand (`custom_waves`). The next wave starts after the round's `wave_interval`, or early when ≤ 1 creature is left.
+- **Spawn timing:** different barricades spawn at the same moment; the same barricade waits `spawn_interval` between spawns. At most **26** normal creatures alive at once.
+- **Hidden scaling is stepped:** HP and damage change only at rounds **6, 11, 16** (Easy HP ×1 / 1.34 / 1.67 / 2, damage ×1 / 1.15 / 1.3 / 1.5; Hard is higher).
+- **Energy Shield:** each round sets an exact **shield count** (Easy and Hard); who gets them is random.
+- **Max Ammo drop:** on rounds **3, 6, 9, 11, 13, 16, 19**, one creature from wave 2 or later carries it (never Bats, Bomb Skeletons, Babies or bosses). It lasts **30 s** (blinks the last 5 s), even through the break.
   - Picking it up **instantly** fills the magazine and reserve of **every** gun.
   - If the carrier dies **inside a barricade**, the pickup appears on the room-side floor in front of that barricade.
 
@@ -227,23 +234,27 @@ All prices **TBD**, stored in `balance.py` and tuned by playtesting.
 Roll for a random weapon (guns and melee weapons). It **never gives a weapon you already own**.
 
 ### Location
-- Most rooms have a **chest**. The chests never move, but only **one chest is active** at a time; the others are locked.
-- After the active chest is used **3 times** (balance value), the active status moves to a chest in **another room** (never the same room). It **can** move to a locked room.
+- **7 rooms** have a **chest**. The chests never move, but only **one chest is active** at a time; the others are locked.
+- After the active chest is used **3 times** (balance value), the active status moves to a chest in **another room** (never the same room). It **can** move to a locked room (the first move: at most 1 locked door away).
 - At the start of a match, the active chest is in the starting room or a room one door away.
 - Interacting with a locked chest shows where the active one is: *"The lucky chest is in Room X."*
 
 | Price | Option |
 |---|---|
-| X | Normal roll |
-| 1.5X | Remove some weapons from the pool, then roll (how many **TBD**, depends on weapon count) |
-| 2X | Choose 3 weapons, roll among them |
-| 3X | Pick the exact weapon |
+| 1× | Normal roll (random) |
+| 1.5× | Eliminate 3 weapons, then roll |
+| 2.5× | Pick 3 weapons, roll among them |
+| 4× | Exact weapon |
 
-- **Gun:** if you have a free slot, it goes there. If your slots are full, you may choose to take it. It **replaces the gun you are holding**, and that gun's upgrades are lost.
+- **Pool:** 12 weapons (all guns except the Pistol, plus Hammer & Red Light Saber), no rarity. A hidden rule stops random rolls from repeating the last weapon rolled.
+- **The chest menu pauses the game.** Pressing Roll pays, closes the menu and unpauses; weapons cycle for 3 s (Exact appears instantly), then the weapon waits **20 s**: **E** to take, **F** to dispose.
+- **Gun:** if you have a free slot, it goes there. If your slots are full, it **replaces the gun you are holding**, and that gun's upgrades are lost.
   - If your slots are full and you are holding the **melee weapon**, you can't take the gun. The chest shows a message: "Hold a gun to replace it".
 - **Melee weapon:** replaces the current melee weapon (the knife at first). Its upgrades are lost.
-- The chest menu does **not** pause the game.
-- Exact prices **TBD** (they depend on the number of weapons).
+- One **fixed** base price for the whole match (value → economy doc).
+- The first move goes to a room at most 1 locked door away; later moves are random. A message says where it moved.
+
+Details → [`06-lucky-chest.md`](06-lucky-chest.md).
 
 ---
 
@@ -253,24 +264,26 @@ The match starts with **power off**. Power unlocks perks, the Upgrade machine an
 
 ### Finding it
 - The power switch is in a **random room**, chosen each match from **3 candidate rooms**: **Library**, **Taxidermy Room**, and **Master Bedroom** (the 2 unchosen spots are empty floor).
-- **1 clue note** spawns per match (33% chance in the Music Room, 67% chance in whichever of Dining Room or Trophy Room the player opens first). Interact to read the clue on screen. The game does not pause.
-- Each candidate room has its own hand-written clue puzzles that point to it using room names from the minimap.
+- Players are told the 3 candidate rooms (a message after round 1 in their first 2 matches, and the clue panel header).
+- **1 clue note** spawns per match (33% chance in the Music Room, 67% chance in whichever of Dining Room or Trophy Room the player opens first). It is **invisible until you're within 7 tiles with line of sight**. **E** picks it up; the clue stays in a side panel (**C** toggles it) and next to the Tab map. The game does not pause.
+- Each candidate room has its own pool of **31 hand-written clues** in 9 styles (directions, riddles, letter puzzles, geometry), all solvable from the map.
 
 ### Activating it
-1. Pay coins at the switch.
-2. Choose **1 of 3** offered tasks.
-3. The game **pauses** while you do the task.
-4. You get **3 attempts at the same task**. If all 3 fail, you must pay again.
+1. Interact with the switch: the menu opens and the game **pauses**.
+2. Choose **1 of 3** offered tasks and press Start; **the coins are paid on Start**.
+3. You get **3 attempts at the same task** without leaving the menu. If all 3 fail, the menu closes and you must pay again (the new offer is never the exact same 3 tasks).
+4. No leave button: every task has a time limit. Usable any time, mid-round included.
+
+Details → [`07-power.md`](07-power.md).
 
 ### Tasks
-- Many task types. Known so far:
-  - **Quick math** — mental multiplications and sums, type the answer
-  - **Aim test** — click targets
-  - **Double integral** — solve it, type the answer
-  - **Memory test** — memorize positions, colors, etc.
-  - More to be designed.
-- Each task has an **easy** and a **hard** version, matching the match difficulty.
-- Typed answers are always **whole numbers**.
+- **10 tasks**: Quick Math, Aim Test, Integral, Timing Bar, Box Count, Color Sequence, Code Lock, Typing, Signal Conflict, Relay Logic.
+- Each has an **Easy** and a **Hard** version (same mechanic, different values), matching the match difficulty.
+- Instruction screen + Ready button before the clock starts. Every task has a time limit; many use hearts (a mistake costs one).
+- Try again always generates a new instance. On fail, the correct answer / solution is shown.
+- Typed answers are always **whole numbers** (can be negative).
+
+Details → [`08-power-tasks.md`](08-power-tasks.md).
 
 ### Power on
 - The map visibly gets **brighter** to show the power is on.
@@ -356,10 +369,8 @@ Details **TBD**.
 
 - What happens to the third gun if the **+1 Weapon Slot** perk is replaced by another perk?
 - Can you buy the weak armor piece if you already own the strong one? (Probably not — no reason to.)
-- Does a round end only when every creature is dead? (Assumed yes.)
 - **Round 10 Ballroom gates:** what happens to the Library ↔ Ballroom gate if Library isn't unlocked yet, and do spawns during the Round 10 lock-in use only Ballroom barricades?
 - **Round 20 win:** does it end when the boss dies, or when every creature is dead?
-- **Power task flow:** can you quit a task with Esc (losing the coins)? Is the 1-of-3 task choice also paused? Does the game stay paused between the 3 attempts? Short invulnerability when returning, so creatures next to the switch can't hit you instantly?
 - **Dragon's Wrath:** it goes off **on purchase** (decided). Still open: do its kills give coins? Does it kill creatures inside barricades?
 - **Rounds & bosses doc:** can the knife cancel boss wind-ups?
 
@@ -372,11 +383,11 @@ Details **TBD**.
 | 01 | [`01-player-core.md`](01-player-core.md) | Movement, sprint, health & regen, armor, getting hit, melee slot & knife, weapon handling, controls, camera | ✅ Written & reviewed |
 | 02 | [`02-map-and-rooms.md`](02-map-and-rooms.md) | Layout, room names, doors, barricades, spawn rule, placement of everything | ✅ Written |
 | 03 | [`03-enemies.md`](03-enemies.md) | Creature types, variants, Energy Shield, AI & pathfinding, base stats | ✅ Written |
-| 04 | `04-rounds-and-difficulty.md` | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | |
+| 04 | [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | 🟡 Rules & Round 1 written; rounds 2–20 and bosses to do |
 | 05 | [`05-weapons.md`](05-weapons.md) | Gun & melee list, stats, ammo, coins per hit, upgrade trees | 🟡 Rules & stat sheet written; upgrade trees after Part 04 |
-| 06 | `06-lucky-chest.md` | Pool, roll tiers, swapping | |
-| 07 | `07-power.md` | Candidate rooms, clues, activation flow | |
-| 08 | `08-power-tasks.md` | All tasks, easy & hard versions | |
+| 06 | [`06-lucky-chest.md`](06-lucky-chest.md) | Pool, roll tiers, menu, roll flow, moving | ✅ Written |
+| 07 | [`07-power.md`](07-power.md) + [`07-power-clues.md`](07-power-clues.md) | Candidate rooms, clues, activation flow | ✅ Written (93 clues final) |
+| 08 | [`08-power-tasks.md`](08-power-tasks.md) | All tasks, easy & hard versions | ✅ Written (timers to tune by testing) |
 | 09 | `09-perks.md` | Perk list and effects | |
 | 10 | `10-machines.md` | Upgrade machine, Specialis machine | |
 | 11 | `11-economy.md` | All prices and coin values | |
