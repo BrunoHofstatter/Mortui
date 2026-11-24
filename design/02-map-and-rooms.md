@@ -19,7 +19,7 @@
 | Standard corridors | 9 wide | Keeps 5-wide doors centered with 2-tile jambs; flared 45° transitions on Dining ↔ Music, Trophy ↔ Music, and Master Bedroom ↔ Taxidermy |
 | Alchemy secret tunnel | 3 wide | Narrow Z-dogleg passage from Taxidermy Room, widening to 5 tiles at the door frame |
 | Door | 5 × 1 | Buyable with coins |
-| Ballroom gate | 7 × 1 | Opens automatically at round 10 |
+| Ballroom gate | 7 × 1 | Music Room gate opens at round 10; Library gate once the Library is unlocked |
 | Barricade | 2–4 × 3 | 1-tile plank row in the wall + 2-tile-deep closet behind it |
 | Screen (camera view) | 64 × 36 | 16:9 (30 px/tile at 1920×1080, 20 px/tile at 1280×720) |
 | Starting room (Music Room) | 57 × 33 | Fits on a single screen when standing near the center |
@@ -44,7 +44,7 @@ Visual flowchart → [`02-room-flow.html`](02-room-flow.html).
 | `h` | **Garden** | 2 doors | 2,856 | Northern courtyard; links Dining, Library & Master Bedroom |
 | `i` | **Taxidermy Room** | 3 doors | 2,284 | SW gallery; power switch candidate & entry to Alchemy tunnel |
 | `j` | **Master Bedroom** | 3 doors | 2,195 | NW suite; power switch candidate |
-| `k` | **Alchemy Lab** | 4 doors | 1,174 | Far-west dead-end circular tower; 2 strong armor pieces & perk |
+| `k` | **Alchemy Lab** | 4 doors | 1,174 | Far-west dead-end circular tower; 2 strong armor pieces & 2 perks |
 
 ---
 
@@ -65,8 +65,8 @@ Visual flowchart → [`02-room-flow.html`](02-room-flow.html).
 
 ### Ballroom gates (2)
 - Located at **Music Room ↔ Ballroom** and **Library ↔ Ballroom** (both **7 tiles wide**).
-- Cannot be bought with coins; they open automatically at **Round 10** for the boss fight.
-- Exact Round 10 gate lock-in behavior (including what happens to the Library gate if Library is still locked, and whether creatures spawn only inside the Ballroom while locked in) → **rounds doc** (`04-rounds-and-difficulty.md`).
+- Cannot be bought with coins. At **Round 10** the **Music Room** gate opens; both close behind the player during the boss fight and reopen when the boss dies.
+- The **Library** gate opens only once the Library is unlocked (bought through another door), so Round 10 never gives a free room. Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §9.
 
 ---
 
@@ -140,13 +140,13 @@ All positions are authored directly in `maps/mansion_final.json`.
 | **Dining Room** | ✅ *(start pool)* | — | 13 | 1 | Weak Helmet *(or Boots)* | — |
 | **Kitchen** | — | — | — | — | — | **Upgrade Machine** |
 | **Trophy Room** | ✅ *(start pool)* | — | 8 | 1 | Weak Boots *(or Helmet)* | — |
-| **Reception Hall** | ✅ | — | — | 1 | Weak Leggings | — |
-| **Library** | — | ✅ | — | 1 | — | — |
+| **Reception Hall** | ✅ | — | — | 2 | Weak Leggings | — |
+| **Library** | — | ✅ | — | 2 | — | — |
 | **Garden** | ✅ | — | — | 2 | — | — |
 | **Taxidermy Room** | ✅ | ✅ | — | 1 | Strong Helmet | — |
 | **Master Bedroom** | ✅ | ✅ | — | 1 | Strong Boots | — |
-| **Alchemy Lab** | — | — | — | 1 | Strong Chestplate, Strong Leggings | — |
-| **Total** | **7** | **3** | **35** | **10** | **8** | **2** |
+| **Alchemy Lab** | — | — | — | 2 | Strong Chestplate, Strong Leggings | — |
+| **Total** | **7** | **3** | **35** | **13** | **8** | **2** |
 
 ### Lucky Chests (7 spots)
 - Only **1 chest is active** at a time; the other 6 are locked (interacting with a locked chest tells you which room holds the active one).
@@ -166,9 +166,10 @@ All positions are authored directly in `maps/mansion_final.json`.
   3. If **second room** wins → roll 1 candidate spot in **Dining Room** (from 13) and 1 in **Trophy Room** (from 8). Whichever of those two rooms the player unlocks **first** keeps its clue note, and the clue in the other room **immediately disappears**.
 - The note is invisible until the player is within 7 tiles with line of sight, and **E picks it up** (it leaves the floor; the clue stays in a side panel). Details → [`07-power.md`](07-power.md) §3.
 
-### Perk Stations (10 fixed spots)
-- Every station has a **fixed perk** assigned to it (not randomized).
-- 10 stations are placed so up to **10 perks** can live on the map (7 currently defined + room for 3 more; additional stations can be added if more than 10 perks are designed). Exact perk-to-room mapping → **perks doc** (`09-perks.md`).
+### Perk Stations (13 fixed spots)
+- Every station has a **fixed perk** assigned to it (not randomized), one per perk.
+- Music Room: Quick Fire · Dining Room: More HP · Trophy Room: Speed · Reception Hall: Slow Bullets (right), Golden Bullets (left) · Garden: Barricadman (right), +1 Weapon Slot (left) · Taxidermy Room: Sacrifice of Arms · Library: Bob the Builder? (top), +1 Perk Slot (bottom) · Master Bedroom: Fast Hands · Alchemy Lab: Energy Shield (top), Heaven's TP (bottom).
+- Full table with map object ids → [`09-perks.md`](09-perks.md) §5.
 
 ### Armor Stations (8 fixed spots)
 - One fixed station per piece × tier, with the **Weak set** in early rooms (0–2 doors) and the **Strong set** in deep rooms (3–4 doors):
@@ -294,7 +295,5 @@ Other spawn values (`SPAWN_CORE_COUNT`, `SPAWN_MAX_BARRICADES`, `SPAWN_CLOSE_BON
 
 ## 11. Open questions / deferred items
 
-- **Round 10 Ballroom gate rules** (whether the Library ↔ Ballroom gate unlocks Library if still closed, and whether Round 10 boss spawns are restricted to Ballroom barricades while locked in) → `04-rounds-and-difficulty.md`.
-- **Exact perk-to-station assignments** for the 10 fixed perk stations → `09-perks.md`.
 - **Exact door tier prices & repair coin values** → `11-economy.md`.
 - **Exact Dining vs. Trophy weak armor assignment** (Helmet vs. Boots — currently Dining = Weak Helmet, Trophy = Weak Boots, easy to swap in `mansion_final.json`).

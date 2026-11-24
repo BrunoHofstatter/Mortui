@@ -2,7 +2,7 @@
   "version": 1,
   "width": 374,
   "height": 218,
-  "next_id": 116,
+  "next_id": 120,
   "rooms": {
     "a": {
       "name": "Music Room",
@@ -817,16 +817,6 @@
       }
     },
     {
-      "id": 78,
-      "type": "perk_station",
-      "x": 32,
-      "y": 142,
-      "rot": 0,
-      "props": {
-        "perk": ""
-      }
-    },
-    {
       "id": 79,
       "type": "barricade",
       "x": 21,
@@ -1125,6 +1115,46 @@
       "y": 48,
       "rot": 0,
       "props": {}
+    },
+    {
+      "id": 116,
+      "type": "perk_station",
+      "x": 121,
+      "y": 131,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 117,
+      "type": "perk_station",
+      "x": 221,
+      "y": 150,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 118,
+      "type": "perk_station",
+      "x": 34,
+      "y": 170,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
+    },
+    {
+      "id": 119,
+      "type": "perk_station",
+      "x": 34,
+      "y": 145,
+      "rot": 0,
+      "props": {
+        "perk": ""
+      }
     }
   ]
 }

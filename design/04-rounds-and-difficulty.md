@@ -1,7 +1,7 @@
 # Mortui — 04 · Rounds & Difficulty
 
 > Covers: round flow, waves, how spawns pick and fill barricades, hidden HP / damage scaling, Easy vs Hard, Energy Shield count, Max Ammo, the round template used in `balance.py`, and Round 1.
-> Creatures and their base stats → [`03-enemies.md`](03-enemies.md). Barricades and the map → [`02-map-and-rooms.md`](02-map-and-rooms.md) §4. Bosses → §9 (not designed yet).
+> Creatures and their base stats → [`03-enemies.md`](03-enemies.md). Barricades and the map → [`02-map-and-rooms.md`](02-map-and-rooms.md) §4. Bosses → §9.
 > Every number is a **balance value** in `balance.py` → `ROUNDS` / `SPAWN` / `SCALING` sections. *(default)* = small detail filled in for completeness; change freely. Rounds 2–20 are written by the designer (draft: [`04-rounds-list.py`](04-rounds-list.py)).
 
 ---
@@ -16,7 +16,7 @@ match start ─ 3 s grace ─► Round 1: wave 1 … wave N ─► all creatures
 - **Break between rounds:** `ROUND_BREAK_TIME` = **10 s**, for every round (tune by playtesting).
   - It starts when the round ends. It lines up with regen (first +4 HP after 10 s without damage).
 - **A round ends** when every wave has spawned **and** no creature is alive. That includes creatures still inside closets, dropped Baby Zombies and the boss.
-  - Round 20's win rule is still open (§9).
+  - **Round 20** ends (and the game is won) when the boss dies; everything else dies with it (§9.2).
 - **Barricades are not repaired between rounds.** Broken planks stay broken until the player repairs them.
 - **Leaving one creature alive** after the last wave is allowed (classic CoD strategy): the next **round** doesn't start until it dies. It doesn't stall waves inside a round: those still start on the timer or the early start (§2).
 
@@ -71,7 +71,8 @@ Chosen **again at the start of every wave**, from the player's position at that 
 In practice the 3 core barricades are almost always the player's room. In dead-end rooms (Kitchen, Alchemy Lab — 2 barricades each) the third one is usually in the next room, so creatures also come through the door.
 
 ### 3.3 Spreading creatures (dealing)
-1. **Shuffle** the wave's creatures, so a given type doesn't always come from the same barricade.
+0. **Bat packs first:** a wave's Bats and Zigzag Bats are grouped into **packs** of up to `BAT_PACK_SIZE` = **10**, split evenly (20 → 10 + 10, 23 → 8 + 8 + 7). Each pack goes **whole** to one barricade, one pack per barricade, closest first. Inside a pack, bats come out `BAT_PACK_GAP` = **0.15 s** apart instead of `spawn_interval` (closet slots still apply). A swarm comes out of one hole, but a big wave still comes from 2–3 directions.
+1. **Shuffle** the wave's other creatures, so a given type doesn't always come from the same barricade.
 2. **Deal them like cards:** one per chosen barricade, **closest first**, then another lap if there are more creatures than barricades.
    - Example: 3 creatures, 3 barricades → exactly 1 each. 4 creatures, 3 barricades → the closest gets 2.
 
@@ -80,8 +81,9 @@ In practice the 3 core barricades are almost always the player's room. In dead-e
 - Two creatures at the **same** barricade spawn at least `spawn_interval` seconds apart (set per round).
 - **Closet space:** a closet has 1 slot per tile of width. A normal creature (2-tile opening) takes **2 slots**, a small one (1-tile opening: Bats, Bomb Skeletons, Hound) takes **1**. So a 2-wide holds 1 normal or 2 small, and a 4-wide holds 2 normal. A creature waits in the queue while there isn't room. *(default)*
 - **Alive cap:** `MAX_ALIVE` = **26** normal creatures alive at once (closets included). Over the cap, creatures are **held back**.
+  - A round can raise or lower it with `max_alive` (swarm rounds, the hardest rounds). Keep it around **≤ 45**: crowd separation must use a tile grid, not a check of every pair, to stay fast in pygame.
   - Held-back creatures are **dealt again when released**, using the barricade selection from that moment, so they don't pop out of a barricade the player left long ago. *(default)*
-  - **Dropped Baby Zombies and bosses always spawn**, even over the cap. They still count as alive, so they hold the others back.
+  - **Dropped Baby Zombies, bosses, the Round 10 brood and mini-blobs always spawn**, even over the cap. They still count as alive, so they hold the others back.
 - **Repairing:** a creature spawning into the barricade the player is repairing stops the repair (repair is blocked while a closet is occupied). Plank progress is kept.
 - **Stragglers** never despawn (`02-map-and-rooms.md` §4).
 
@@ -129,7 +131,7 @@ In practice the 3 core barricades are almost always the player's room. In dead-e
 ## 6. Energy Shield count
 
 - `shield_count` is a **per-round** number (one for Easy, one for Hard): exactly that many creatures get a shield.
-- **Who gets them is random.** At round start, pick that many creatures at random among the round's **eligible** directly-spawned creatures (`03-enemies.md` §3: everything except Bats, Zigzag Bats, Bomb Skeletons, Volatile Bombers and the Hound).
+- **Who gets them is random.** At round start, pick that many creatures at random among the round's **eligible** directly-spawned creatures (`03-enemies.md` §3: everything except Bats, Zigzag Bats, Bomb Skeletons, Volatile Bombers, the Hound and Baby Zombies — 1-tile creatures never have shields).
 - Every playthrough of a round has the same number of shields, so rounds are easy to balance.
 - `shield_count` can't be more than the round's eligible creatures (checked at load, §8).
 - Dropped Baby Zombies never get a shield. Bosses → §9.
@@ -193,8 +195,9 @@ ROUNDS = {
     "spawn_interval": 0.5,         # s between spawns at the SAME barricade
     "shield_count": {"easy": 0, "hard": 0},
     "max_ammo": False,
-    "boss": None,                  # None | boss key, e.g. "giant_spider"
+    "boss": None,                  # None | boss key, e.g. "spider_queen"
     "counts": {"easy": {"zombie": 9}, "hard": {"zombie": 12}},
+    # "max_alive": 35,             # optional, overrides MAX_ALIVE for this round
   },
   # 2: {...}, ... 20: {...}
 }
@@ -212,6 +215,7 @@ ROUNDS = {
 | `boss_waves` | `{"easy": [...], "hard": [...]}` | Boss rounds only: creatures spawned around the boss, one dict per boss phase (§9). The round's `counts` are split over the same phases and come from the barricades. `wave_interval` is `None` (phases follow the boss's HP) |
 | `counts` | `{"easy": {...}, "hard": {...}}` | Total creatures per type; leave out types with 0 |
 | `custom_waves` | `{"easy": [...], "hard": [...]}` | Hand-written waves instead of `counts` + `waves` |
+| `max_alive` | int, optional | Overrides `MAX_ALIVE` for this round (§3.4) |
 
 ### `custom_waves` example
 ```python
@@ -248,23 +252,161 @@ Easy and Hard may have a different number of waves.
 - Every creature key is in the list above (catches typos).
 - A `max_ammo` round has at least one valid carrier in wave 2 or later.
 - `shield_count` is between 0 and the round's eligible creatures. `tier` is 1–4.
-- A round with `boss` has `boss_waves`, one entry per phase, and its `waves` equals the number of phases.
+- `"spider_queen"` rounds have `boss_waves` with 4 entries and `waves` = 4. `"bloblous_blob"` rounds have `custom_waves` with 4 waves per difficulty and `wave_interval` = `None`.
+- `wave_interval` is `None` only on boss rounds.
 
 ---
 
-## 9. Bosses (not designed yet)
+## 9. Bosses
 
-Only the hooks exist so far, so the spawner doesn't need rewriting later:
-- `boss` and `boss_waves` fields in the round template (§8). Bosses ignore `MAX_ALIVE`, never carry Max Ammo, and don't use barricades.
-- `allowed_rooms` filter on spawn eligibility (§3.1), for the Round 10 Ballroom lock-in.
-- One `is_round_complete()` check, so Round 20 can pick its win rule.
+### Hooks
+- `boss` and `boss_waves` fields in the round template (§8). Bosses ignore `MAX_ALIVE`, never carry the round's Max Ammo, and don't use barricades.
+- `allowed_rooms` filter on spawn eligibility (§3.1).
+- One `is_round_complete()` check: Round 20 is complete when the boss dies (§9.2).
 
-Still to design:
-- **Round 10 boss** (Ballroom arena): a big **spider-like** creature (unique look). 4 phases at 100 / 75 / 50 / 25% HP; each phase spawns its themed brood around the boss (`boss_waves`: spiders → + web spiders → + translucent → web + translucent) plus that phase's share of `counts` from the 3 Ballroom barricades. Round start message along the lines of *"The gates have fallen. The Ballroom awaits."*; entering closes the gates until the boss dies. Still to design: attacks, entrance, stats, and the edge-case rules.
-- **Round 10 gates:** what happens to the Library ↔ Ballroom gate if the Library is still locked, and whether spawns during the lock-in use only Ballroom barricades (`allowed_rooms = {"b"}`).
-- **Round 20 boss** (mansion hunt): concept, attacks, entrance. **Win rule:** boss death, or boss + every creature.
-- **Knife vs boss wind-ups:** can the knife cancel them?
-- **Boss stats on Hard** and Energy Shield on bosses.
+### 9.1 Round 10 — the spider boss (`"spider_queen"`, working name)
+
+A big **spider-like** creature with its own look (not just a scaled-up Spider). Its brood are the 3 spider types.
+
+**Start**
+- Message along the lines of *"The gates have fallen. The Ballroom awaits."* No arrows or markers *(for now)*.
+- Only the **Music Room ↔ Ballroom** gate opens.
+- **Nothing spawns until the player enters.** The round simply waits (stalling earns nothing).
+
+**Lock-in**
+- When the player is `BOSS_LOCKIN_DEPTH` = **3 tiles** inside the Ballroom floor, **both gates close** and the fight starts (phase 1).
+- **Entrance:** the queen drops from the ceiling on a thread. This is the phase 1 summon, so she is invulnerable for those 2 s.
+- Barricade spawns are limited to the Ballroom (`allowed_rooms = {"b"}`, its 3 barricades).
+
+**Phases** (4, at **100 / 75 / 50 / 25%** HP)
+- Each phase spawns:
+  - its **brood** around the boss (`boss_waves[phase]`), and
+  - that phase's share of the round's `counts` from the Ballroom barricades (split like normal waves, §2).
+- Phase 1 starts at lock-in. The others start when the boss's HP reaches their line.
+- **HP lock:** damage can't take the boss below the next phase line until that phase has started, so phases can't be skipped or stacked.
+- **Summon:** when a phase starts, the boss is **invulnerable for `BOSS_PHASE_INVULN` = 2 s** while it summons (roar, egg sacs).
+- `wave_interval` is `None`: phases follow HP only.
+
+**Brood spawn spots**
+- Walkable Ballroom floor only (no walls, obstacles or closets).
+- **3–8 tiles from the boss** and **at least 5 tiles from the player**, at least 2 tiles apart. If the boss is cornered, the ring grows up to 12 tiles.
+- An egg sac bursts for **~1 s** before each spider becomes active.
+- The brood **ignores `MAX_ALIVE`**; barricade creatures still obey it.
+
+**Max Ammo**
+- When **phase 3 (50%)** starts, the boss drops **one Max Ammo** at its position (nearest walkable tile). Normal pickup rules (§7).
+- This is separate from the round's `max_ammo` flag, which stays `False`.
+
+**Boss dies**
+- The **Music Room gate opens**. The Library gate opens only if the Library is unlocked; otherwise it opens when the Library is bought later. No free room.
+- **The brood does not die with it.** Everything already triggered keeps spawning and must be killed. The round ends when every creature is dead (§1).
+
+**Body & combat**
+- Collision **~2.5 tiles** wide even if the art is bigger, so it doesn't wedge between the 4×4 pillars.
+- Ground only: it walks around waist-high `+` furniture like other ground creatures.
+- High **knockback resistance**. **No melee weapon can cancel her attacks**, and she's immune to stuns (`05-weapons.md` §2).
+- **Specialis machine** works during the fight if the power is on *(default)*. Dragon's Wrath doesn't hurt the boss.
+
+**After Round 10**
+- **Spiders never spawn again** (Spider, Web Spider, Translucent Spider): the brood dies with its queen. Rounds 11–20 use **`baby_zombie`** in their role.
+
+**Attacks & behavior** (the same in every phase)
+
+| Attack | How it works | Damage (Easy) |
+|---|---|---|
+| **Web shot** | Ranged. Aimed where the player is at release (dodge by strafing, like Skeleton shots). Range ~10 tiles, one shot every ~1.5 s. On a hit it **slows the player 30% for 2 s**. Where it lands it leaves a **web patch** (same as the Web Spider's webs). The slows don't stack: the strongest one counts | 3 |
+| **Bite** | Melee, **quick**: ~0.25 s windup, like a spider bite (normal dodge rule, `MELEE_HIT_LENIENCY`) | 6 |
+
+- **Ranged mode** while **3 or more** of her brood are alive: she keeps **~6–9 tiles** away, strafes and shoots.
+- **Melee mode** when **fewer than 3** brood are alive: she chases the player and bites.
+- **No safe hugging:** if the player is within **~2.5 tiles**, she bites even in ranged mode.
+- Only her brood counts for the mode, not barricade creatures.
+
+**Stats**
+
+| | Easy | Hard |
+|---|---|---|
+| HP | **4 000** | **5 000** |
+| Web shot / Bite | 3 / 6 | ×1.2 *(default)* |
+| Speed | 1.2× walk (like the Web Spider: faster than walking, slower than sprint) | same |
+| Coin multiplier | 1.0 *(for now, check in the economy doc)* | same |
+
+- Boss stats are fixed per difficulty; they don't use `SCALING_TIERS`.
+- No Energy Shield.
+- Round 10 total ≈ 9.8k HP on Easy (13.9k Hard) with brood and barricade creatures, about 2.3× Round 9. Each phase is 1 000 HP of boss on Easy.
+
+**Still to design:** look (art step).
+
+### 9.2 Round 20 — the blob (`"bloblous_blob"`)
+
+A big blob that **hunts the player around the mansion**. No lock-in: the player can run, and normal creatures keep coming from the barricades.
+
+**Spawn**
+- 2–3 hand-placed **boss spots** per room. The game picks one at random in the **player's room or a room one door away**, only in unlocked rooms, at least `BLOB_SPAWN_MIN_DIST` = **10 walking tiles** from the player. If none fits, the closest spot that is far enough.
+- It oozes up from the floor for **~2 s** (invulnerable) *(default)*.
+
+**Win rule**
+- **Killing the blob wins the game.** Every other creature (barricade creatures, mini-blobs) dies with it. Barricade creatures can be ignored.
+- Win screen → later.
+
+**Barricade waves**
+- Round 20 uses `custom_waves` with **4 waves**, started by **boss events** instead of a timer (`wave_interval` = `None`):
+  1. the blob appears,
+  2. split 1 (75%),
+  3. the fuse after split 1,
+  4. split 2.
+- If the blob dies first, the remaining waves never come.
+
+**Body & movement**
+- Ground only, follows the ground flow field, **unlocked rooms only**. Speed about a Zombie's (`0.75×`) *(default)*.
+- Collision **≤ 3 tiles** wide, so it fits through 5-wide doors.
+- High knockback resistance. **No melee weapon can cancel its attacks**, and it's immune to stuns. No shield, no Max Ammo drop.
+
+**Mode 1 — attacks**
+
+| Attack | When | How it works | Damage (Easy) |
+|---|---|---|---|
+| **Explosion** | Player within **4 tiles** | A ring shows on the floor, then a blob burst around the boss, radius ~3.5 tiles *(default)*. Windup **≥ 1.1 s**, so sprinting out after a pull works | 20 |
+| **Line** | **4–12 tiles**, line of sight | Aimed where the player is at release (dodge by strafing, like Skeleton shots). A thick line grows up to **12 tiles** or until a wall / solid obstacle, passes over `+`, stays **~1.5 s**, then pulls back. Touching it hurts | 25 |
+| **Pull** | Out of sight, or farther than 12 tiles but within reach | About **0.6 s** warning (the blob tenses, sound). A thin tendril follows the **walking path** around walls, faster than sprint, up to **18 tiles** of path. Drags the player along that path to **~2.5 tiles** from the boss | 5 |
+| *(walk)* | Farther than the pull can reach | Walks toward the player | – |
+
+- **Parrying the pull:** a melee swing (any melee weapon) whose arc touches the tendril tip in the last **~0.3 s** before it reaches the player cuts it. Swinging too early puts the melee on cooldown, and the pull lands.
+- Each attack has its own cooldown, and the blob **never uses the same attack 3 times in a row**. Pull cooldown ~8 s *(default)*.
+- While being pulled the player can't move but can shoot *(default)*.
+- All attacks only hurt the player.
+
+**Mode 2 — the split**
+- **Split 1** at **75%** HP. The HP lock from §9.1 applies: it can't drop below 75% before splitting.
+- **Split 2** at **25%** HP, but only after at least `BLOB_MIN_MODE1_TIME` = **10 s** of mode 1 since the last fuse. If it fused back already below 25%, it splits when those 10 s are up. So the two splits never happen back to back.
+- **Splitting:** the blob is invulnerable for **2 s**, then bursts into **16 mini-blobs**. Each has `HP at the split ÷ 16`.
+- The mode lasts `BLOB_SPLIT_TIME` = **20 s**. Then the survivors crawl back to where it split for up to **3 s** (still killable: a last chance), then fuse. Fusing takes **2 s** (invulnerable). Back to mode 1.
+- **Fused HP = alive mini-blobs ÷ 16 × HP at the split.** Damage on a mini-blob that doesn't die is lost. Only kills count.
+- **Every mini-blob dies → the blob dies** (the player wins).
+- **Health bar** during the split shows the HP it will come back with, dropping one step per kill.
+- Mini-blobs ignore `MAX_ALIVE`, never have shields, don't use barricades, and are ground creatures.
+
+| Mini-blob | Count | Attack | Range | Damage (Easy) |
+|---|---|---|---|---|
+| **Hopper** | 8 | Jump | ~1.5 tiles | 7 |
+| **Leaper** | 5 | Jump | ~3.5 tiles | 5 |
+| **Tendril** | 3 | Pulls itself to the player with a tendril, then hits | **7 tiles** | 3 |
+
+- Each type has its own look, so players learn them. Long windup (~0.7 s), long cooldown (2–3 s) *(default)*.
+- Longer range → less damage, because it's harder to avoid.
+
+**Stats**
+
+| | Easy | Hard |
+|---|---|---|
+| HP | **14 000** | **17 500** |
+| Line / Explosion / Pull | 25 / 20 / 5 | ×1.2 *(default)* |
+| Hopper / Leaper / Tendril | 7 / 5 / 3 | ×1.2 *(default)* |
+
+- Boss stats are fixed per difficulty; they don't use `SCALING_TIERS`.
+- Mini-blob HP: split 1 = 656 each on Easy (about a Tier 4 Tank); split 2 = ~219 each (about a Tier 4 Zombie).
+
+**Still to design:** look, exact speeds and windups, win screen.
 
 ---
 
@@ -301,11 +443,28 @@ Still to design:
 | `MAX_AMMO_BLINK_TIME` | 5.0 s | Blinks during the last N seconds |
 | `SCALING_TIERS` | §4 table | HP / damage multipliers per tier and difficulty |
 | `ROUNDS` | §8 | The 20 rounds |
+| `BOSS_LOCKIN_DEPTH` | 3 tiles | How far into the Ballroom the player must be for the Round 10 lock-in |
+| `BOSS_PHASE_INVULN` | 2.0 s | Boss invulnerability while summoning a phase |
+| `BROOD_SPAWN_DIST` | 3–8 tiles (up to 12) | Brood distance from the boss |
+| `BROOD_MIN_PLAYER_DIST` | 5 tiles | Brood never spawns closer than this to the player |
+| `BROOD_SPAWN_GAP` | 2 tiles | Minimum distance between brood spawns |
+| `BROOD_TELEGRAPH` | 1.0 s | Egg sac burst before a brood spider becomes active |
+| `BAT_PACK_SIZE` | 10 | Max bats in one pack (§3.3) |
+| `BAT_PACK_GAP` | 0.15 s | Gap between bats of a pack at their barricade |
+| `BLOB_SPAWN_MIN_DIST` | 10 tiles | Round 20 boss spawns at least this far (walking) from the player |
+| `BLOB_PULL_RANGE` | 18 tiles | Max path length of the pull tendril |
+| `BLOB_PULL_TO` | 2.5 tiles | Distance from the boss the pull leaves the player at |
+| `BLOB_PARRY_WINDOW` | 0.3 s | Melee swing window that cuts the pull |
+| `BLOB_SPLIT_COUNT` | 16 (8 / 5 / 3) | Mini-blobs per split (Hopper / Leaper / Tendril) |
+| `BLOB_SPLIT_TIME` | 20 s | Length of a split |
+| `BLOB_FUSE_CRAWL` | 3 s | Max time survivors crawl back before fusing |
+| `BLOB_MIN_MODE1_TIME` | 10 s | Mode 1 time after a fuse before the next split |
 
 ---
 
 ## 12. Open questions
 
-- Everything in §9 (bosses).
+- Boss looks (art step). Round 20: exact speeds and windups, win screen.
+- Boss coin multiplier is 1.0 for now; check it in `11-economy.md` (4 000 HP ≈ 2 000 coins).
 - Rounds 2–20: written by the designer; check-in after Round 10.
 - Coins per round: once rounds are written, a small script sums the expected coins per round (count × HP × coins per hit) so prices in `11-economy.md` match real income.

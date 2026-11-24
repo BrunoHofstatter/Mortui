@@ -1,8 +1,8 @@
 # Mortui — 05 · Weapons
 
-> Covers: weapon list, global gun rules (shot types, range, accuracy, pierce, coins, reload, fire rate, knockback), special rules for the unusual guns, melee weapons, and the stat sheet.
-> **Upgrade trees** are designed **after Part 04 (rounds)**, because upgrades exist to keep weapons up with the hidden HP scaling decided there.
-> **Perk effects** on weapons (Quick Fire, Slow Bullets, Golden Bullets) → `09-perks.md`.
+> Covers: weapon list, global gun rules (shot types, range, accuracy, pierce, coins, reload, fire rate, knockback), status effects (stun, slow, damage over time, speed bonuses), special rules for the unusual guns, melee weapons, the stat sheet and the upgrades.
+> **Upgrades** (§6) are sized against the hidden HP scaling in [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §4. Upgrade **prices** → `11-economy.md`.
+> **Perk effects** on weapons (Quick Fire, Slow Bullets, Golden Bullets, Fast Hands, Sacrifice of Arms) → [`09-perks.md`](09-perks.md).
 > Every number is a **balance value** in `balance.py` → `WEAPONS` section. *(default)* = small detail filled in for completeness; change freely.
 
 ---
@@ -31,7 +31,7 @@
 |---|---|
 | **Knife** | Starting melee. Low damage, knockback tool. **Not in the lucky chest** |
 | **Hammer** | Same damage as the knife, **more knockback**, **longer reach**, **longer cooldown** |
-| **Red Light Saber** | **More damage**, **less knockback**. The damage-focused melee option |
+| **Red Light Saber** | **The damage melee.** Much more damage, fast swings, little knockback, **no wind-up cancel**. Limited by a **battery** (a fixed number of swings, §4) |
 
 ### Lucky chest pool
 All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **12 weapons**. **No rarity**: every weapon has the same chance.
@@ -76,7 +76,8 @@ All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **
 - **Overrides:** **Sniper** and **Tech Charge** pay **65** per hit, not 75 (150 × 0.5). They one-shot early creatures, so 75 would overpay per kill until HP scaling catches up. 65 is the compromise (it still doesn't underpay much against Tanks and bosses).
 - Each gun defines **coins per hit per creature**. **No cap.** A piercing shot pays once for every creature it hits.
 - Pierce does **not** raise the total coins of a round: each creature still takes the same number of hits to die. It only collects them faster and with less ammo. So piercing guns keep normal coin values.
-- If an upgrade raises damage per hit, the gun earns **less per kill** (intended, already in the general doc). **Exception: the Slime Gun**, whose coins grow together with its bounce damage (§3).
+- If an upgrade raises damage per hit, the gun earns **less per kill** (intended, already in the general doc). **Upgrades never change `coins_per_hit`.** **Exception: the Slime Gun**, whose coins grow together with its bounce damage (§3).
+- **Damage over time** (bleed, burn) pays **0.5 × each tick's damage** (`DOT_COINS_PER_DAMAGE`), not the weapon's coins per hit. That way a creature killed by a bleed or burn pays about the same as any other kill.
 - Creature `coin_mult` still applies (Bats 0.4).
 
 ### Knockback
@@ -89,6 +90,7 @@ All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **
 - **Full-magazine reload** (the whole magazine at once, never shell by shell).
 - Each gun has a **`reload_time`** that **defaults to one shared value** (`RELOAD_TIME_DEFAULT` = **1.2 s**); a gun overrides it only if needed (Rainbow Rifle 1.8 s).
 - Exceptions: **Tech Charge** has no reload (each throw takes one charge from reserve), **Boomerang** has no ammo, **Laser Pistol** uses overheat.
+- **Reloads never stop** (switching, sprinting…), and gun cooldowns keep counting while holstered. Full rules and swap spam → `01-player-core.md` §7.
 
 ### Fire rate
 - One parameter, **`fire_interval`** = minimum seconds **from the start of one shot to the start of the next** (start-to-start).
@@ -96,6 +98,21 @@ All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **
   - **Semi-auto:** `fire_interval` is the **max click rate**.
 - **Click buffer (semi-auto):** a click up to **`CLICK_BUFFER` (0.1 s)** before the gun is ready is remembered and fires as soon as it is ready, so clicks never feel eaten.
 - **Rainbow Rifle** also has **`burst_interval`**: the gap between the 3 bullets inside a burst. Its `fire_interval` is measured **from the start of one burst to the start of the next** (0.36 s = 3 bullets over 0.12 s, then a 0.24 s pause). Sprinting or an empty magazine **stops the burst** mid-way.
+
+### Right click
+Unused by default. It's only used by the **Tech Charge** (detonate) and by some upgrades: **Ray Gun U2** (rear shot), **Pulse Cannon U3** (recall), **Boomerang U2** (spin), **Knife U3** (stab). Always only for the weapon you're holding.
+
+### Status effects (shared rules)
+Used by upgrades (§6). One system each, so every source behaves the same.
+
+| Effect | Rule |
+|---|---|
+| **Stun** | The creature can't move or attack, and its current wind-up is cancelled. A new stun **restarts** the timer (doesn't add up). **Bosses are immune.** Energy Shields absorb the stunning hit like any hit |
+| **Slow** | Slows from different sources **don't stack: the strongest one counts** (e.g. Rainbow slow trail vs the Slow Bullets perk) |
+| **Damage over time** (bleed, burn) | Ticks every **0.5 s** (`DOT_TICK`). A new one of the same kind **restarts** the timer; if two differ, the stronger counts. Ticks pay coins at 0.5 × damage (see Coins) |
+| **Speed bonuses** | Written as **additions** to the speed multiplier, with separate **walk** and **sprint** values (walk = 1.0, sprint = 1.5). Bonuses from different sources **add up**, except **Knife U2 and Laser U3**, where only the bigger counts (you can only hold one of them anyway). **Caps: walk 1.8×, sprint 2.2×** (`SPEED_CAP_WALK`, `SPEED_CAP_SPRINT`). The caps are only safety values for testing, not meant to be reached. The Speed perk adds its own walk / sprint values (`09-perks.md`) |
+
+- With buffs, sprinting can be faster than Hounds (1.65×) and Bomb Skeletons (1.55×). That's intended: it's earned. Unbuffed sprint stays slower than both.
 
 ---
 
@@ -111,7 +128,7 @@ All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **
 
 ### Laser Pistol — overheat
 - No magazine, no reserve, no reload. **R does nothing.** The HUD shows a **heat bar** instead of ammo. Max Ammo doesn't affect it.
-- Each shot adds **`heat_per_shot`** (15% → the **7th** shot in a row overheats). After **`cool_delay`** (0.4 s) without firing, heat drops by **`cool_rate`** (50%) per second.
+- The bar holds **`heat_shots`** = **7** shots (upgrades raise it to 8 / 9 / 10). Heat is stored as **shots, not percent**, so there are no rounding errors (9 × 11.1% = 99.9% would never overheat). Each shot adds 1; the **7th** shot in a row overheats. After **`cool_delay`** (0.4 s) without firing, heat drops by **`cool_rate`** = 50% **of the bar** per second.
 - Reaching **100% heat = overheat:** the gun is **locked for a fixed `overheat_lock` (4.7 s)** while the bar drains to 0 on screen; then it fires again from 0 heat.
 - **Overheating is punished on purpose:** managing heat (bursts of 6) gives about **62 DPS**, overheating every time about **40 DPS**. The way out of an overheat is switching to your other weapon.
 - Heat keeps cooling while the gun is holstered (like the knife cooldown).
@@ -127,7 +144,7 @@ All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **
 ### Tech Charge ("C4")
 - **Left click** throws a charge toward the **mouse point**. It stops at the click point, at a wall or `O`, or after **20 tiles**. It passes over `+` and over creatures (doesn't stop on them).
 - **Ammo:** a charge count like a normal gun's reserve. **No reload** — each throw uses one charge.
-- **Max charges out:** **1** (an upgrade can raise it to 2). While the max is out, the hand shows a **detonator**: left click does nothing, **right click detonates all** placed charges at once.
+- **Max charges out:** **1** (U2 raises it to 2, §6). While the max is out, the hand shows a **detonator**: left click does nothing, **right click detonates all** placed charges at once.
 - A charge can only be detonated **once it has landed** (no mid-air blasts). Right click while it's still flying does nothing.
 - **Throw rate:** the next throw is possible **0.5 s after the detonation** (`fire_interval` counts from the blast, not from the throw).
 - **Detonating requires holding the Tech Charge.** Switching weapons leaves placed charges where they are.
@@ -156,9 +173,16 @@ If the Tech Charge or Boomerang is **replaced at the lucky chest** while charges
 ## 4. Melee weapons
 
 - The **Hammer** and **Red Light Saber** follow **every knife rule** in [`01-player-core.md`](01-player-core.md) §6: melee slot, Q to equip, arc hit, hits several creatures once per swing, reaches into barricades, cancels wind-ups and Bomb Skeleton fuses, knocks back bosses, works while sprinting, gives coins.
+  - **Exception: the Saber does not cancel wind-ups or Bomb Skeleton fuses.** A hit that kills still kills (a base Saber hit one-shots a round-1 Bomb Skeleton). A hit that doesn't kill a fusing bomber lets it explode.
 - **Reach must be ≥ 1.5 tiles** for every melee weapon (Bomb Skeleton trigger range, [`03-enemies.md`](03-enemies.md)).
 - The Hammer's longer cooldown is a known weakness against Hounds and Bomb Skeletons. That's its trade-off for more knockback and reach.
-- Per-weapon values: `damage`, `knockback`, `arc`, `reach`, `cooldown`, `hit_delay`, `coins_per_hit`.
+- Per-weapon values: `damage`, `knockback`, `arc`, `reach`, `cooldown`, `hit_delay`, `coins_per_hit` (Saber also `battery`).
+
+### Red Light Saber — battery
+- The battery is the saber's **durability**: a fixed pool of energy, shown on the HUD as **kJ** (e.g. "100 kJ"). **Each swing costs 1 kJ** (hit or miss). **No reload**, no magazine.
+- Base **100 kJ** (100 swings). Upgrades raise the maximum (§6). Upgrading refills it.
+- **Max Ammo** and the Specialis **ammo refill** recharge it to full, like a gun's ammo.
+- **Empty battery = hilt bash:** the saber still swings, with **knife damage (15)**, the saber's knockback (0.75) and the **knife cooldown (2.0 s)**. The melee slot is never useless.
 
 ---
 
@@ -177,11 +201,11 @@ How many unscaled Zombies (100 HP) a gun can kill with its full fresh ammo. Used
 | Pistol | Auto | 25 | 0.20 | 10 | 300 (290) | 1.2 | 30 | – | 0 | 12.5 | Starting gun |
 | Rifle | Auto | 20 | 0.10 | 30 | 200 (170) | 1.2 | 30 | – | 0 | 10 | |
 | Rainbow Rifle | Auto, 3-burst | 17 | 0.36 per burst | 60 | 360 (300) | **1.8** | 30 | – | 0 | 8.5 | `burst_interval` 0.06 |
-| Shotgun | Semi | 20 × 8 pellets (160) | 0.70 | 6 | 48 (42) | 1.2 | 10 | – | 0.15 per pellet (max 1.2) | 10 per pellet | Fixed **60°** fan; overkill pellets pass through (§2) |
+| Shotgun | Semi | 20 × 8 pellets (160) | 0.70 | 6 | 48 (42) | 1.2 | 8 | – | 0.15 per pellet (max 1.2) | 10 per pellet | Fixed **60°** fan; overkill pellets pass through (§2) |
 | Sniper | Semi | 150 | 1.00 | 5 | 40 (35) | 1.2 | 30 | 1 | 0 | **65** | |
 | Ray Gun | Semi | 50 | 0.50 | 12 | 60 (48) | 1.2 | ∞ (walls) | ∞ | 0 | 25 | |
-| Pulse Cannon | Semi | 60 | 0.70 | 6 | 48 (42) | 1.2 | 12 | cap 6 | 2.5 | 30 | Speed 15 t/s, width 1.5 → 8 tiles, 7 points |
-| Laser Pistol | Auto | 34 | 0.18 | – | ∞ | – | 30 | – | 0 | 17 | `heat_per_shot` 15%, `cool_delay` 0.4 s, `cool_rate` 50%/s, `overheat_lock` 4.7 s |
+| Pulse Cannon | Semi | 60 | 0.70 | 6 | 48 (42) | 1.2 | 8 | cap 6 | 2.5 | 30 | Speed 15 t/s, width 1.5 → 8 tiles, 7 points |
+| Laser Pistol | Auto | 34 | 0.18 | – | ∞ | – | 30 | – | 0 | 17 | `heat_shots` 7, `cool_delay` 0.4 s, `cool_rate` 50% of the bar/s, `overheat_lock` 4.7 s |
 | Slime Gun | Semi | 30 / 55 / 75 / 90 (bounces 0 / 1 / 2 / 3+) | 0.40 | 8 | 80 (72) | 1.2 | 50 travel | – | 0 | 15 / 27.5 / 37.5 / 45 | Speed 18 t/s, max 10 bounces |
 | Tech Charge | Throw + detonate | 150, radius 3 | 0.5 **after detonation** | – | 20 charges | – | 20 throw | area | 2.0 (also pushes the player) | **65** | Throw speed 20 t/s, `self_damage` 8 HP, max 1 placed, must land before detonating |
 | Robotic Boomerang | Throw / recall | 40 | `throw_interval` 0.6 (throw to throw) | – | ∞ | – | 12 throw | ∞ | 0.5 | 20 | `catch_delay` 0.1 s, out 16 t/s, back 20 t/s, hitbox 0.6 tiles |
@@ -189,6 +213,8 @@ How many unscaled Zombies (100 HP) a gun can kill with its full fresh ammo. Used
 ### 5.2 Derived numbers (vs a 100 HP Zombie)
 
 Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat / flight time).
+
+**Sustained DPS is for one-gun play.** Reloads keep going in the background, so a player with 2 guns who empties one, presses R and swaps never waits: their sustained DPS is about the **burst DPS**, limited only by ammo. Swap spam can go higher (both guns' DPS combined, `01-player-core.md` §7).
 
 | Gun | Hits to kill | Time to kill | Burst DPS | Sustained DPS | Seconds per mag | SZK (one at a time) | SZK (crowd) |
 |---|---|---|---|---|---|---|---|
@@ -223,14 +249,14 @@ Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat /
 
 ### 5.3 Melee
 
-| Weapon | Damage | Knockback (tiles) | Arc | Reach (tiles) | Cooldown | `hit_delay` | Coins/hit | DPS |
-|---|---|---|---|---|---|---|---|---|
-| Knife | 15 | 3.0 | 90° | 1.6 | 2.0 s | 0.10 s | 7.5 | 7.5 |
-| Hammer | 15 | **5.0** | **120°** | **2.2** | 3.0 s | 0.15 s | 7.5 | 5 |
-| Red Light Saber | **60** | 0.75 | 90° | 1.6 | **1.0 s** | **0.05 s** | 30 | **60** |
+| Weapon | Damage | Knockback (tiles) | Arc | Reach (tiles) | Cooldown | `hit_delay` | Coins/hit | DPS | Limit |
+|---|---|---|---|---|---|---|---|---|---|
+| Knife | 15 | 3.0 | 90° | 1.6 | 2.0 s | 0.10 s | 7.5 | 7.5 | – |
+| Hammer | 15 | **5.0** | **120°** | **2.2** | 3.0 s | 0.15 s | 7.5 | 5 | – |
+| Red Light Saber | **60** | 0.75 | 90° | 1.6 | **0.6 s** | **0.05 s** | 30 | **100** | Battery **100 kJ** (100 swings). Empty: 15 dmg, 2.0 s cooldown |
 
-- Every `hit_delay` is shorter than a Bomb Skeleton fuse, so all three can cancel it.
-- Saber: kills a Zombie in 2 swings, but its weak push leaves the creature in your face between swings. Hammer: the pushing tool (5.0 vs 0.75). Hammer knockback 5.0 should be checked in tight rooms.
+- Knife and Hammer `hit_delay`s are shorter than a Bomb Skeleton fuse, so both can cancel it. The Saber can't cancel (§4) but one-shots a round-1 Bomb Skeleton.
+- Saber: kills a Zombie in 2 swings, but its weak push leaves the creature in your face between swings, and nothing cancels their attacks. Hammer: the pushing tool (5.0 vs 0.75). Hammer knockback 5.0 should be checked in tight rooms.
 
 ### 5.4 What each weapon is best at
 
@@ -249,21 +275,136 @@ Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat /
 | Robotic Boomerang | Infinite, hits lines out and back, strong up close | Close range is risky; weak at long range |
 | Knife | Free push tool | Tiny damage |
 | Hammer | Biggest push and reach | Long cooldown (bad vs Hounds, bombers) |
-| Red Light Saber | Real melee damage (60 DPS, infinite) | Almost no push |
+| Red Light Saber | Real melee damage (100 DPS, hits the whole arc) | Limited battery, almost no push, no wind-up cancel |
 
 ### 5.5 Notes
-- **HP scaling (Part 04) moves every breakpoint.** Hit counts above are round 1 only; upgrades will be sized against the scaling curve.
-- **Energy Shields punish slow, heavy shots** (Sniper, Shotgun, Tech Charge, Pulse) and barely matter to fast guns. Intended counter; keep it in mind when setting shield frequency in Part 04.
-- **Infinite-ammo damage:** Boomerang ~133 up close, Laser ~62, Saber 60. The Boomerang is the strongest, which is fine since it's high skill and risky, but watch it in testing.
+- **HP scaling (Part 04) moves every breakpoint.** Hit counts above are round 1 only. The general upgrades (§6) bring them back to these values on Easy.
+- **Energy Shields punish slow, heavy shots** (Sniper, Shotgun, Tech Charge, Pulse) and barely matter to fast guns. Intended counter (Part 04 caps shields at ~40% of eligible creatures).
+- **Infinite-ammo damage:** Boomerang ~133 up close, Laser ~62. The Boomerang is the strongest, which is fine since it's high skill and risky, but watch it in testing.
 
 ### Per-gun fields
-`damage`, `fire_mode`, `fire_interval` (+ `burst_interval`), `magazine`, `reserve`, `reload_time` (default shared), `range`, `pellets` + `spread_angle`, `pierce`, `knockback`, `coins_per_hit`, `projectile_speed` (moving objects), plus each special gun's own values (§3).
+`damage`, `fire_mode`, `fire_interval` (+ `burst_interval`), `magazine`, `reserve`, `reload_time` (default shared), `range`, `pellets` + `spread_angle`, `pierce`, `knockback`, `coins_per_hit`, `projectile_speed` (moving objects), plus each special gun's own values (§3) and an `upgrades` list of 3 entries (§6).
 
 ---
 
-## 6. Upgrade trees
+## 6. Upgrades
 
-**TBD** — after Part 04 (rounds), so upgrades can be sized against the HP scaling. Each weapon has 6 upgrades (A / B, then AA / AB or BA / BB), max 2 per weapon.
+### 6.1 Structure
+- Every weapon (all 14, Pistol and Knife included) has **3 upgrades in a fixed order**: **U1 → U2 → U3**. One path, no choices. Bought at the Upgrade Machine (power required) for the weapon you're holding. Prices → `11-economy.md`.
+- They match the 3 HP steps of the hidden scaling (rounds 6, 11, 16, `04-rounds-and-difficulty.md` §4):
+  - **U1 = general upgrade only.**
+  - **U2 = general upgrade + unique effect A.**
+  - **U3 = general upgrade + unique effect B** (A stays).
+- **General upgrade** for most guns: **damage at every step**, **total ammo at U1 and U3**, **magazine at U2**. Weapons without normal ammo have their own (table below).
+- **Damage steps = the Easy HP multipliers:** base × **1.34 / 1.67 / 2.00**, **rounded up** to a whole number. A gun upgraded on time keeps its round-1 hits per Zombie on Easy at every tier (Hard stays about 1.2× tougher, like round 1). The unique effects are the real power gain.
+- Upgrading **refills** that weapon's ammo (or battery). Upgrades are lost when the weapon is replaced. `coins_per_hit` never changes.
+
+### 6.2 General upgrades
+
+| Weapon | Damage: base / U1 / U2 / U3 | Magazine (at U2) | Total ammo: base / U1 / U3 |
+|---|---|---|---|
+| Pistol | 25 / 34 / 42 / 50 | 10 → **16** (even, for the 2-bullet bursts) | 300 / 400 / 500 |
+| Rifle | 20 / 27 / 34 / 40 | 30 → 40 | 200 / 300 / 400 |
+| Rainbow Rifle | 17 / 23 / 29 / 34 | 60 → 75 | 360 / 450 / 540 |
+| Shotgun (per pellet) | 20 / 27 / 34 / 40 | 6 → 8 | 48 / 60 / 72 |
+| Sniper | 150 / 201 / 251 / 300 | 5 → 7 | 40 / 50 / 60 |
+| Ray Gun | 50 / 67 / 84 / 100 | 12 → 16 | 60 / 80 / 100 |
+| Pulse Cannon | 60 / 81 / 101 / 120 | 6 → 8 | 48 / 60 / 72 |
+| Slime, direct | 30 / 41 / 51 / 60 | 8 → 10 | 80 / 100 / 120 |
+| Slime, 1 bounce | 55 / 74 / 92 / 110 | | |
+| Slime, 2 bounces | 75 / 101 / 126 / 150 | | |
+| Slime, 3+ bounces | 90 / 121 / 151 / 180 | | |
+
+Slime coins per hit stay at 0.5 × the **base** bounce damage (15 / 27.5 / 37.5 / 45).
+
+| Weapon | General upgrade: base / U1 / U2 / U3 |
+|---|---|
+| Laser Pistol | Damage 34 / 46 / 57 / 68 · `heat_shots` **7 / 8 / 9 / 10** |
+| Tech Charge | Damage 150 / 201 / 251 / 300 · Charges 20 / 25 / 30 / 35 |
+| Robotic Boomerang | Damage 40 / 54 / 67 / 80 |
+| Knife | Damage 15 / 20 / 25 / 30 · Knockback 3.0 / 3.3 / 3.6 / 3.9 (+0.3 each) |
+| Hammer | Damage 15 / 20 / 25 / 30 · Knockback 5.0 / 5.4 / 5.8 / 6.2 (+0.4 each) |
+| Red Light Saber | Damage 60 / 81 / 101 / 120 · Battery **100 / 130 / 160 / 200 kJ** |
+
+### 6.3 Unique upgrades
+
+| Weapon | U2 | U3 |
+|---|---|---|
+| **Pistol** | **Double barrel:** each click fires 2 bullets, 0.05 s apart *(default)*. The 2nd deals **50%** damage. Uses 2 ammo | The 2nd bullet deals **full** damage |
+| **Rifle** | **Faster fire:** `fire_interval` 0.10 → **0.08** | **Lone target:** **+45%** damage, **−15% per other creature** within **3 tiles** of the target (3+ neighbors = no bonus) |
+| **Rainbow Rifle** | **Slow trail:** every **4th** burst leaves a trail | **Speed trail:** a second trail every 4th burst, **offset by 2 bursts** from the slow trail |
+| **Shotgun** | **+2 pellets:** 8 → **10** in the same 60° fan (6.7° apart; max knockback per blast 1.5) | **Glancing stun:** a creature that survives being hit by **1–2 pellets** of one blast is **stunned 0.6 s** |
+| **Sniper** | **Pierce 3** (hits 4 creatures) | **Headshot crit** (below) |
+| **Ray Gun** | **Rear shot:** right click fires a ray **straight behind you** for **50%** damage. Own `fire_interval` 0.5 s (independent of left click). Uses 1 ammo | Rear shot deals **full** damage |
+| **Pulse Cannon** | **Charge:** hold left click, release to fire (stages below) | **Recall:** right click sends the wave back (below) |
+| **Laser Pistol** | **Heat damage:** damage × (1 + **0.5** × heat fraction). +45% at 90% heat | **Heat speed:** while holding it, up to **+0.15 walk / +0.10 sprint**, scaled by heat fraction (half at 50% heat) |
+| **Slime Gun** | **Fire:** hits after bouncing set the creature on fire (below) | **Spreading fire:** a burning creature ignites creatures within **1 tile**, at the same burn strength. **Spread fire doesn't spread again** |
+| **Tech Charge** | **Mini charge:** **2 charges out** at once. The 2nd throw is a **mini charge**: 50% damage, 50% self-damage (4 HP), radius 2 *(default)*. Uses 1 charge of ammo. Right click blows up every landed charge | **Double blast:** each charge (mini included) **explodes twice**. 2nd right click allowed ≥ **0.5 s** after the 1st *(default)*. Self-damage can hit both times. Next throw 0.5 s after the **last** blast |
+| **Robotic Boomerang** | **Spin:** right click while it's **parked** makes it spin for **1.5 s**. Each creature it touches takes **40% damage every 0.25 s**. **One spin per throw.** Recalling stops the spin | **Vortex:** the spin lasts **2.5 s** and **pulls creatures within 3 tiles** toward it at **3 tiles/s** (`kb_resist` reduces it; bosses aren't pulled) |
+| **Knife** | **Light feet:** while holding the knife, **+0.10 walk / +0.07 sprint** | **Stab:** right click. **4× knife damage**, one creature, no knockback, **12 s cooldown** (separate from the swing). Then a **bleed of 30 damage/s until it dies** (ticks of 15 every 0.5 s). Never on bosses |
+| **Hammer** | **Full swing:** arc 120° → **360°**. Knockback points straight away from you | **Stun:** every creature hit is **stunned 1.0 s** (bosses immune) |
+| **Red Light Saber** | **Block:** for **0.2 s** after each swing lands, **projectiles and melee hits** coming from the **front 90°** are blocked | **Reflect:** whatever is blocked deals **2× saber damage** to whoever sent it, instantly. If the sender is already dead, nothing happens |
+
+### 6.4 Details
+
+**Rainbow trails**
+- A trail runs along the burst's path, from where you fired to where the burst ended (first hit or max range). Width **1 tile**, lasts **3 s**.
+- **Slow trail:** creatures crossing it are slowed **30%**. Doesn't stack with other slows (§2).
+- **Speed trail:** touching it gives **+0.25 walk / +0.20 sprint for 2 s**. Touching it again restarts the 2 s. Set higher than the other speed bonuses because it's harder to get.
+
+**Sniper headshot crit**
+- A hit is a **crit** when the shot passes within **35% of the creature's radius** from its center (`SNIPER_CRIT_ZONE` = 0.35) → **2× damage** (`SNIPER_CRIT_MULT` = 2.0).
+- Free to compute: the hit test already measures the ray's distance to the center.
+- **Each pierced creature is checked on its own**, so lining up centers is the skill shot.
+- **Clear feedback:** a distinct flash, sound and damage number. No extra coins (coins are per hit).
+
+**Pulse Cannon charge (U2)** — base range is 8 tiles.
+
+| Stage | Hold time | Range | Pierce cap |
+|---|---|---|---|
+| 0 (tap) | – | 8 | 6 |
+| 1 | 0.5 s | 11 | 5 |
+| 2 | 1.0 s | 14 | 4 |
+
+**Pulse Cannon recall (U3)**
+- Right click (while holding the Pulse Cannon) sends the current wave **back toward where it was fired from**, at the same speed. It **keeps its width** at that moment and **stops at the firing point**.
+- Return trip: **50% damage**, **0 knockback** (a push would throw creatures at you), and the **pierce count resets**, so it can hit creatures a second time. Points cut off by walls stay dead.
+- **One recall per shot.** With U3 the wave **waits 0.5 s at the end of its range** before vanishing *(default)*, so you can recall it after it stops.
+
+**Slime fire (U2 / U3)**
+
+| Bounces before the hit | 0 | 1 | 2 | 3+ |
+|---|---|---|---|---|
+| Burn (damage/s, for 3 s) | – | 10 | 15 | 20 |
+
+Burn uses the shared damage-over-time rules (§2).
+
+### 6.5 Upgrade balance values
+All per weapon in `WEAPONS[...]["upgrades"]`; the shared ones:
+
+| Name | Start value | Meaning |
+|---|---|---|
+| `UPGRADE_DAMAGE_MULTS` | 1.34 / 1.67 / 2.00 | Damage step per upgrade (rounded up), matches Easy HP tiers |
+| `SNIPER_CRIT_ZONE` | 0.35 | Fraction of the creature radius that counts as a headshot |
+| `SNIPER_CRIT_MULT` | 2.0 | Headshot damage multiplier |
+| `RIFLE_LONE_BONUS` / `RIFLE_LONE_PER_NEIGHBOR` / `RIFLE_LONE_RADIUS` | +45% / −15% / 3 tiles | Rifle U3 |
+| `RAINBOW_TRAIL_EVERY` | 4 bursts | Trail frequency (speed trail offset 2) |
+| `RAINBOW_TRAIL_WIDTH` / `RAINBOW_TRAIL_TIME` | 1 tile / 3 s | Trail size and lifetime |
+| `RAINBOW_SLOW` | 30% | Slow trail strength |
+| `RAINBOW_SPEED_BONUS` | +0.25 walk / +0.20 sprint, 2 s | Speed trail buff |
+| `SHOTGUN_STUN_MAX_PELLETS` / `SHOTGUN_STUN_TIME` | 2 / 0.6 s | Shotgun U3 |
+| `HAMMER_STUN_TIME` | 1.0 s | Hammer U3 |
+| `KNIFE_SPEED_BONUS` | +0.10 walk / +0.07 sprint | Knife U2 |
+| `KNIFE_STAB_MULT` / `KNIFE_STAB_COOLDOWN` / `KNIFE_BLEED_DPS` | 4× / 12 s / 30 | Knife U3 |
+| `LASER_HEAT_DAMAGE` | +0.5 × heat | Laser U2 |
+| `LASER_HEAT_SPEED` | +0.15 walk / +0.10 sprint at full heat | Laser U3 |
+| `PULSE_CHARGE_STAGES` | see table | Pulse U2 |
+| `PULSE_RECALL_DAMAGE` / `PULSE_END_WAIT` | 50% / 0.5 s | Pulse U3 |
+| `SLIME_BURN_DPS` / `SLIME_BURN_TIME` / `SLIME_SPREAD_RADIUS` | 10 / 15 / 20, 3 s, 1 tile | Slime U2 / U3 |
+| `C4_MINI_SCALE` / `C4_MINI_RADIUS` / `C4_SECOND_BLAST_DELAY` | 50% / 2 tiles / 0.5 s | Tech Charge U2 / U3 |
+| `BOOMERANG_SPIN_TIME` / `_TICK` / `_DAMAGE` | 1.5 s (U3 2.5 s) / 0.25 s / 40% | Boomerang U2 |
+| `BOOMERANG_PULL_RADIUS` / `_SPEED` | 3 tiles / 3 tiles/s | Boomerang U3 |
+| `SABER_BLOCK_WINDOW` / `SABER_BLOCK_ARC` / `SABER_REFLECT_MULT` | 0.2 s / 90° / 2× | Saber U2 / U3 |
 
 ---
 
@@ -284,11 +425,17 @@ Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat /
 | `LASER_OVERHEAT_LOCK` | 4.7 s | Lock time after overheating |
 | `BOOMERANG_THROW_INTERVAL` | 0.6 s | Min time from throw to throw |
 | `BOOMERANG_CATCH_DELAY` | 0.1 s | Min time from catch to next throw |
+| `SABER_BATTERY` | 100 kJ | Saber swings before empty (1 kJ per swing) |
+| `DOT_TICK` | 0.5 s | Tick interval for bleed and burn |
+| `DOT_COINS_PER_DAMAGE` | 0.5 | Coins per point of damage-over-time damage |
+| `SPEED_CAP_WALK` | 1.8× | Safety cap on walk speed from all bonuses |
+| `SPEED_CAP_SPRINT` | 2.2× | Safety cap on sprint speed from all bonuses |
 
-Per-gun values are in §5.
+Per-gun values are in §5, upgrade values in §6.
 
 ---
 
 ## 8. Open questions
 
-- **+1 Weapon Slot perk replaced:** what happens to the third gun? (→ perks doc, or decide here)
+- **Upgrade prices** → `11-economy.md`. Note for it: upgraded guns earn about the same coins per kill all game (hits per kill stay the same), so income doesn't grow with HP for players who upgrade on time.
+- **Neon review** of the upgrade numbers (designer will run it).

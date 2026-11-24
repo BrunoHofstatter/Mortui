@@ -40,11 +40,11 @@ All movement uses **delta time**, so the game plays the same at any frame rate.
 - Sprint only counts **while moving**. Holding Shift while standing still is not sprinting (you can shoot).
 - Works in **any direction**, including backwards while aiming the other way.
 - Speed × **1.5**. **Unlimited**, no stamina.
-- Sprint and the Speed perk **multiply** together.
+- Speed bonuses (the Speed perk, some upgrades) are **added** to the walk and sprint multipliers, with separate walk / sprint values (`05-weapons.md` §2).
 - While sprinting:
   - ❌ cannot shoot guns
   - ✅ can swing the melee weapon
-  - ✅ can **start** a reload (R) and reload keeps progressing
+  - ✅ can **start** a reload (R), and reloads keep going
 - Holding fire with an **automatic** gun while sprinting: firing **resumes** as soon as sprint ends (Shift released or movement stops). Semi-automatic guns need a new click *(default)*.
 
 ---
@@ -130,7 +130,7 @@ reduction         = min(effective_defense × DEFENSE_PER_POINT, MAX_DAMAGE_REDUC
 The player has one **melee slot**, separate from the weapon slots. It is **never empty**. It starts with the **knife**.
 The 1–2 other melee weapons come from the **lucky chest** and **replace** whatever is in the melee slot. **The knife can be lost** this way, and the replaced weapon's upgrades are lost with it.
 
-The rules below are for the knife. Other melee weapons follow the same rules with their own stats (weapons doc).
+The rules below are for the knife. Other melee weapons follow the same rules with their own stats (weapons doc), except that the **Red Light Saber doesn't cancel wind-ups** and uses a battery (`05-weapons.md` §4).
 
 | Rule | Decision |
 |---|---|
@@ -159,7 +159,7 @@ The rules below are for the knife. Other melee weapons follow the same rules wit
 
 Full gun rules → weapons doc. What belongs to the player core:
 
-- **Weapon switch time: 0.1 s.**
+- **Weapon switch time: 0.1 s** (0.01 s with the Fast Hands perk).
 - Pressing **1/2/3** for an **empty slot** or for the **gun you already hold**: nothing happens.
 - **Mouse wheel** cycles through **guns only** (not the melee slot) and skips empty slots. While holding the melee weapon, the wheel switches back to your last gun *(default)*.
 - **Shooting:** left click. Automatic guns fire while held, semi-automatic guns fire once per click.
@@ -167,11 +167,17 @@ Full gun rules → weapons doc. What belongs to the player core:
 ### Reloading
 - Starts with **R**, or **automatically** when you click with an empty magazine (if you have reserve ammo).
 - Once started, a reload **cannot be cancelled by shooting**.
-- **Switching mid-reload:** the reload **pauses** and **resumes from where it stopped** when you switch back. This includes switching to the melee weapon.
-- Can be started and keeps progressing while sprinting.
+- **A reload never stops.** Switching weapons (melee included), sprinting, repairing: it keeps going in the background and finishes on its own. Each gun has its **own reload timer**, so two guns can reload at the same time.
+- A reload only ends early when something **fills the magazine** (Max Ammo, an upgrade, the ammo refill), or when the gun leaves your hands (replaced, or lost with a perk).
+- Reloads **never start by themselves**: only R or clicking with an empty magazine, on the gun you're holding. Holstering an empty gun doesn't start its reload. So **reload-swap** (R, then swap) is a small skill.
+
+### Gun cooldowns and swap spam
+- A gun's **`fire_interval` keeps counting while it's holstered** (like the knife cooldown and the Laser's heat). Swapping back to a gun that's ready lets you fire it right away.
+- This makes **swap spam** a high-skill strategy: alternating two guns fires each at its own rate, so you get about **both guns' DPS combined** (e.g. Sniper + Shotgun). Ammo is the limit.
+- At 0.1 s per swap it pays off with slower guns (`fire_interval` above ~0.2 s: Sniper, Shotgun, Pulse, Ray Gun, Slime). With Fast Hands (0.01 s) it works with every gun (`09-perks.md` §3.10).
 
 ### Max Ammo pickup
-- **Instantly** fills the magazine **and** reserve of **every** gun you own. Any paused reload is cleared (the gun is already full).
+- **Instantly** fills the magazine **and** reserve of **every** gun you own. Any running reload ends (the gun is already full).
 
 ---
 
@@ -190,9 +196,11 @@ Full gun rules → weapons doc. What belongs to the player core:
 | Cycle guns | Mouse wheel (guns only) |
 | Expand minimap | **Hold** Tab |
 | Pause menu | Esc |
-| Right click | Detonate the Tech Charge (only while holding it, see `05-weapons.md`). Unused by every other weapon |
+| Right click | Weapon-specific action, only for the weapon you're holding: Tech Charge detonate, plus some upgrades (Ray Gun rear shot, Pulse recall, Boomerang spin, Knife stab). See `05-weapons.md` §2 |
 | F | Dispose the weapon waiting on the lucky chest (`06-lucky-chest.md`) |
 | C | Toggle the clue panel (`07-power.md`) |
+| T | Heaven's TP perk: teleport to the Music Room, one use (`09-perks.md`) |
+| B | Bob the Builder? perk: build a plank wall (`09-perks.md`) |
 
 ### Interacting
 - **Priority:** when several interactables are in range, E acts on the **closest** one. An on-screen prompt shows what will happen ("Hold E to repair", "Press E – Open door: 750").

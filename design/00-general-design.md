@@ -49,9 +49,10 @@ Details → [`01-player-core.md`](01-player-core.md).
 | Melee weapon | Q (Q again → back to last gun) |
 | Cycle guns | Mouse wheel (guns only, not melee) |
 | Expand minimap | Hold Tab |
-| Detonate Tech Charge | Right click (only while holding it) |
+| Detonate Tech Charge / weapon right-click actions | Right click (only for the weapon you're holding: Tech Charge detonate, and some upgrades) |
 | Dispose rolled weapon | F (at the lucky chest, while a rolled weapon waits) |
 | Clue panel | C (toggle, after picking up the clue note) |
+| Perk keys | T (Heaven's TP), B (Bob the Builder?), only with those perks (`09-perks.md` §4) |
 | Pause menu | Esc |
 
 ### Difficulty
@@ -150,8 +151,8 @@ Details → [`03-enemies.md`](03-enemies.md). Bosses & scaling → `04-rounds-an
 - Attacks have a visible **wind-up** and **cooldown**. Melee hits can be dodged (must be within range + 0.3 tiles at end of wind-up). Knife hits cancel wind-ups (and the Bomb Skeleton's 0.3 s fuse) unless blocked by an Energy Shield.
 - **`armor_pierce` stat:** lets heavy enemies, explosions, hounds, and bosses ignore part of the player's armor. Health bars show on **bosses only**.
 - **Bosses** are the only creatures that don't use barricades. Each has its own entrance animation.
-  - **Round 10 boss:** spawns in the **Ballroom**. The Ballroom gates open automatically (no door to buy). The player must be pushed to go there somehow (**TBD**), and once they enter, they **cannot leave** (until the boss dies *(assumed)*). After round 10 the Ballroom stays open for good.
-  - **Round 20 boss:** spawns **close to the player** (no fixed room) and follows them.
+  - **Round 10 boss:** a big **spider-like** creature in the **Ballroom**. A message announces it and the Music Room gate opens; nothing spawns until the player walks in. Inside, both gates close until the boss dies. 4 phases (100 / 75 / 50 / 25% HP), each summoning a spider brood around the boss plus creatures from the Ballroom barricades; phases can't be skipped. Drops a Max Ammo at 50%. After round 10 the Ballroom stays open for good, and **spiders never spawn again** (Baby Zombies take their role). Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §9.
+  - **Round 20 boss:** a big **blob** that spawns **close to the player** (no fixed room) and hunts them; no lock-in. Attacks with a line, an explosion and a path-following pull (parried with a timed melee swing). At 75% and 25% it splits into 16 mini-blobs for 20 s; only kills lower the HP it fuses back with. **Killing it wins the game.** Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §9.2.
 - Boss rounds also include normal creatures spawning from barricades.
 - Exact boss designs & round flow → rounds doc (`04-rounds-and-difficulty.md`).
 
@@ -183,21 +184,22 @@ Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md).
   - **Coins per hit** value (see Economy).
   - An **upgrade tree** (see Upgrade machine).
 - **Weapon switch time:** 0.1 s.
-- **Switching mid-reload:** the reload pauses and resumes from where it stopped when you switch back.
+- **Reloads never stop.** Switching weapons (melee included), sprinting, repairing: the reload keeps going in the background and finishes on its own. Each gun has its own reload timer, so two guns can reload at once. A reload only ends early when something fills the magazine (Max Ammo, an upgrade, the ammo refill), or the gun leaves your hands.
+- **Gun cooldowns (`fire_interval`) keep counting while holstered**, like the knife cooldown. This makes **swap spam** (alternating guns to combine their fire rates) a high-skill strategy (`01-player-core.md` §7).
 - No gun weight — all weapons move at the same speed.
 
 Details → [`05-weapons.md`](05-weapons.md).
 - **Guns:** Pistol (start), Shotgun, Sniper, Rifle, Rainbow Rifle, Pulse Cannon, Ray Gun, Laser Pistol (infinite ammo via overheat), and 3 high-skill guns: Slime Gun (bounces raise damage & coins), Tech Charge (throw + right-click detonate, hurts the player), Robotic Boomerang (throw / recall through walls, no ammo).
 - **Global rules:** instant hits for normal guns, moving objects for Pulse / Slime / Charge / Boomerang; shots start at the player's center; 100% accuracy (shotgun = fixed pellet fan); no damage falloff; max range 30 tiles by default; pierce has no damage loss; full-magazine reloads with a shared default time; one `fire_interval` for auto and semi-auto (with a 0.1 s click buffer).
 - **Guns and explosives never hurt creatures inside a barricade** — only melee reaches in.
-- **Stat sheet written** in the weapons doc §5 (starting values, tweak in `balance.py`). Upgrade trees come **after Part 04**, sized against the HP scaling.
+- **Stat sheet** (§5) and **upgrades** (§6) written in the weapons doc (starting values, tweak in `balance.py`).
 
 ### Knife & melee weapons
 - The player has a **melee slot**, separate from the weapon slots and never empty. It starts with the **knife**. **Q** equips it, left click swings.
 - Low damage, **knockback** is its main purpose. Hits several enemies in a short arc. **2 s** cooldown. Stats for all 3 melee weapons → `05-weapons.md` §5.3.
 - Gives coins, hits and knocks back bosses, works while sprinting, cancels enemy wind-ups.
 - Can be upgraded at the upgrade machine.
-- **2 other melee weapons** come from the lucky chest and **replace** the current melee weapon: **Hammer** (more knockback & reach, longer cooldown) and **Red Light Saber** (more damage, less knockback). **The knife can be lost** this way.
+- **2 other melee weapons** come from the lucky chest and **replace** the current melee weapon: **Hammer** (more knockback & reach, longer cooldown) and **Red Light Saber** (the damage melee: much more damage, fast swings, little knockback, no wind-up cancel, limited by a **battery** of 100 swings that Max Ammo recharges). **The knife can be lost** this way.
 
 ### Ways to refill ammo
 There is intentionally **no** way to buy ammo before the power is on.
@@ -294,15 +296,22 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
 
 - Bought at perk stations around the map.
 - **3 perk slots.** If you buy a perk with full slots, you choose which one to replace.
-- Known perks:
-  - **More HP** — extra hearts
-  - **Speed**
-  - **Golden Bullets** — more coins per hit
-  - **Quick Fire** — faster firing
-  - **+1 Weapon Slot**
-  - **Slow Bullets** — your bullets slow enemies down
-  - **+1 Perk Slot** — joke/bait perk: gives a slot but takes a slot itself (net zero)
-  - More to come.
+- One-time purchases. Prices are relative to Quick Fire (1×); real prices → economy doc.
+- **13 perks** (full rules → [`09-perks.md`](09-perks.md)):
+  - **Quick Fire** (1×) — fire rate ×1.2
+  - **Speed** (1×) — +0.15 walk / +0.10 sprint
+  - **More HP** (1.5×) — +2 hearts
+  - **+1 Weapon Slot** (1.75×) — a third gun; losing the perk loses that gun
+  - **Golden Bullets** (1.3×) — 1 kill in every 10 is lucky: +100 coins (shuffle bag)
+  - **Slow Bullets** (0.75×) — hits slow creatures 30% for 1.5 s (not bosses)
+  - **+1 Perk Slot** (0.4×) — joke/bait perk: gives a slot but takes a slot itself (net zero), and can never be replaced
+  - **Energy Shield** (2×) — a bubble that blocks 1 hit, back 20 s after it breaks
+  - **Heaven's TP** (0.75×) — one use: T teleports you to the Music Room
+  - **Fast Hands** (1×) — reloads ×0.25, weapon swap 0.01 s
+  - **Sacrifice of Arms** (2×) — −1 weapon slot, all your damage ×1.5
+  - **Barricadman** (0.8×) — faster repairs, 2× coins per plank
+  - **Bob the Builder?** (1.5×) — B builds a temporary 9-tile plank wall
+- **13 stations**, one fixed perk each; the more complex the perk, the farther from the start (Alchemy Lab: Energy Shield + Heaven's TP). Placement → `09-perks.md` §5.
 
 ---
 
@@ -310,16 +319,11 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
 
 ### Upgrade machine
 - Pay coins to upgrade the weapon you are holding (guns and melee weapons).
-- Each weapon has **6 unique upgrades** in a binary tree; max **2 upgrades** per weapon:
-
-```
-        weapon
-       /      \
-      A        B
-     / \      / \
-   AA   AB  BA   BB
-```
-
+- Each weapon has **3 upgrades in a fixed order** (U1 → U2 → U3), matching the 3 HP steps of the hidden scaling (rounds 6, 11, 16):
+  - **U1:** general upgrade (usually damage + total ammo).
+  - **U2:** general upgrade + a unique effect.
+  - **U3:** general upgrade + a second unique effect.
+- Damage steps match the Easy HP multipliers (×1.34 / 1.67 / 2.00), so an upgraded gun keeps its round-1 hits per kill. Full list → `05-weapons.md` §6.
 - Upgrading refills that gun's ammo.
 - Upgrades are lost if the weapon is replaced.
 
@@ -367,12 +371,9 @@ Details **TBD**.
 
 ## Open questions
 
-- What happens to the third gun if the **+1 Weapon Slot** perk is replaced by another perk?
 - Can you buy the weak armor piece if you already own the strong one? (Probably not — no reason to.)
-- **Round 10 Ballroom gates:** what happens to the Library ↔ Ballroom gate if Library isn't unlocked yet, and do spawns during the Round 10 lock-in use only Ballroom barricades?
-- **Round 20 win:** does it end when the boss dies, or when every creature is dead?
 - **Dragon's Wrath:** it goes off **on purchase** (decided). Still open: do its kills give coins? Does it kill creatures inside barricades?
-- **Rounds & bosses doc:** can the knife cancel boss wind-ups?
+- **Bosses:** looks (art step) and the Round 20 win screen. Boss coin multiplier is 1.0 for now → check in the economy doc.
 
 ---
 
@@ -383,12 +384,12 @@ Details **TBD**.
 | 01 | [`01-player-core.md`](01-player-core.md) | Movement, sprint, health & regen, armor, getting hit, melee slot & knife, weapon handling, controls, camera | ✅ Written & reviewed |
 | 02 | [`02-map-and-rooms.md`](02-map-and-rooms.md) | Layout, room names, doors, barricades, spawn rule, placement of everything | ✅ Written |
 | 03 | [`03-enemies.md`](03-enemies.md) | Creature types, variants, Energy Shield, AI & pathfinding, base stats | ✅ Written |
-| 04 | [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | 🟡 Rules & Round 1 written; rounds 2–20 and bosses to do |
-| 05 | [`05-weapons.md`](05-weapons.md) | Gun & melee list, stats, ammo, coins per hit, upgrade trees | 🟡 Rules & stat sheet written; upgrade trees after Part 04 |
+| 04 | [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | ✅ Rules, 20 rounds and both bosses written (tune by playtesting) |
+| 05 | [`05-weapons.md`](05-weapons.md) | Gun & melee list, stats, ammo, coins per hit, upgrade trees | ✅ Written (stats & upgrades; prices → economy; Neon review pending) |
 | 06 | [`06-lucky-chest.md`](06-lucky-chest.md) | Pool, roll tiers, menu, roll flow, moving | ✅ Written |
 | 07 | [`07-power.md`](07-power.md) + [`07-power-clues.md`](07-power-clues.md) | Candidate rooms, clues, activation flow | ✅ Written (93 clues final) |
 | 08 | [`08-power-tasks.md`](08-power-tasks.md) | All tasks, easy & hard versions | ✅ Written (timers to tune by testing) |
-| 09 | `09-perks.md` | Perk list and effects | |
+| 09 | [`09-perks.md`](09-perks.md) | Perk list and effects | ✅ Written (prices → economy) |
 | 10 | `10-machines.md` | Upgrade machine, Specialis machine | |
 | 11 | `11-economy.md` | All prices and coin values | |
 | 12 | `12-hud-menus-visuals.md` | HUD, menus, art style, resolution | |

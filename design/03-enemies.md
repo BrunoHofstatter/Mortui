@@ -97,7 +97,7 @@ A glowing **field shield** that can spawn around normal creatures (exact round t
 
 | Rule | Decision |
 |---|---|
-| Eligible creatures | All spawnable normal creatures **except** Bats, Zigzag Bats, Bomb Skeletons, Volatile Bomb Skeletons, and Latching Hound (#3). *(Baby Zombies dropped from a Carrier do not inherit a shield.)* |
+| Eligible creatures | All spawnable normal creatures **except** Bats, Zigzag Bats, Bomb Skeletons, Volatile Bomb Skeletons, Latching Hound (#3) and Baby Zombie (1-tile creatures never have shields; a Carrier's shield isn't passed to its Baby). |
 | Damage absorbed | Absorbs **1 hit of infinite damage** (completely blocks even a massive sniper shot) |
 | Shotguns | Absorbs the **entire trigger pull** (all pellets fired by that single shot are blocked by the shield) |
 | Coins | Breaking the shield gives **0 coins** |
@@ -122,7 +122,7 @@ Sprint reliably escapes Zombies, Spiders, and crowds (at the cost of not shootin
 - Every attack has a visible **wind-up** and a **cooldown**.
 - **Melee hits can be dodged:** at the end of a creature's melee wind-up, the hit lands **only if the player is still within `attack_range + 0.3` tiles** (`MELEE_HIT_LENIENCY`).
 - **All ranges are measured edge to edge** (between hitbox circles), not center to center.
-- **Knife cancel:** a knife hit cancels an active enemy wind-up (including a Bomb Skeleton's `0.3 s` fuse), **unless** absorbed by an Energy Shield.
+- **Knife cancel:** a knife hit cancels an active enemy wind-up (including a Bomb Skeleton's `0.3 s` fuse), **unless** absorbed by an Energy Shield. Same for the Hammer; the **Red Light Saber can't cancel** (`05-weapons.md` §4). Stuns from upgrades also cancel wind-ups.
 
 ### Armor pierce
 Adopts the formula from [`01-player-core.md`](01-player-core.md):
@@ -183,11 +183,11 @@ All values live in `balance.py` → `ENEMIES` section.
 | **Zombie** | 100 | 0.75 | 4.0 | 0.00 | 1.3 | 0.35 / 1.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
 | **Poison Zombie** | 100 | 0.75 | 2.5 | 0.00 | 1.3 | 0.35 / 1.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
 | **Carrier Zombie** | 120 | 0.70 | 4.0 | 0.00 | 1.3 | 0.35 / 1.0 | 0.15 | 2 / 1.6 | 1.2 | 1.0 |
-| **Baby Zombie** | 40 | 1.25 | 2.5 | 0.00 | 1.0 | 0.20 / 0.7 | 0.00 | 1 / 0.85 | 1.0 | 1.0 |
+| **Baby Zombie** | 60 | 1.25 | 2.5 | 0.00 | 1.0 | 0.20 / 0.7 | 0.00 | 1 / 0.85 | 1.0 | 1.0 |
 | **Spider** | 65 | 1.25 | 3.0 | 0.00 | 1.2 | 0.25 / 0.8 | 0.10 | 2 / 1.5 | 1.2 | 1.0 |
 | **Web Spider** | 65 | 1.20 | 3.0 | 0.00 | 1.2 | 0.25 / 0.8 | 0.10 | 2 / 1.5 | 1.2 | 1.0 |
 | **Translucent Spider** | 55 | 1.25 | 3.0 | 0.00 | 1.2 | 0.25 / 0.8 | 0.10 | 2 / 1.5 | 1.2 | 1.0 |
-| **Tank (#1)** | 350 | 0.55 | 8.0 | 0.30 | 1.8 | 0.65 / 1.6 | 0.75 | 2 / 1.6 | 0.5 | 1.0 |
+| **Tank (#1)** | 300 | 0.55 | 8.0 | 0.30 | 1.8 | 0.65 / 1.6 | 0.75 | 2 / 1.6 | 0.5 | 1.0 |
 | **Skeleton** | 80 | 0.75 | 3.5 | 0.00 | 8.0 | 0.40 / 1.4 | 0.00 | 2 / 1.5 | 1.2 | 1.0 |
 | **Splasher (#2)** | 90 | 0.75 | 4.5 | 0.20 | 14.0 | 0.55 / 2.0 | 0.00 | 2 / 1.6 | 1.2 | 1.0 |
 | **Bomb Skeleton** | 45 | 1.55 | 9.0 | 0.35 | 1.5 *(trigger)* | 0.30 *(fuse)* / — | 0.00 | 1 / 0.85 | 0.9 | 1.0 |
@@ -233,5 +233,5 @@ All values live in `balance.py` → `ENEMIES` section.
 
 None for normal enemies.
 
-- **Deferred to Part 04 (`04-rounds-and-difficulty.md`):** Round 10 & Round 20 boss designs, knife vs. boss wind-ups, Round 10 Ballroom entry push, Round 20 win condition, hidden per-round HP/damage scaling, round introduction schedule, Energy Shield spawn rules, Hard mode multipliers.
+- **Decided in Part 04 (`04-rounds-and-difficulty.md`):** Round 10 & Round 20 boss designs, knife vs. boss attacks, Round 10 Ballroom entry, Round 20 win condition, hidden per-round HP/damage scaling, round introduction schedule, Energy Shield spawn rules, Hard mode multipliers.
 - **Deferred to Part 12 (`12-hud-menus-visuals.md`):** Final names and visual designs for Original Monsters #1 (Tank), #2 (Splasher), and #3 (Latching Hound).
