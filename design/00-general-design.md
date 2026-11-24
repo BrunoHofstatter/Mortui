@@ -82,7 +82,7 @@ Coins per HP are the same on both difficulties. But since Hard mode enemies have
 - **Cap delta time** (around 0.05 s). On Windows, dragging the window freezes pygame, and the huge delta time afterwards would push things through walls. Also drop the paused time when unpausing.
 - **Input after closing a screen:** the click or key that closes a screen (e.g. finishing the aim test) must not also fire a gun.
 - **Mouse → world:** convert the window mouse position to internal-surface coordinates (undo black bars and scaling), then to world coordinates (add the camera position).
-- **Pathfinding:** with many small tiles and many creatures, A* for every creature will lag. Use one **flow field** from the player that all creatures follow, and cap the number of creatures alive at once. A full BFS over ~25k tiles in pure Python can take 10–30 ms, so: run it on a **2×2 coarse grid** (the player is 2 tiles wide anyway), only over **unlocked, walkable** tiles, and only when the player changes cell (numpy if it's still too slow).
+- **Pathfinding:** with many small tiles and many creatures, A* for every creature will lag. Use one **flow field** from the player that all creatures follow, and cap the number of creatures alive at once. A full BFS over ~25k tiles in pure Python can take 10–30 ms, so: run it **per tile** (one arrow per tile, so 1-tile gaps for small creatures work), only over **unlocked, walkable** tiles, and only when the player changes tile. Use numpy if it's too slow; a 2×2 coarse grid only if profiling still shows lag.
 - **Logic never draws.** Game objects only describe themselves (`look`, `state`, `state_time`, `facing`, position). A separate **renderer** turns that into pixels, and an **audio** module turns events into sounds. This is what makes placeholder art, art swaps, a later port and presentation mode easy (§15, §16, §18).
 - **Every system exposes plain functions** (`give_weapon(...)`, `set_round(...)`, `spawn(...)`, `power_on()`, `teleport(...)`). The real game, test mode and presentation mode all call the same functions (§17). **Every new feature ships with its test command.**
 - **Performance rules** (pygame-ce, from day 1):
@@ -177,7 +177,7 @@ Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md).
 - **Spawn timing:** different barricades spawn at the same moment; the same barricade waits `spawn_interval` between spawns. At most **26** normal creatures alive at once.
 - **Hidden scaling is stepped:** HP and damage change only at rounds **6, 11, 16** (Easy HP ×1 / 1.34 / 1.67 / 2, damage ×1 / 1.15 / 1.3 / 1.5; Hard is higher).
 - **Energy Shield:** each round sets an exact **shield count** (Easy and Hard); who gets them is random.
-- **Max Ammo drop:** on rounds **3, 6, 9, 11, 13, 16, 19**, one creature from wave 2 or later carries it (never Bats, Bomb Skeletons, Babies or bosses). It lasts **30 s** (blinks the last 5 s), even through the break.
+- **Max Ammo drop:** on rounds **3, 6, 9, 13, 16, 19**, one creature from wave 2 or later carries it (never Bats, Bomb Skeletons, Babies or bosses). It lasts **30 s** (blinks the last 5 s), even through the break.
   - Picking it up **instantly** fills the magazine and reserve of **every** gun.
   - If the carrier dies **inside a barricade**, the pickup appears on the room-side floor in front of that barricade.
 
@@ -212,7 +212,7 @@ Details → [`05-weapons.md`](05-weapons.md).
 
 ### Ways to refill ammo
 There is intentionally **no** way to buy ammo before the power is on.
-1. Max Ammo drop (rounds 3, 6, 9, 11, 13, 16, 19)
+1. Max Ammo drop (rounds 3, 6, 9, 13, 16, 19)
 2. Upgrading the gun (refills that gun)
 3. Getting a new gun (comes full)
 4. Specialis machine (refills all guns, power required)
@@ -225,7 +225,7 @@ There is intentionally **no** way to buy ammo before the power is on.
 - **Hitting enemies:** every hit pays **0.5 coins per HP it removes** (overkill pays nothing). So every weapon, upgraded or not, earns the same per kill: a round-1 Zombie = 50 coins. Melee and damage over time too. Bats ×0.4.
 - **Repairing barricades:** 15 coins per plank (strong early on purpose).
 - **Starting coins:** 200.
-- **Golden Bullets** lucky kills (+80) and **Rota Fortunae** (fair, 0 on average).
+- **Golden Bullets** lucky kills (+100) and **Rota Fortunae** (fair, 0 on average).
 
 ### Spending coins
 - Doors
@@ -325,7 +325,7 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
   - **Speed** (1×) — +0.15 walk / +0.10 sprint
   - **More HP** (1.5×) — +2 hearts
   - **+1 Weapon Slot** (1.75×) — a third gun; losing the perk loses that gun
-  - **Golden Bullets** (1.3×) — 1 kill in every 10 is lucky: +80 coins (shuffle bag)
+  - **Golden Bullets** (1.3×) — 1 kill in every 10 is lucky: +100 coins (shuffle bag)
   - **Slow Bullets** (0.75×) — hits slow creatures 30% for 1.5 s (not bosses)
   - **+1 Perk Slot** (0.4×) — joke/bait perk: gives a slot but takes a slot itself (net zero), and can never be replaced
   - **Energy Shield** (2×) — a bubble that blocks 1 hit, back 20 s after it breaks
@@ -411,7 +411,7 @@ Shows at least:
 Code-only feedback, no art needed, so it's built **during implementation** and stays when real art arrives:
 - Screen shake (explosions, boss hits, getting hit), hit flash on creatures, small knockback pop.
 - Muzzle flash, shot tracers, gun recoil kick on the held weapon.
-- Damage / coin pop-ups (`+80` lucky kill already exists), plank break bits, death effects.
+- Damage / coin pop-ups (`+100` lucky kill already exists), plank break bits, death effects.
 - Clear wind-up tells, low-HP warning (screen edge tint).
 - Exact list and strength → `12-hud-menus-visuals.md`. Strength values live in `balance.py` like everything else.
 

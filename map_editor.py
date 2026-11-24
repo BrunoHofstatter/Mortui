@@ -81,6 +81,8 @@ OBJECT_COLORS = {
     "specialis_machine": (242, 132, 62),
     "lucky_chest": (204, 152, 40),
     "clue": (242, 242, 242),
+    "boss_spot": (210, 52, 52),
+    "rota_fortunae": (176, 220, 70),
 }
 
 # --------------------------------------------------------------------------
@@ -108,6 +110,8 @@ OBJECT_TOOLS = [
     ("specialis_machine", pygame.K_m, "M"),
     ("lucky_chest", pygame.K_c, "C"),
     ("clue", pygame.K_n, "N"),
+    ("boss_spot", pygame.K_x, "X"),
+    ("rota_fortunae", pygame.K_f, "F"),
 ]
 TOOL_KEYS = {key: tid for tid, _, key, _ in TILE_TOOLS}
 TOOL_KEYS[SELECT_TOOL[2]] = SELECT_TOOL[0]
@@ -1393,11 +1397,11 @@ class Editor:
 
         def tool_btn(tid, label, hk, swatch=None):
             nonlocal y
-            self.button((x, y, w, 21), label, lambda: self.set_tool(tid), self.tool == tid, hk, swatch)
-            y += 23
+            self.button((x, y, w, 19), label, lambda: self.set_tool(tid), self.tool == tid, hk, swatch)
+            y += 21
 
         self.section(x, y, w, "TILES")
-        y += 20
+        y += 18
         for tid, label, _, hk in TILE_TOOLS:
             if tid in ("floor", "bucket"):
                 sw = self.tile_color(self.paint_char("floor"))
@@ -1408,11 +1412,11 @@ class Editor:
             tool_btn(tid, label, hk, sw)
         y += 4
         self.section(x, y, w, "SELECT")
-        y += 20
+        y += 18
         tool_btn(SELECT_TOOL[0], SELECT_TOOL[1], SELECT_TOOL[3])
         y += 4
         self.section(x, y, w, "OBJECTS")
-        y += 20
+        y += 18
         for tid, _, hk in OBJECT_TOOLS:
             label = OBJECT_TYPES[tid]["label"]
             if tid == "barricade":
@@ -1420,7 +1424,7 @@ class Editor:
             tool_btn(tid, label, hk, OBJECT_COLORS[tid])
         y += 4
         self.section(x, y, w, "VIEW")
-        y += 20
+        y += 18
         hw = (w - 4) // 3
         self.button((x, y, hw, 23), "Grid", lambda: setattr(self, "show_grid", not self.show_grid),
                     self.show_grid, None, font=self.f_small)
@@ -1617,7 +1621,7 @@ class Editor:
         parts = [f"{counts.get(t, 0)} {lbl}" for t, lbl in (
             ("door", "doors"), ("barricade", "barricades"), ("lucky_chest", "chests"),
             ("perk_station", "perks"), ("armor_station", "armor"), ("power_switch", "power"),
-            ("clue", "clues"), ("gate", "gates"))]
+            ("clue", "clues"), ("gate", "gates"), ("boss_spot", "boss spots"), ("rota_fortunae", "rota"))]
         line = ""
         for p in parts:
             test = (line + "  ·  " + p) if line else p
@@ -1685,6 +1689,8 @@ class Editor:
             "specialis_machine": ["SPECIALIS", "SPEC", "S"],
             "lucky_chest": ["CHEST", "C"],
             "clue": ["?"],
+            "boss_spot": ["BOSS", "B"],
+            "rota_fortunae": ["ROTA", "R"],
         }[o.type]
 
     def draw_object(self, surf, o, ox, oy, z):

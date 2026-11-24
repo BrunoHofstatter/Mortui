@@ -58,6 +58,8 @@ OBJECT_TYPES: dict[str, dict] = {
     "specialis_machine": {"label": "Specialis machine",   "size": (3, 3), "rotations": 1, "props": {}},
     "lucky_chest":       {"label": "Lucky chest",         "size": (3, 2), "rotations": 2, "props": {}},
     "clue":              {"label": "Clue note",           "size": (1, 1), "rotations": 1, "props": {}},
+    "boss_spot":         {"label": "Boss spot (R20 blob)", "size": (3, 3), "rotations": 1, "props": {}},
+    "rota_fortunae":     {"label": "Rota Fortunae",       "size": (3, 3), "rotations": 1, "props": {}},
 }
 
 ARMOR_PIECES = ["helmet", "chestplate", "leggings", "boots"]
@@ -367,7 +369,8 @@ class Issue:
 
 
 STATION_TYPES = {"player_start", "perk_station", "power_switch", "armor_station",
-                 "upgrade_machine", "specialis_machine", "lucky_chest", "clue"}
+                 "upgrade_machine", "specialis_machine", "lucky_chest", "clue",
+                 "boss_spot", "rota_fortunae"}
 
 
 def check_map(m: MapData) -> list[Issue]:

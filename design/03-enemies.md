@@ -44,7 +44,7 @@ Total: **14 spawnable normal creatures** + **Baby Zombie** (spawned on Carrier d
 ### Spiders (Fast)
 - **Spider:** Faster than player walk, slower than sprint. Forces you to stop shooting and sprint, or burn your knife cooldown.
 - **Web Spider:** Leaves a **cobweb trail** behind it as it moves. Web patches **slow the player** while standing on them and **decay over time**. Webs affect **only the player**, never other creatures.
-- **Translucent Spider:** Drawn **semi-transparent** (harder to spot, especially before Power brightens the map). Briefly **flashes fully visible** when it takes damage.
+- **Translucent Spider:** Drawn **semi-transparent**, hard to spot **with or without power** (the power-on brightness change is small, `12-hud-menus-visuals.md` §A5). Briefly **flashes fully visible** when it takes damage.
 
 ### Tank — Original Monster #1
 - Very slow, very high HP, heavy damage with `armor_pierce`, **high knockback resistance**, and breaks barricade planks much faster than normal creatures.
@@ -61,7 +61,7 @@ Both ranged enemies move at the same speed as a normal Zombie and share the same
 
 ### Hazards — Bomb Skeletons
 - Small skeletons running at the player with a lit bomb. **1-tile (2-plank) barricade opening**, **slightly faster than player sprint** (`1.55×`), low HP so you can shoot them down in a panic.
-- **Fuse on contact:** When it gets within **1.5 tiles** of the player (trigger range, edge to edge), the bomb starts a **`0.3 s` flashing fuse** before exploding. The blast has a **2.5-tile radius**.
+- **Fuse on contact:** When it gets within **1.5 tiles** of the player (trigger range, edge to edge), the bomb starts a **`0.3 s` flashing fuse** before exploding. The blast has a **2.5-tile radius**. It **keeps chasing** at normal speed during the fuse and explodes wherever it is when the fuse ends, so walking away doesn't beat it (the knife does).
 - **Knife counter:** A **knife hit cancels the fuse** and knocks the bomber away.
   - **Requirement for Part 05:** knife reach must be **≥ 1.5 tiles**, otherwise the player can't reach a bomber during its fuse.
 - **Bomb Skeleton:** Explodes **only** if its fuse finishes. Killing it before detonation defuses it safely (no explosion).
@@ -156,7 +156,7 @@ Periodic damage from **Poison** and **Latching Hound drain**:
 - **One-way exit:** Once a creature leaves a barricade, it drops out and can **never go back in**.
 
 ### Pathfinding & AI
-- **Ground flow field:** One BFS flow field over the tile grid from the player's tile (recomputed when the player changes tile), shared by all ground creatures. Combined with soft local separation steering so crowds spread naturally.
+- **Ground flow field:** One BFS flow field over the tile grid from the player's tile (recomputed when the player changes tile), shared by all ground creatures. Combined with soft local separation steering so crowds spread naturally. **Bob's wall** planks count as walkable but expensive (`BOB_WALL_PATH_COST`, `09-perks.md` §3.13): creatures go around if that's shorter, otherwise they walk up to the wall and break it.
 - **Flying flow field (Bats):** A second lightweight flow field (or passability layer) where low obstacles (`+`) are walkable, while walls (`#`) and solid obstacles (`O`) remain blocked. Zigzag Bats add a perpendicular sine-wave offset when moving in open space.
 - **Locked doors:** Creatures never path through locked doors.
 - **Ranged positioning:** Skeletons and Splashers follow the flow field until they are within `attack_range` **and** have a clear line of sight (no `#` walls or `O` solid obstacles blocking them), at which point they stop, wind up, and fire. They have no melee and keep shooting even at point-blank range.
@@ -234,4 +234,4 @@ All values live in `balance.py` → `ENEMIES` section.
 None for normal enemies.
 
 - **Decided in Part 04 (`04-rounds-and-difficulty.md`):** Round 10 & Round 20 boss designs, knife vs. boss attacks, Round 10 Ballroom entry, Round 20 win condition, hidden per-round HP/damage scaling, round introduction schedule, Energy Shield spawn rules, Hard mode multipliers.
-- **Deferred to Part 12 (`12-hud-menus-visuals.md`):** Final names and visual designs for Original Monsters #1 (Tank), #2 (Splasher), and #3 (Latching Hound).
+- **Visual designs** for every creature → `12-hud-menus-visuals.md` §B3 (Tank = "Taxidermy Chimera", Splasher = "Apothecary"). **Final names** for Original Monsters #1–#3 are picked once their visuals are final; until then they're called Tank, Splasher and Latching Hound.

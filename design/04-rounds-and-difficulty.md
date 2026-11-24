@@ -71,7 +71,7 @@ Chosen **again at the start of every wave**, from the player's position at that 
 In practice the 3 core barricades are almost always the player's room. In dead-end rooms (Kitchen, Alchemy Lab — 2 barricades each) the third one is usually in the next room, so creatures also come through the door.
 
 ### 3.3 Spreading creatures (dealing)
-0. **Bat packs first:** a wave's Bats and Zigzag Bats are grouped into **packs** of up to `BAT_PACK_SIZE` = **10**, split evenly (20 → 10 + 10, 23 → 8 + 8 + 7). Each pack goes **whole** to one barricade, one pack per barricade, closest first. Inside a pack, bats come out `BAT_PACK_GAP` = **0.15 s** apart instead of `spawn_interval` (closet slots still apply). A swarm comes out of one hole, but a big wave still comes from 2–3 directions.
+0. **Bat packs first:** a wave's Bats and Zigzag Bats are grouped into **packs** of up to `BAT_PACK_SIZE` = **10**, split evenly (20 → 10 + 10, 23 → 8 + 8 + 7). Each pack goes **whole** to one barricade, one pack per barricade, closest first. **More packs than chosen barricades** (e.g. Hard Round 13 in a dead end with only 2 barricades in range): the extra packs go to the chosen barricades again, closest first, and **queue**: a pack starts coming out only after the previous pack at that barricade is out. Inside a pack, bats come out `BAT_PACK_GAP` = **0.15 s** apart instead of `spawn_interval` (closet slots still apply). A swarm comes out of one hole, but a big wave still comes from 2–3 directions.
 1. **Shuffle** the wave's other creatures, so a given type doesn't always come from the same barricade.
 2. **Deal them like cards:** one per chosen barricade, **closest first**, then another lap if there are more creatures than barricades.
    - Example: 3 creatures, 3 barricades → exactly 1 each. 4 creatures, 3 barricades → the closest gets 2.
@@ -140,7 +140,7 @@ In practice the 3 core barricades are almost always the player's room. In dead-e
 
 ## 7. Max Ammo
 
-- On rounds with `"max_ammo": True` (planned: **3, 6, 9, 11, 13, 16, 19**), exactly **one** creature carries it.
+- On rounds with `"max_ammo": True` (planned: **3, 6, 9, 13, 16, 19**; none on round 11, on purpose), exactly **one** creature carries it.
 - **Picking the carrier** at round start, from the round's spawn list:
   - Only creatures in **wave 2 or later** (in a 1-wave round: the second half of it), so it doesn't drop while guns are still full.
   - **Never:** Bats, Zigzag Bats (they die over `+` furniture the player can't reach), Bomb Skeletons, Volatile Bombers (they blow themselves up), dropped Baby Zombies, bosses.
@@ -342,7 +342,7 @@ A big **spider-like** creature with its own look (not just a scaled-up Spider). 
 A big blob that **hunts the player around the mansion**. No lock-in: the player can run, and normal creatures keep coming from the barricades.
 
 **Spawn**
-- 2–3 hand-placed **boss spots** per room. The game picks one at random in the **player's room or a room one door away**, only in unlocked rooms, at least `BLOB_SPAWN_MIN_DIST` = **10 walking tiles** from the player. If none fits, the closest spot that is far enough.
+- 2–3 hand-placed **boss spots** per room (map editor object **Boss spot**, key X). The game picks one at random in the **player's room or a room one door away**, only in unlocked rooms, at least `BLOB_SPAWN_MIN_DIST` = **10 walking tiles** from the player. If none fits, the closest spot that is far enough.
 - It oozes up from the floor for **~2 s** (invulnerable) *(default)*.
 
 **Win rule**
@@ -359,7 +359,7 @@ A big blob that **hunts the player around the mansion**. No lock-in: the player 
 
 **Body & movement**
 - Ground only, follows the ground flow field, **unlocked rooms only**. Speed about a Zombie's (`0.75×`) *(default)*.
-- Collision **≤ 3 tiles** wide, so it fits through 5-wide doors.
+- Collision **2.5 tiles** wide (`BLOB_COLLISION_SIZE`); the sprite is drawn bigger. So it never snags in 3-wide passages (the Alchemy Lab dogleg) or 5-wide doors.
 - High knockback resistance. **No melee weapon can cancel its attacks**, and it's immune to stuns. No shield, no Max Ammo drop.
 
 **Mode 1 — attacks**
@@ -367,12 +367,13 @@ A big blob that **hunts the player around the mansion**. No lock-in: the player 
 | Attack | When | How it works | Damage (Easy) |
 |---|---|---|---|
 | **Explosion** | Player within **4 tiles** | A ring shows on the floor, then a blob burst around the boss, radius ~3.5 tiles *(default)*. Windup **≥ 1.1 s**, so sprinting out after a pull works | 20 |
-| **Line** | **4–12 tiles**, line of sight | Aimed where the player is at release (dodge by strafing, like Skeleton shots). A thick line grows up to **12 tiles** or until a wall / solid obstacle, passes over `+`, stays **~1.5 s**, then pulls back. Touching it hurts | 25 |
-| **Pull** | Out of sight, or farther than 12 tiles but within reach | About **0.6 s** warning (the blob tenses, sound). A thin tendril follows the **walking path** around walls, faster than sprint, up to **18 tiles** of path. Drags the player along that path to **~2.5 tiles** from the boss | 5 |
+| **Line** | **4–12 tiles**, line of sight | Aimed where the player is at release (dodge by strafing, like Skeleton shots). A thick line grows up to **12 tiles** or until a wall / solid obstacle, passes over `+`, stays **~1.5 s**, then pulls back. Touching it hurts, and it hits again every **0.5 s** while you stay in it (`BLOB_LINE_HIT_INTERVAL`), so up to 3 hits per line | 25 |
+| **Pull** | Out of sight, or farther than 12 tiles but within reach | About **0.6 s** warning (the blob tenses, sound). A thin tendril follows the **walking path** around walls, faster than sprint, up to **35 tiles** of path. Drags the player along that path to **~2.5 tiles** from the boss | 5 |
 | *(walk)* | Farther than the pull can reach | Walks toward the player | – |
 
 - **Parrying the pull:** a melee swing (any melee weapon) whose arc touches the tendril tip in the last **~0.3 s** before it reaches the player cuts it. Swinging too early puts the melee on cooldown, and the pull lands.
 - Each attack has its own cooldown, and the blob **never uses the same attack 3 times in a row**. Pull cooldown ~8 s *(default)*.
+- **Fallbacks, so it never freezes:** if that rule blocks the Line, it uses the **Pull** instead (when the Pull is ready). If **no attack is allowed** (on cooldown or blocked), it **walks toward the player**. Walking isn't an attack.
 - While being pulled the player can't move but can shoot *(default)*.
 - All attacks only hurt the player.
 
@@ -399,12 +400,13 @@ A big blob that **hunts the player around the mansion**. No lock-in: the player 
 
 | | Easy | Hard |
 |---|---|---|
-| HP | **14 000** | **17 500** |
+| HP | **18 500** | **23 000** |
 | Line / Explosion / Pull | 25 / 20 / 5 | ×1.2 *(default)* |
 | Hopper / Leaper / Tendril | 7 / 5 / 3 | ×1.2 *(default)* |
 
 - Boss stats are fixed per difficulty; they don't use `SCALING_TIERS`.
-- Mini-blob HP: split 1 = 656 each on Easy (about a Tier 4 Tank); split 2 = ~219 each (about a Tier 4 Zombie).
+- Mini-blob HP: split 1 = ~867 each on Easy / ~1,078 Hard (about 1.4 Tier 4 Tanks); split 2 = ~289 / ~359 (about 1.4 Tier 4 Zombies).
+- **Skipping split 2 is allowed.** Split 2 has no HP lock, so a player who kills most mini-blobs in split 1 and has strong burst damage can kill the blob in the 10 s before split 2. That's a reward for very good play. The HP was raised from 14,000 / 17,500 so that it really takes that.
 
 **Still to design:** look, exact speeds and windups, win screen.
 
@@ -452,7 +454,9 @@ A big blob that **hunts the player around the mansion**. No lock-in: the player 
 | `BAT_PACK_SIZE` | 10 | Max bats in one pack (§3.3) |
 | `BAT_PACK_GAP` | 0.15 s | Gap between bats of a pack at their barricade |
 | `BLOB_SPAWN_MIN_DIST` | 10 tiles | Round 20 boss spawns at least this far (walking) from the player |
-| `BLOB_PULL_RANGE` | 18 tiles | Max path length of the pull tendril |
+| `BLOB_PULL_RANGE` | 35 tiles | Max path length of the pull tendril |
+| `BLOB_LINE_HIT_INTERVAL` | 0.5 s | While touching the line, time between its hits |
+| `BLOB_COLLISION_SIZE` | 2.5 tiles | Collision width (sprite is bigger) |
 | `BLOB_PULL_TO` | 2.5 tiles | Distance from the boss the pull leaves the player at |
 | `BLOB_PARRY_WINDOW` | 0.3 s | Melee swing window that cuts the pull |
 | `BLOB_SPLIT_COUNT` | 16 (8 / 5 / 3) | Mini-blobs per split (Hopper / Leaper / Tendril) |

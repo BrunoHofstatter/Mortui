@@ -28,7 +28,7 @@
 | 2 | **Speed** | +0.15 walk / +0.10 sprint | 1× | **1,000** |
 | 3 | **More HP** | +2 hearts (20 → 28 HP) | 1.5× | **1,500** |
 | 4 | **+1 Weapon Slot** | A third gun slot | 1.75× | **1,750** |
-| 5 | **Golden Bullets** | 1 kill in every 10 is lucky: +80 coins | 1.3× | **1,300** |
+| 5 | **Golden Bullets** | 1 kill in every 10 is lucky: +100 coins | 1.3× | **1,300** |
 | 6 | **Slow Bullets** | Hits slow creatures 30% for 1.5 s | 0.75× | **750** |
 | 7 | **+1 Perk Slot** | Joke perk: gives a slot, takes a slot | 0.4× | **400** |
 | 8 | **Energy Shield** | A bubble that blocks 1 hit, back 20 s after it breaks | 2× | **2,000** |
@@ -66,10 +66,10 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 - More than coverage: a third gun is a whole extra **ammo pool**, and a third gun for swap spam (`01-player-core.md` §7).
 
 ### 3.5 Golden Bullets — 1.3×
-- Doesn't change coins per hit. Instead some **kills are lucky**: the killing shot flashes **gold**, with its own sound and a **"+80"** pop-up.
+- Doesn't change coins per hit. Instead some **kills are lucky**: the killing shot flashes **gold**, with its own sound and a **"+100"** pop-up.
 - **Lucky kills, not lucky hits.** Every creature dies exactly once, so every gun gets the same bonus (lucky *hits* would favor the Shotgun's 8 pellets, the Rainbow Rifle and piercing guns).
 - **Shuffle bag, not a random chance:** the game takes the **next 10 kills** (`GOLDEN_BAG_SIZE`) and picks **1** of them (`GOLDEN_LUCKY_PER_BAG`) at random to be lucky. When the 10 kills are used, a new bag starts. So it's fair: never two bad streaks in a row.
-- **Bonus: +80 coins** (`GOLDEN_BONUS`) **× the creature's `coin_mult`**, so a lucky Bat pays 32 and swarms can't be farmed.
+- **Bonus: +100 coins** (`GOLDEN_BONUS`) **× the creature's `coin_mult`**, so a lucky Bat pays 40 and swarms can't be farmed.
 - **Every kill by the player counts:** any weapon, explosions, bleed and burn. Bosses count as one kill.
 - The bag carries over between rounds. Buying the perk starts a fresh bag.
 - About **400 coins per round** from round 6 on (~52 kills per round), so it **pays for itself in about 3 rounds** (`11-economy.md`).
@@ -119,6 +119,7 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 - Your one gun's ammo lasts about 1.5× longer (fewer bullets per kill), which partly makes up for losing the second gun's ammo.
 - **Buying it with 2 guns:** a screen asks which gun to give up (its upgrades are lost). Cancelling cancels the purchase. With 1 gun, you just lose the empty slot.
 - **With +1 Weapon Slot:** 3 − 1 = **2 guns at ×1.5 damage**, using 2 perk slots. Allowed. If +1 Weapon Slot is lost later, the gun in the highest slot disappears (§1).
+- **Buying it by replacing +1 Weapon Slot** takes 2 slots at once (3 → 1). With 3 guns, the screen asks which **one gun to keep**; the other two are lost. Rare, no extra warning.
 - Can't take you below 1 gun slot.
 - **Losing it:** the slot comes back **empty**.
 - Your own self-damage (Tech Charge, C4) is **not** multiplied.
@@ -136,7 +137,7 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
   - From the center outward, the wall **stops at the first wall or obstacle** on each side, so it fits flared corridors and doorways and never jumps through walls.
   - Tiles with a creature (or the player) on them are left as **gaps**.
   - It can't be built on barricade plank rows, closets, stations, machines or the chest; those tiles count as blocked.
-- **Planks:** **2 per tile** like a barricade (18 in total). Creatures that can't path around it attack it and need a **2-tile opening** (4 planks), using their normal `plank_time`. One Zombie takes about 4.8 s, a Tank about 2 s; several attackers are faster. If a path around exists, creatures take it *(default)*. Flow fields update when the wall appears and when planks break.
+- **Planks:** **2 per tile** like a barricade (18 in total). **Pathing:** the flow field treats wall planks as **walkable but expensive** (`BOB_WALL_PATH_COST` = 20 extra tiles per plank tile). If a way around is shorter, creatures take it. Otherwise their path goes through the wall: they walk up to it and break a **2-tile opening** (4 planks), using their normal `plank_time`, like a barricade. One Zombie takes about 4.8 s, a Tank about 2 s; several attackers are faster. Flow fields update when the wall appears and when planks break.
 - **Solid:** it counts as a solid obstacle, so it **blocks Bats** too (they break planks like everyone else), and it **blocks shots both ways**: Skeleton and Splasher shots, and yours.
 - **Lasts 20 s** (`BOB_WALL_TIME`), then crumbles. **45 s cooldown** counted from when you build it (`BOB_COOLDOWN`). HUD shows the cooldown next to the perk icon.
 - **No coins:** breaking it gives creatures nothing, and you can't repair it.
@@ -194,7 +195,7 @@ All in `balance.py` → `PERKS` section. Prices are multipliers of `PERK_PRICE_U
 | `MORE_HP_BONUS` | 8 HP | +2 hearts |
 | `GOLDEN_BAG_SIZE` | 10 | Kills per shuffle bag |
 | `GOLDEN_LUCKY_PER_BAG` | 1 | Lucky kills per bag |
-| `GOLDEN_BONUS` | 80 | Coins per lucky kill (× `coin_mult`) |
+| `GOLDEN_BONUS` | 100 | Coins per lucky kill (× `coin_mult`) |
 | `SLOW_BULLETS_AMOUNT` | 0.30 | Slow strength (30%) |
 | `SLOW_BULLETS_TIME` | 1.5 s | Slow duration, restarted by each hit |
 | `PLAYER_SHIELD_RECHARGE` | 20 s | Time from the shield breaking to coming back |
@@ -211,6 +212,7 @@ All in `balance.py` → `PERKS` section. Prices are multipliers of `PERK_PRICE_U
 | `BOB_PLANKS_PER_TILE` | 2 | Planks per wall tile |
 | `BOB_WALL_TIME` | 20 s | How long the wall lasts |
 | `BOB_COOLDOWN` | 45 s | Time between walls, counted from building |
+| `BOB_WALL_PATH_COST` | 20 tiles | Extra path cost of a wall plank tile in the flow field |
 
 ---
 

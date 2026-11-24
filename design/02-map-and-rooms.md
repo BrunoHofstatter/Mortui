@@ -185,7 +185,7 @@ All positions are authored directly in `maps/mansion_final.json`.
 ### Machines (3 fixed spots, power required)
 - **Upgrade Machine:** **Kitchen** (2-door dead end; rewards pushing into the east service wing).
 - **Specialis Machine:** **Ballroom** (unlocked at Round 10; rewards surviving the Round 10 boss).
-- **Rota Fortunae** (gambling wheel): **Alchemy Lab** (the far dead end; gambling there during a round is risky). Exact spot → to place in `maps/mansion_final.json`. Details → `10-machines.md` §4.
+- **Rota Fortunae** (gambling wheel): **Alchemy Lab** (the far dead end; gambling there during a round is risky). Exact spot → to place in `maps/mansion_final.json` (map editor object **Rota Fortunae**, key F). Details → `10-machines.md` §4.
 
 ---
 

@@ -18,7 +18,7 @@
 - Pierce, explosions and Shotgun pellets pay **per creature hit**, by the same rule. Pierce only collects the coins faster.
 - **Damage over time** (bleed, burn) follows the same rule.
 - **Pays 0:** Energy Shield hits (they remove no HP), kills by Dragon's Wrath, damage from Bomb Skeleton explosions to other creatures (only the player's damage pays).
-- **`coin_mult`:** Bats and Zigzag Bats 0.4, everything else 1.0. **Bosses 1.0**: the Round 10 boss pays about **2,000** (Easy) / 2,500 (Hard), the Round 20 boss about **7,000** / 8,750 (mini-blob hits pay for the HP they remove too).
+- **`coin_mult`:** Bats and Zigzag Bats 0.4, everything else 1.0. **Bosses 1.0**: the Round 10 boss pays about **2,000** (Easy) / 2,500 (Hard), the Round 20 boss about **9,250** / 11,500 (mini-blob hits pay for the HP they remove too).
 - Coins are stored as a **decimal number** and the HUD shows them **rounded down** *(default)*. Pop-ups show the rounded value.
 
 **Why this rule** (analysis done for this doc):
@@ -31,7 +31,7 @@
 |---|---|
 | **Starting coins** | **200** |
 | **Repairing** | **15 coins per plank** (`BARRICADE_REPAIR_COINS`), flat all game. Barricadman ×2 = 30 |
-| **Golden Bullets** | **+80** × `coin_mult` per lucky kill (1 in every 10 kills) |
+| **Golden Bullets** | **+100** × `coin_mult` per lucky kill (1 in every 10 kills) |
 | **Rota Fortunae** | 0 on average (fair odds) |
 
 ### 1.3 Repairs
@@ -75,7 +75,7 @@ Kill coins only (no starting coins, repairs or Golden Bullets).
 | 17 | 4,785 | 40,744 | 7,378 | 61,238 |
 | 18 | 7,575 | 48,319 | 11,526 | 72,764 |
 | 19 | 7,600 | 55,919 | 11,371 | 84,136 |
-| 20 *(boss)* | 8,585 | 64,504 | 11,604 | 95,739 |
+| 20 *(boss)* | 10,835 | 66,754 | 14,354 | 98,489 |
 
 - **Prices are set on Easy.** Hard earns about **1.5×** with the same prices, so Hard players reach every milestone about 1–3 rounds early. Intended (`00-general-design.md` §2).
 - Small losses not counted: Bombers that blow themselves up and Dragon's Wrath kills pay nothing (about −5%).
@@ -188,7 +188,7 @@ Base **U1 1,500 · U2 2,700 · U3 3,600** (ratios **1 : 1.8 : 2.4**; U1 ≈ 2 ch
 | Energy Shield | 2 | **2,000** |
 | Sacrifice of Arms | 2 | **2,000** |
 
-- **Golden Bullets** earns about **400 coins per round** from round 6 on (~52 kills per round, 1 in 10 lucky at +80), so it pays for itself in about **3 rounds**.
+- **Golden Bullets** earns about **220–440 coins per round** on Easy from round 6 on (1 in 10 kills lucky at +100, Bats 40), so bought at round 6 it pays for itself by the end of **round 10** on Easy (round 9 on Hard), about 4–5 rounds.
 
 ### 4.7 Specialis Machine & Rota Fortunae
 | Thing | Price |
@@ -218,7 +218,7 @@ All in `balance.py` → `ECONOMY` section (some live in their own section, noted
 | `UPGRADE_PRICE_MULT` | per weapon (§4.5) | Weapon adjustment (0.8 … 1.1) |
 | `PRICE_ROUNDING` | 25 | Computed prices round to this |
 | `PERK_PRICE_UNIT` | 1,000 | Price of 1× (perks section) |
-| `GOLDEN_BONUS` | 80 | Coins per lucky kill (perks section) |
+| `GOLDEN_BONUS` | 100 | Coins per lucky kill (perks section) |
 | `AMMO_REFILL_PRICE` | 1,000 | Specialis ammo refill (machines section) |
 | `DRAGONS_WRATH_PRICE` | 4,000 | Specialis Dragon's Wrath (machines section) |
 | `GAMBLE_MAX_BET` | 3,000 | Biggest bet per spin (machines section) |

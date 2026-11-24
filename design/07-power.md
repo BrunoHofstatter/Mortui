@@ -67,7 +67,7 @@ Every clue must be solvable with in-game info only: room names on the Tab map, c
 
 1. Press **E** at the switch → the **power menu** opens and the **game pauses**.
 2. **3 tasks** (`POWER_TASK_OPTIONS`) are offered at random from the task pool (version matching the match difficulty, [`08-power-tasks.md`](08-power-tasks.md)).
-3. Click a task to select it, then press **Start**. **The coins are paid on Start.** Closing the menu before Start (Esc / E) costs nothing.
+3. Click a task to select it, then press **Start**. **The coins are paid on Start.** Closing the menu before Start (Esc / E) costs nothing, and **keeps the offer**: reopening shows the **same 3 tasks**. A new offer is only drawn after you've paid (after a 3rd failure), so closing and reopening can't fish for an easy task.
 4. **Success:** the menu closes, the game unpauses, and a message says the power is on.
 5. **Failure:** the menu stays open (still paused) and shows *"Failed – attempt 1/3"* with a **Try again** button (same task, no cost).
 6. After the **3rd failure** (`POWER_ATTEMPTS`), the menu closes, the game unpauses and a message says *"Try again"*. The next try means interacting again and **paying again**.
