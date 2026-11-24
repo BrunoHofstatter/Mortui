@@ -13,7 +13,7 @@ Every menu is one of two kinds, and **where it sits on screen tells the player w
 | Kind | Menus | Position | Game |
 |---|---|---|---|
 | **Pausing** | Lucky chest menu, power task, Esc pause menu | **Centered** | Paused |
-| **Non-pausing** | Perk stations (incl. the replace screen), Upgrade Machine, Specialis Machine, Rota Fortunae | **Side panel** | Keeps running |
+| **Non-pausing** | Perk stations (incl. the replace screen), Upgrade Machine, Specialis Machine, Rota Fortunae | **Side panel (left side of the screen)** | Keeps running |
 
 Pausing menus are the big ones with many choices (the chest is a main feature). Everything else is quick and happens while the round goes on.
 

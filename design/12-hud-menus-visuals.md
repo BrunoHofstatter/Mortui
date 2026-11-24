@@ -351,7 +351,30 @@ Weapon shots (B2), creature states (B3), bosses (B4) and objects (B5) are covere
 **Part B status: ✅ done.**
 
 ## Part C · HUD & in-match UI
-*(later)*
+
+### C1. Layout
+**Compact and clean**: small elements in the corners and edges, the middle of the screen stays free.
+
+| Where | What |
+|---|---|
+| **Top-left** | **Round number** (big, title font, `#a8323c`) with the **coins** under it (UI font, gold) |
+| **Top-center** | **Boss health bar** on boss rounds: wide bar with the **boss's name in the title font** above it |
+| **Top-right** | **Minimap** (~200 × 200 px), room name under it |
+| **Right, under the minimap** | **Clue panel** (toggled with C) |
+| **Left side, middle** | **Non-pausing side panels** (perk station, Upgrade, Specialis, Rota Fortunae menus) and the **Rota Fortunae wheel panel** while it spins (they never show at the same time: the menu closes when you spin) |
+| **Center** | **Pausing menus** (lucky chest, power menu and tasks, pause menu) |
+| **Bottom-left** | **Hearts** and **shields** |
+| **Bottom-center** | **Weapons and ammo** |
+| **Bottom-right** | **Perk icons** |
+| **Lower middle** | Interaction prompt ("Press E – Open door: 750") |
+
+This places the side panels on the **left** (`10-machines.md` §1 said "side panel" without a side).
+
+### C2. Decisions
+- **No "enemies left" counter** (test mode can show it).
+- **Custom crosshair** replaces the mouse cursor: a **white-gold dot + ring**. The ring **fills up to show reload progress and melee cooldown**.
+- **No hit-direction arrows** at the screen edges.
+- **Low HP:** the **hearts blink** + a **heartbeat sound**. No red screen edge.
 
 ## Part D · Menus, game flow, save file & game feel
 *(later)*
