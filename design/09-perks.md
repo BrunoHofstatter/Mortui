@@ -2,7 +2,7 @@
 
 > Covers: perk slots and buying rules, every perk's effect, relative prices, and the perk balance values.
 > Weapon rules the perks touch (fire rate, reload, status effects, speed bonuses) → [`05-weapons.md`](05-weapons.md) §2. Player rules (HP, regen, weapon switch) → [`01-player-core.md`](01-player-core.md).
-> **Prices** are written relative to Quick Fire (= **1×**). `11-economy.md` sets the real value of 1× and rounds every price to a clean number.
+> **Prices** are written relative to Quick Fire (**1× = 1,000 coins**, `11-economy.md` §4.6).
 > **Station placement** (which room holds which perk) → §5.
 > Every number is a **balance value** in `balance.py` → `PERKS` section. *(default)* = small detail filled in for completeness; change freely.
 
@@ -13,6 +13,7 @@
 - Perks need **power**. They are bought at **perk stations**; each station sells **one fixed perk**.
 - **One-time purchases.** You can't buy a perk you already own (the station shows *"Owned"*). A possible later addition: buying a perk again, at a new price, upgrades it.
 - **3 perk slots.** Buying a perk with full slots opens a screen where you choose which perk to replace. The replaced perk's effect ends at once.
+- The station menu and the replace screen are **non-pausing side panels**: you can move but not shoot, and walking away closes them (`10-machines.md` §1).
 - **One-use perks** (Heaven's TP) disappear when used, which frees their slot. They can be bought again.
 - **+1 Perk Slot can never be replaced** (§3.7).
 - When something takes away a weapon slot, the gun in the **highest slot** disappears with its upgrades (and its running reload). If you're holding it, you switch to slot 1. The replace screen warns you first: *"You'll lose your Ray Gun (U2)."* Sacrifice of Arms is the exception: buying it lets you **choose** the gun (§3.11).
@@ -21,21 +22,21 @@
 
 ## 2. Perk list and prices
 
-| # | Perk | Effect (short) | Price |
-|---|---|---|---|
-| 1 | **Quick Fire** | Fire rate ×1.2 | **1×** |
-| 2 | **Speed** | +0.15 walk / +0.10 sprint | 1× |
-| 3 | **More HP** | +2 hearts (20 → 28 HP) | 1.5× |
-| 4 | **+1 Weapon Slot** | A third gun slot | 1.75× |
-| 5 | **Golden Bullets** | 1 kill in every 10 is lucky: +100 coins | 1.3× |
-| 6 | **Slow Bullets** | Hits slow creatures 30% for 1.5 s | 0.75× |
-| 7 | **+1 Perk Slot** | Joke perk: gives a slot, takes a slot | 0.4× |
-| 8 | **Energy Shield** | A bubble that blocks 1 hit, back 20 s after it breaks | 2× |
-| 9 | **Heaven's TP** | One use: T teleports you to the Music Room | 0.75× |
-| 10 | **Fast Hands** | Reloads ×0.25, weapon swap 0.01 s | 1× |
-| 11 | **Sacrifice of Arms** | −1 weapon slot, all your damage ×1.5 | 2× |
-| 12 | **Barricadman** | Much faster repairs, 2× coins per plank | 0.8× |
-| 13 | **Bob the Builder?** | B builds a temporary 9-tile plank wall | 1.5× |
+| # | Perk | Effect (short) | Price | Coins |
+|---|---|---|---|---|
+| 1 | **Quick Fire** | Fire rate ×1.2 | **1×** | **1,000** |
+| 2 | **Speed** | +0.15 walk / +0.10 sprint | 1× | **1,000** |
+| 3 | **More HP** | +2 hearts (20 → 28 HP) | 1.5× | **1,500** |
+| 4 | **+1 Weapon Slot** | A third gun slot | 1.75× | **1,750** |
+| 5 | **Golden Bullets** | 1 kill in every 10 is lucky: +80 coins | 1.3× | **1,300** |
+| 6 | **Slow Bullets** | Hits slow creatures 30% for 1.5 s | 0.75× | **750** |
+| 7 | **+1 Perk Slot** | Joke perk: gives a slot, takes a slot | 0.4× | **400** |
+| 8 | **Energy Shield** | A bubble that blocks 1 hit, back 20 s after it breaks | 2× | **2,000** |
+| 9 | **Heaven's TP** | One use: T teleports you to the Music Room | 0.75× | **750** |
+| 10 | **Fast Hands** | Reloads ×0.25, weapon swap 0.01 s | 1× | **1,000** |
+| 11 | **Sacrifice of Arms** | −1 weapon slot, all your damage ×1.5 | 2× | **2,000** |
+| 12 | **Barricadman** | Much faster repairs, 2× coins per plank | 0.8× | **800** |
+| 13 | **Bob the Builder?** | B builds a temporary 9-tile plank wall | 1.5× | **1,500** |
 
 Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barricadman 0.8× · Quick Fire, Speed, Fast Hands 1× · Golden Bullets 1.3× · More HP, Bob the Builder? 1.5× · +1 Weapon Slot 1.75× · Energy Shield, Sacrifice of Arms 2×.
 
@@ -65,13 +66,13 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 - More than coverage: a third gun is a whole extra **ammo pool**, and a third gun for swap spam (`01-player-core.md` §7).
 
 ### 3.5 Golden Bullets — 1.3×
-- Doesn't change coins per hit. Instead some **kills are lucky**: the killing shot flashes **gold**, with its own sound and a **"+100"** pop-up.
+- Doesn't change coins per hit. Instead some **kills are lucky**: the killing shot flashes **gold**, with its own sound and a **"+80"** pop-up.
 - **Lucky kills, not lucky hits.** Every creature dies exactly once, so every gun gets the same bonus (lucky *hits* would favor the Shotgun's 8 pellets, the Rainbow Rifle and piercing guns).
 - **Shuffle bag, not a random chance:** the game takes the **next 10 kills** (`GOLDEN_BAG_SIZE`) and picks **1** of them (`GOLDEN_LUCKY_PER_BAG`) at random to be lucky. When the 10 kills are used, a new bag starts. So it's fair: never two bad streaks in a row.
-- **Bonus: +100 coins** (`GOLDEN_BONUS`) **× the creature's `coin_mult`**, so a lucky Bat pays 40 and swarms can't be farmed.
+- **Bonus: +80 coins** (`GOLDEN_BONUS`) **× the creature's `coin_mult`**, so a lucky Bat pays 32 and swarms can't be farmed.
 - **Every kill by the player counts:** any weapon, explosions, bleed and burn. Bosses count as one kill.
 - The bag carries over between rounds. Buying the perk starts a fresh bag.
-- About **+10–20% income** (coins per kill are around 50–100). `11-economy.md` checks how many rounds it takes to pay itself back and rounds the bonus.
+- About **400 coins per round** from round 6 on (~52 kills per round), so it **pays for itself in about 3 rounds** (`11-economy.md`).
 - An economy perk: the later you buy it, the less it earns.
 
 ### 3.6 Slow Bullets — 0.75×
@@ -114,7 +115,7 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 
 ### 3.11 Sacrifice of Arms — 2×
 - **−1 weapon slot. All your damage ×1.5** (`SACRIFICE_DAMAGE_MULT`): guns, melee, explosions, bleed and burn, the Saber reflect, everything.
-- **Coins don't go up.** `coins_per_hit` stays the same (like upgrades), so kills take fewer hits and **each kill pays less**. You sacrifice income too. Damage-over-time ticks pay coins on their damage **before** the ×1.5, so they follow the same rule.
+- **Coins don't go up.** Coins come from the HP a hit removes (`11-economy.md` §1), so a kill pays the same as always. You kill faster, which only collects the coins sooner.
 - Your one gun's ammo lasts about 1.5× longer (fewer bullets per kill), which partly makes up for losing the second gun's ammo.
 - **Buying it with 2 guns:** a screen asks which gun to give up (its upgrades are lost). Cancelling cancels the purchase. With 1 gun, you just lose the empty slot.
 - **With +1 Weapon Slot:** 3 − 1 = **2 guns at ×1.5 damage**, using 2 perk slots. Allowed. If +1 Weapon Slot is lost later, the gun in the highest slot disappears (§1).
@@ -160,11 +161,11 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 | Room | Doors from start | Station | Perk | Map object id |
 |---|---:|---|---|---:|
 | Music Room | 0 | – | **Quick Fire** | 30 |
-| Dining Room | 1 | – | **More HP** | 31 |
+| Dining Room | 1 | – | **Barricadman** | 31 |
 | Trophy Room | 1 | – | **Speed** | 38 |
 | Reception Hall | 2 | right | **Slow Bullets** | 117 |
 | Reception Hall | 2 | left | **Golden Bullets** | 45 |
-| Garden | 2 | right | **Barricadman** | 58 |
+| Garden | 2 | right | **More HP** | 58 |
 | Garden | 2 | left | **+1 Weapon Slot** | 57 |
 | Taxidermy Room | 3 | – | **Sacrifice of Arms** | 66 |
 | Library | 3 | top | **Bob the Builder?** | 49 |
@@ -185,7 +186,7 @@ All in `balance.py` → `PERKS` section. Prices are multipliers of `PERK_PRICE_U
 | Name | Start value | Meaning |
 |---|---|---|
 | `PERK_SLOTS` | 3 | Base perk slots |
-| `PERK_PRICE_UNIT` | → economy | Real price of 1× (Quick Fire) |
+| `PERK_PRICE_UNIT` | 1,000 | Real price of 1× (Quick Fire) |
 | `PERK_PRICES` | see §2 | Price multiplier per perk |
 | `QUICK_FIRE_RATE` | 1.2 | `fire_interval` is divided by this |
 | `SPEED_PERK_WALK` | +0.15 | Walk speed bonus |
@@ -193,7 +194,7 @@ All in `balance.py` → `PERKS` section. Prices are multipliers of `PERK_PRICE_U
 | `MORE_HP_BONUS` | 8 HP | +2 hearts |
 | `GOLDEN_BAG_SIZE` | 10 | Kills per shuffle bag |
 | `GOLDEN_LUCKY_PER_BAG` | 1 | Lucky kills per bag |
-| `GOLDEN_BONUS` | 100 | Coins per lucky kill (× `coin_mult`) |
+| `GOLDEN_BONUS` | 80 | Coins per lucky kill (× `coin_mult`) |
 | `SLOW_BULLETS_AMOUNT` | 0.30 | Slow strength (30%) |
 | `SLOW_BULLETS_TIME` | 1.5 s | Slow duration, restarted by each hit |
 | `PLAYER_SHIELD_RECHARGE` | 20 s | Time from the shield breaking to coming back |
@@ -215,5 +216,4 @@ All in `balance.py` → `PERKS` section. Prices are multipliers of `PERK_PRICE_U
 
 ## 7. Open questions
 
-- **Real prices** → `11-economy.md` (value of 1×, Golden Bullets payback, rounding).
 - **Perk upgrades** (buying a perk again for an upgrade) — maybe later.

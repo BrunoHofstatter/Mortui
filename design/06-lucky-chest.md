@@ -28,7 +28,7 @@
 | **Pick** | 2.5× | Choose **3** weapons; the roll is one of them at random |
 | **Exact** | 4× | Choose the exact weapon |
 
-- `×` = **`CHEST_PRICE`**, one **fixed** price for the whole match (doesn't grow per roll or per round). Value → economy doc.
+- `×` = **`CHEST_PRICE`**, one **fixed** price for the whole match (doesn't grow per roll or per round): **700**, so Eliminate 1,050, Pick 1,750, Exact 2,800 (`11-economy.md`).
 - Eliminate and Pick counts are **separate balance values** (both 3 to start).
 - **Why the prices work:** in expectation every option costs about the same; the expensive ones pay to **remove luck**, not for a better deal. Example with ~9 weapons left: getting *any of your 3 favorites* costs ~3× with Normal or Eliminate, 2.5× guaranteed with Pick. Getting *one specific weapon* costs ~9× with Normal, ~7.5× with Pick, **4×** with Exact. So Exact is the efficient way to get one specific weapon; if testing shows players only ever use Exact, raise it to 5×.
 
@@ -36,7 +36,7 @@
 
 ## 3. Chest menu
 
-- Press **E** at the active chest → the menu opens and **the game pauses**.
+- Press **E** at the active chest → the menu opens **centered** and **the game pauses** (pausing menus are centered, non-pausing ones are side panels: `10-machines.md` §1).
 - Shows the 4 options with their prices. Options you **can't afford** are greyed out.
 - **Eliminate / Pick:** a grid of all 12 pool weapons. Weapons you **own are greyed out** and can't be selected. Select **exactly 3**, then press **Roll**.
 - **Exact:** the same grid, select **1**, press **Roll**.
@@ -108,7 +108,7 @@
 
 | Name | Start value | Meaning |
 |---|---|---|
-| `CHEST_PRICE` | TBD (economy) | Base price (×1), fixed for the match |
+| `CHEST_PRICE` | 700 | Base price (×1), fixed for the match |
 | `CHEST_MULT_NORMAL` | 1.0 | Normal roll price multiplier |
 | `CHEST_MULT_ELIMINATE` | 1.5 | Eliminate price multiplier |
 | `CHEST_MULT_PICK` | 2.5 | Pick price multiplier |

@@ -33,7 +33,7 @@ Details → [`01-player-core.md`](01-player-core.md).
 | Death | Game over |
 | Rounds | 20 rounds total. Boss rounds at **10** and **20** |
 | Difficulty | Chosen at the start: **Easy** or **Hard** |
-| Pausing | Only the **power task**, the **lucky chest menu** and the Esc pause menu pause the game. All other menus and screens (perks, machines, clues, expanded minimap) do **not** pause |
+| Pausing | Only the **power task**, the **lucky chest menu** and the Esc pause menu pause the game, and they are **centered**. All other menus and screens (perks, machines, clues, expanded minimap) do **not** pause; station and machine menus are **side panels** where you can move but not shoot (`10-machines.md` §1) |
 | Screen | Game draws to a fixed 16:9 internal surface, scaled to the window. Exact resolution → visuals doc. 60 FPS, delta time |
 
 ### Controls
@@ -65,16 +65,16 @@ Hard mode changes:
 
 Same creatures and introduction rounds on both; Hard just has more of them. Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §5.
 
-Coins per hit are the same on both difficulties. But since Hard mode enemies have more HP (more hits per kill) and there are more of them, **Hard mode earns more coins** in total. This is intended: a harder game lets you buy more.
+Coins per HP are the same on both difficulties. But since Hard mode enemies have more HP and there are more of them, **Hard mode earns more coins** in total (about 1.5×). This is intended: a harder game lets you buy more.
 
 ---
 
-## 3. Balance file & debug mode
+## 3. Balance file, dev tools & coding rules
 
 - **No numbers in the game code.** Every tweakable value (HP, regen, speeds, damage, prices, coin values, timers, radii…) lives in one master file: **`balance.py`**, grouped into sections (player, armor, weapons, enemies, rounds, economy, perks, machines, tasks).
 - It's a Python file so values can have comments and are imported directly.
-- **Hot reload:** a debug key reloads `balance.py` while the game runs.
-- **Debug mode** (off in the final game) with cheat keys: give coins, skip to round X, turn power on, spawn a specific creature, etc.
+- **Hot reload:** a dev key reloads `balance.py` while the game runs.
+- **Test mode** and **presentation mode** replace the old "debug mode" idea → [§17](#17-dev-modes-test--presentation).
 
 ### Coding rules
 - **Hot reload:** always use `import balance` and then `balance.X`. Never `from balance import X`, which won't update on reload. Objects that copy a value at creation (e.g. max HP, hitbox radius) need a way to refresh it after a reload.
@@ -82,7 +82,16 @@ Coins per hit are the same on both difficulties. But since Hard mode enemies hav
 - **Cap delta time** (around 0.05 s). On Windows, dragging the window freezes pygame, and the huge delta time afterwards would push things through walls. Also drop the paused time when unpausing.
 - **Input after closing a screen:** the click or key that closes a screen (e.g. finishing the aim test) must not also fire a gun.
 - **Mouse → world:** convert the window mouse position to internal-surface coordinates (undo black bars and scaling), then to world coordinates (add the camera position).
-- **Pathfinding:** with many small tiles and many creatures, A* for every creature will lag. Use one **flow field** from the player (one BFS over the tile grid, recomputed when the player changes tile) that all creatures follow, and cap the number of creatures alive at once.
+- **Pathfinding:** with many small tiles and many creatures, A* for every creature will lag. Use one **flow field** from the player that all creatures follow, and cap the number of creatures alive at once. A full BFS over ~25k tiles in pure Python can take 10–30 ms, so: run it on a **2×2 coarse grid** (the player is 2 tiles wide anyway), only over **unlocked, walkable** tiles, and only when the player changes cell (numpy if it's still too slow).
+- **Logic never draws.** Game objects only describe themselves (`look`, `state`, `state_time`, `facing`, position). A separate **renderer** turns that into pixels, and an **audio** module turns events into sounds. This is what makes placeholder art, art swaps, a later port and presentation mode easy (§15, §16, §18).
+- **Every system exposes plain functions** (`give_weapon(...)`, `set_round(...)`, `spawn(...)`, `power_on()`, `teleport(...)`). The real game, test mode and presentation mode all call the same functions (§17). **Every new feature ships with its test command.**
+- **Performance rules** (pygame-ce, from day 1):
+  - Pre-render the static map into **chunk surfaces** once (the full map is ~11k × 6.5k px, too big for one surface) and only draw the chunks on screen.
+  - **Spatial hash grid** for collisions (creature ↔ creature, shot ↔ creature). Never check every pair.
+  - `convert()` / `convert_alpha()` every image on load. Batch sprite drawing with `fblits()`.
+  - **Cache** sprite rotations (e.g. every 5°) and rendered text (re-render only when the value changes). Never load or rasterize images during gameplay.
+  - Power off/on lighting: a pre-made overlay or a low-res lightmap with `BLEND_MULT`, never per-pixel Python loops.
+  - Profile with `cProfile` and the FPS / frame-time overlay in test mode.
 
 ---
 
@@ -99,6 +108,7 @@ Details → [`02-map-and-rooms.md`](02-map-and-rooms.md).
 - **Starting room** fits on one screen when the player stands in the middle (57 × 33 tiles), and shows 3 barricades and 2 doors (plus 1 Ballroom gate). The Music Room is the size reference for normal rooms; the Ballroom is the biggest room.
 - **Loops:** most rooms form interconnected loops for kiting creatures around furniture and between rooms; **Kitchen** and **Alchemy Lab** are the 2 intentional dead-end rooms.
 - **Map files:** `maps/mansion_final.txt` is a plain text grid, one character per tile (`.` empty, `#` wall, `O` obstacle that blocks bullets, `+` obstacle bullets pass over, `a`–`z` floor of that room). `maps/mansion_final.json` holds room names and objects (doors, barricades, stations…). Both are edited with the custom pygame editor `map_editor.py`; the shared loading code is `mortui/mapdata.py`.
+- **Prop tags** *(to add to the editor)*: obstacles are only `O` / `+` tiles right now, so nothing says "this group is the piano". A prop tag = a kind (`piano`, `harp`, `bookshelf`…) + one tile of the group, saved in the JSON. The game finds the whole connected group from that tile, so the tag always matches the tiles. Each kind gets its own drawing (§15). The prop list comes from the room descriptions in `02-map-and-rooms.md` §7.
 - **Library:** the project uses **pygame-ce** (community edition, same `import pygame`), because the original pygame has no build for Python 3.14.
 
 ### Minimap
@@ -181,7 +191,6 @@ Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md).
 - Every gun has:
   - **Magazine size** (e.g. pistol = 10) and a **fast reload**. Reloading should never feel annoying.
   - **Reserve ammo** (total ammo).
-  - **Coins per hit** value (see Economy).
   - An **upgrade tree** (see Upgrade machine).
 - **Weapon switch time:** 0.1 s.
 - **Reloads never stop.** Switching weapons (melee included), sprinting, repairing: the reload keeps going in the background and finishes on its own. Each gun has its own reload timer, so two guns can reload at once. A reload only ends early when something fills the magazine (Max Ammo, an upgrade, the ammo refill), or the gun leaves your hands.
@@ -213,10 +222,10 @@ There is intentionally **no** way to buy ammo before the power is on.
 ## 8. Economy
 
 ### Earning coins
-- **Hitting enemies:** each weapon has its own coins-per-hit value. A sniper pays a lot per hit; a shotgun pays little per pellet. Roughly, weapons should earn similar coins **per kill**.
-  - If an upgrade raises a gun's **damage per hit**, it needs fewer hits per kill, so it earns less per kill. **This is intended.** Fire rate alone doesn't change coins per kill.
-  - Knife / melee hits also give coins.
-- **Repairing barricades.**
+- **Hitting enemies:** every hit pays **0.5 coins per HP it removes** (overkill pays nothing). So every weapon, upgraded or not, earns the same per kill: a round-1 Zombie = 50 coins. Melee and damage over time too. Bats ×0.4.
+- **Repairing barricades:** 15 coins per plank (strong early on purpose).
+- **Starting coins:** 200.
+- **Golden Bullets** lucky kills (+80) and **Rota Fortunae** (fair, 0 on average).
 
 ### Spending coins
 - Doors
@@ -227,7 +236,21 @@ There is intentionally **no** way to buy ammo before the power is on.
 - Weapon upgrades *(power)*
 - Ammo refill and Dragon's Wrath *(power)*
 
-All prices **TBD**, stored in `balance.py` and tuned by playtesting.
+Main prices (full list, income per round and the milestones → [`11-economy.md`](11-economy.md)):
+
+| Thing | Price |
+|---|---|
+| Doors (Tier 0 / 1 / 2 / 3) | 500 / 675 / 875 / 1,175 |
+| Power (3 attempts) | 875 |
+| Lucky chest (Normal / Eliminate / Pick / Exact) | 700 / 1,050 / 1,750 / 2,800 |
+| Armor, weak (small / big) | 350 / 700 |
+| Armor, strong (small / big) | 1,100 / 1,450 |
+| Upgrades U1 / U2 / U3 (base; −20% … +10% per weapon) | 1,500 / 2,700 / 3,600 |
+| Perks (1× = Quick Fire) | 1,000 (400 … 2,000) |
+| Ammo refill / Dragon's Wrath | 1,000 / 4,000 |
+| Rota Fortunae max bet | 3,000 |
+
+Built so that on Easy you can afford **the power + 3 doors + 1 roll + 2 weak armor by round 6**, and **all doors, 3 fully upgraded weapons, 16 armor points, 3 perks, 5 rolls and 2 ammo refills by round 18**. Tuned by playtesting.
 
 ---
 
@@ -253,7 +276,7 @@ Roll for a random weapon (guns and melee weapons). It **never gives a weapon you
 - **Gun:** if you have a free slot, it goes there. If your slots are full, it **replaces the gun you are holding**, and that gun's upgrades are lost.
   - If your slots are full and you are holding the **melee weapon**, you can't take the gun. The chest shows a message: "Hold a gun to replace it".
 - **Melee weapon:** replaces the current melee weapon (the knife at first). Its upgrades are lost.
-- One **fixed** base price for the whole match (value → economy doc).
+- One **fixed** base price for the whole match: **700** (Eliminate 1,050, Pick 1,750, Exact 2,800).
 - The first move goes to a room at most 1 locked door away; later moves are random. A message says where it moved.
 
 Details → [`06-lucky-chest.md`](06-lucky-chest.md).
@@ -296,13 +319,13 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
 
 - Bought at perk stations around the map.
 - **3 perk slots.** If you buy a perk with full slots, you choose which one to replace.
-- One-time purchases. Prices are relative to Quick Fire (1×); real prices → economy doc.
+- One-time purchases. Prices are relative to Quick Fire (1× = 1,000 coins, `11-economy.md`).
 - **13 perks** (full rules → [`09-perks.md`](09-perks.md)):
   - **Quick Fire** (1×) — fire rate ×1.2
   - **Speed** (1×) — +0.15 walk / +0.10 sprint
   - **More HP** (1.5×) — +2 hearts
   - **+1 Weapon Slot** (1.75×) — a third gun; losing the perk loses that gun
-  - **Golden Bullets** (1.3×) — 1 kill in every 10 is lucky: +100 coins (shuffle bag)
+  - **Golden Bullets** (1.3×) — 1 kill in every 10 is lucky: +80 coins (shuffle bag)
   - **Slow Bullets** (0.75×) — hits slow creatures 30% for 1.5 s (not bosses)
   - **+1 Perk Slot** (0.4×) — joke/bait perk: gives a slot but takes a slot itself (net zero), and can never be replaced
   - **Energy Shield** (2×) — a bubble that blocks 1 hit, back 20 s after it breaks
@@ -318,7 +341,7 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
 ## 12. Machines *(power required)*
 
 ### Upgrade machine
-- Pay coins to upgrade the weapon you are holding (guns and melee weapons).
+- Pay coins to upgrade **any weapon you own** (guns and melee). The menu starts on the weapon you're holding; 1 / 2 / 3 / Q pick another. It shows 3 squares (U1 → U2 → U3): bought ones checked, the next one with its description and price, later ones locked (`10-machines.md` §2).
 - Each weapon has **3 upgrades in a fixed order** (U1 → U2 → U3), matching the 3 HP steps of the hidden scaling (rounds 6, 11, 16):
   - **U1:** general upgrade (usually damage + total ammo).
   - **U2:** general upgrade + a unique effect.
@@ -329,10 +352,19 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
 
 ### Specialis machine
 - **Ammo refill:** pay to refill all ammo of all your guns.
-- **Dragon's Wrath:** pay to kill every creature within a radius around you (radius **TBD**). It goes off **immediately on purchase**.
+- **Dragon's Wrath:** pay to kill every creature within **12 tiles** of you. It goes off **immediately on purchase**.
   - Limit **1 per round**.
-  - Does **not** damage bosses.
+  - Walls don't block it, and it kills creatures **inside barricades**.
+  - **No coins** for its kills.
+  - Does **not** affect bosses (or the Round 20 mini-blobs).
   - Very expensive.
+
+### Rota Fortunae *(Alchemy Lab)*
+- A gambling wheel with **perfectly fair odds**. Two wheels: **Even** (6 red / 6 black, ×2) and **Lopsided** (4 red / 8 black: black ×1.5, red ×3).
+- Pick a wheel, a color and a bet, then Spin. The menu closes and the wheel spins in a HUD corner (~3 s, no pause).
+- Only limit: a **max bet of 3,000 per spin**.
+- When round 8 ends: *"Some say you can gamble all your coins in the lab..."*
+- Details → [`10-machines.md`](10-machines.md) §4.
 
 ---
 
@@ -354,26 +386,131 @@ Details → [`08-power-tasks.md`](08-power-tasks.md).
 
 ---
 
-## 14. HUD
+## 14. HUD, menus & game feel
 
+Details → `12-hud-menus-visuals.md`.
+
+### HUD
 Shows at least:
 - Health (hearts) and defense (shields)
-- Weapons (slots, current weapon, magazine / reserve ammo; a heat bar for the Laser Pistol)
+- Weapons (slots, current weapon, magazine / reserve ammo; a heat bar for the Laser Pistol, battery for the Red Light Saber)
 - Perks
 - Coins
 - Round number
 - Minimap (expandable)
 - Interaction prompt ("Hold E to repair", "Press E – Open door: 750")
 
-Details **TBD**.
+### Menus & game flow
+- **Main menu:** Play (Easy / Hard), Presentation, Settings, Controls & weapons reference (the stats page mentioned in `06-lucky-chest.md` §3), Quit.
+- **Settings:** volume (master / music / effects), window or fullscreen.
+- **Pause menu** (Esc): resume, settings, quit match.
+- **Game over / victory screen** with match stats: round reached, kills, coins earned and spent, time, favorite weapon *(default)*.
+- **Local save file:** settings, best round per difficulty, and the `POWER_HINT_MATCHES` counter (`07-power.md` §2).
+
+### Game feel
+Code-only feedback, no art needed, so it's built **during implementation** and stays when real art arrives:
+- Screen shake (explosions, boss hits, getting hit), hit flash on creatures, small knockback pop.
+- Muzzle flash, shot tracers, gun recoil kick on the held weapon.
+- Damage / coin pop-ups (`+80` lucky kill already exists), plank break bits, death effects.
+- Clear wind-up tells, low-HP warning (screen edge tint).
+- Exact list and strength → `12-hud-menus-visuals.md`. Strength values live in `balance.py` like everything else.
+
+---
+
+## 15. Visuals & art plan
+
+Details → `12-hud-menus-visuals.md`.
+
+### Placeholder-first, but recognizable
+The whole game is built and playtested with **simple but recognizable art** first: not colored circles, but simple shapes you can tell apart (a zombie looks like a zombie, the piano like a piano). With AI writing the drawing code, this costs about the same as circles, and it lets us test whether 14 creature types are readable in a crowd.
+- **SVG files** for things: player, creatures, props, stations, machines, chests, weapons, HUD icons. pygame-ce loads them directly (`pygame.image.load_sized_svg`). They're readable in a browser and swappable for PNGs later.
+- **`pygame.draw` in code** for effects that change every frame: shots, rays, the pulse wave, wind-up flashes, shields, particles.
+- **The map:** floor tinted per room, dark walls, `O` solid, `+` lighter and half-transparent (you can see you can shoot over it), props drawn per prop tag (§4).
+
+### Rules
+- **Fallback chain per look:** real art (PNG) → placeholder SVG → labeled circle. A new creature with no drawing yet still shows up, so art never blocks testing. Dropping one PNG into `assets/` swaps just that look.
+- **Size comes from the hitbox** in `balance.py`. A test-mode key draws the real hitboxes on top, so art never lies about collisions.
+- **Silhouette and color first, detail never** (a basic creature is ~60 px on screen). Test: can you tell what it is while 20 of them move at once?
+- **Neutral lighting** in all art (no baked shadows), so power off/on lighting is done by code.
+- **Limit time per look:** one prompt, one fix-up pass, move on. Polish is the final art phase.
+
+### Animation
+- **Code-driven**, not frame sheets: rotation toward aim, walk bob / sway, squash & stretch, hit flash, knockback lean.
+- **Creatures are built from parts** (body, head, arms… one SVG each) and the code moves them: arms swing while walking, lift during the wind-up. The same setup works with real art later.
+- The **held weapon is a separate sprite** on top of the player (with recoil), so weapons never multiply the player's frames.
+- 2–3 drawn keyframes only where they really help the silhouette (bat wings, spider legs, Bomb Skeleton fuse).
+- Code states (`idle`, `walk`, `windup`, `attack`, `hurt`, `dying`) exist from day 1, so animation is only a renderer job.
+
+### Final art (last phase)
+- Compare models (GPT image, Google image) on the **same 3 test assets**: the player, a basic zombie, and a piece of the Music Room with the piano, inside the running game.
+- Pick a style: keep the flat vector look, a painted / hand-inked top-down style, or pixel art. Consistency across 50+ assets matters more than any single image: lock a master style prompt and always pass 2–3 approved assets as references.
+- A Python pipeline script (background removal, cropping, resizing to hitbox, palette matching) keeps everything consistent. Claude writes and checks it; Claude can also judge consistency by looking at generated images, but doesn't generate raster images itself.
+
+---
+
+## 16. Audio
+
+Details → `15-audio.md` (later).
+- **Audio hooks from day 1:** game code calls `audio.play("pistol_shot")` on events; a missing sound is silent. Same idea as the art fallback.
+- Cheap placeholder sound effects (jsfxr, free packs like Kenney) can go in during the game-feel work. Sound is a big part of how hits feel.
+- Needed (rough): every gun, melee swings, plank break / repair, door open, coins, creature sounds per family, bomb fuse beep, hound pounce, boss entrances & attacks, power on, round start / end sting, chest roll, wheel spin, UI clicks, 1–2 ambient music tracks.
+- Final sounds and music: last phase, together with final art.
+
+---
+
+## 17. Dev modes: test & presentation
+
+Details → `13-dev-and-presentation.md`. Both are built on the same state functions (§3), so presentation mode is almost free once test mode exists.
+
+### Test mode
+Built **first**, alongside the first playable slice, and grown with every feature. Hidden in the final build (launch option or secret key).
+- **Console** (`~`): `coins 5000`, `round 15`, `spawn hound 3`, `spawn zombie shield`, `weapon raygun 2` (with upgrades), `perk speed`, `armor strong`, `power on`, `teleport Library`, `door all`, `chest here`, `maxammo`, `god`, `noclip`, `timescale 0.25`, `killall`, `freeze`, `task integral hard` (opens any power task directly).
+- **Scenarios:** named presets that set the whole state in one go (round, difficulty, position, weapons + upgrades, perks, armor, doors, power, coins, spawns). Loaded from a list or F-keys. Examples: *"3 Latching Hounds"*, *"Round 10 boss"*, *"150-creature stress test"*.
+- **Overlays:** hitboxes, melee arc / shotgun cone, flow field arrows, spawn distance & active barricades, FPS / frame time / entity counts.
+- **Fixed random seed**, so a bug can be replayed exactly.
+- Hot reload of `balance.py` (and assets) by key.
+
+### Presentation mode
+For presenting the game in class. "Playable slides": an ordered list of **parts**, each one a scenario + a caption, and optionally a short script (camera pan, spawn a horde, open a menu). After that, you play live.
+- **→ / PageDown** next part, **← / PageUp** previous, **Backspace** resets the current part. Clickers send these keys.
+- Small chapter tag on screen (*"Part 3/9 · Enemies"*), can be hidden.
+- **God mode on by default**, fixed seed, so nothing goes wrong mid-sentence.
+- Parts live in an editable data file, so the talk can be reordered the night before.
+- Available from the main menu in the final build.
+- Draft parts: title → movement & combat → barricades & repair → doors & coins → lucky chest → clue + power task + lights on → perks & upgrades → enemy lineup → Rota Fortunae → round 10 boss → behind the scenes (map editor, `balance.py`, flow field overlay, test console, placeholder ↔ art toggle).
+- **Backup:** record a video of the full presentation in case the laptop or projector fails.
+
+---
+
+## 18. Tech, performance & build
+
+Details → `14-implementation-plan.md`.
+- **pygame-ce** for the whole school project (required by the teacher). It runs this game at 60 FPS if the performance rules (§3) are followed; the code structure matters much more than the language.
+- **Build & submission:** decide how the teacher runs it (`.exe` via PyInstaller, or `requirements.txt` + `python main.py`). **Test a tiny build in the first week** (pygame-ce + Python 3.14 + SVG loading inside an exe can be fiddly), then the real build at the end.
+- **Porting later** *(optional, after the class)*: it would be a rewrite, not a conversion. Best target if ever: **Godot 4** (GPU, lighting, shaders, particles, easy exports; GDScript is close to Python). Keeping data (`balance.py`, map files, clues) and logic separate from rendering keeps that door open. Not before the school version is finished.
+
+---
+
+## 19. Roadmap
+
+| # | Phase | What |
+|---|---|---|
+| 1 | **Economy** | `11-economy.md`: all prices and coin values |
+| 2 | **HUD, menus, visuals & game feel** | `12-hud-menus-visuals.md`: HUD layout, menus & game flow, save file, resolution, placeholder art **rules and style** (palette, shapes per creature family, parts structure, prop list), game-feel list. *Designing* the look, not drawing every SVG yet |
+| 3 | **Dev & presentation modes** | `13-dev-and-presentation.md`: console commands, scenario format, overlays, presentation part format + first draft of the parts |
+| 4 | **Implementation plan** | `14-implementation-plan.md`: architecture, folder structure, game states, vertical slices in order, performance plan, build plan |
+| 5 | **Implementation** | Slice by slice. Each slice brings its own **placeholder SVGs + code animation**, its **test commands**, and its **audio hooks**. Tiny build test in week 1. Game feel pass after the core combat slice |
+| 6 | **Feature freeze & submission build** | Everything playable start to finish, both difficulties. Real build, tested on another PC. Presentation parts finalized and rehearsed, backup video |
+| 7 | **Sound, music & final art** | Model comparison inside the running game, style decision, asset pipeline, sounds & music. Can start earlier if there's time to spare, since the fallback system lets it go in piece by piece |
+
+Deadline for the class presentation / submission: **TBD** (decides how much time phase 7 gets).
 
 ---
 
 ## Open questions
 
 - Can you buy the weak armor piece if you already own the strong one? (Probably not — no reason to.)
-- **Dragon's Wrath:** it goes off **on purchase** (decided). Still open: do its kills give coins? Does it kill creatures inside barricades?
-- **Bosses:** looks (art step) and the Round 20 win screen. Boss coin multiplier is 1.0 for now → check in the economy doc.
+- **Bosses:** looks (art step) and the Round 20 win screen.
 
 ---
 
@@ -385,11 +522,14 @@ Details **TBD**.
 | 02 | [`02-map-and-rooms.md`](02-map-and-rooms.md) | Layout, room names, doors, barricades, spawn rule, placement of everything | ✅ Written |
 | 03 | [`03-enemies.md`](03-enemies.md) | Creature types, variants, Energy Shield, AI & pathfinding, base stats | ✅ Written |
 | 04 | [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) | Bosses (R10 & R20), enemy counts, scaling, breaks, shield rules, Max Ammo timing | ✅ Rules, 20 rounds and both bosses written (tune by playtesting) |
-| 05 | [`05-weapons.md`](05-weapons.md) | Gun & melee list, stats, ammo, coins per hit, upgrade trees | ✅ Written (stats & upgrades; prices → economy; Neon review pending) |
+| 05 | [`05-weapons.md`](05-weapons.md) | Gun & melee list, stats, ammo, coins, upgrades | ✅ Written (stats & upgrades; Neon review pending) |
 | 06 | [`06-lucky-chest.md`](06-lucky-chest.md) | Pool, roll tiers, menu, roll flow, moving | ✅ Written |
 | 07 | [`07-power.md`](07-power.md) + [`07-power-clues.md`](07-power-clues.md) | Candidate rooms, clues, activation flow | ✅ Written (93 clues final) |
 | 08 | [`08-power-tasks.md`](08-power-tasks.md) | All tasks, easy & hard versions | ✅ Written (timers to tune by testing) |
-| 09 | [`09-perks.md`](09-perks.md) | Perk list and effects | ✅ Written (prices → economy) |
-| 10 | `10-machines.md` | Upgrade machine, Specialis machine | |
-| 11 | `11-economy.md` | All prices and coin values | |
-| 12 | `12-hud-menus-visuals.md` | HUD, menus, art style, resolution | |
+| 09 | [`09-perks.md`](09-perks.md) | Perk list and effects | ✅ Written |
+| 10 | [`10-machines.md`](10-machines.md) | Menu rules, Upgrade machine, Specialis machine, Rota Fortunae | ✅ Written |
+| 11 | [`11-economy.md`](11-economy.md) | All prices and coin values | ✅ Written (tune by playtesting) |
+| 12 | `12-hud-menus-visuals.md` | HUD, menus & game flow, save file, resolution, placeholder art rules, animation parts, game feel | |
+| 13 | `13-dev-and-presentation.md` | Test mode (console, scenarios, overlays), presentation mode (parts, controls) | |
+| 14 | `14-implementation-plan.md` | Architecture, folder structure, vertical slices, performance, build & submission | |
+| 15 | `15-audio.md` | Sound list, music, sources | Later (final phase) |

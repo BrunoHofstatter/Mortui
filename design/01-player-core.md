@@ -13,7 +13,7 @@ At the start of a match the player has:
 - **0 defense** (no armor)
 - **Pistol** in weapon slot 1, weapon slot 2 empty. The pistol has **much more reserve ammo** than other guns (not unlimited). Exact numbers → weapons doc.
 - **Knife** in the **melee slot** (separate from the weapon slots)
-- Starting coins: **TBD** (economy doc)
+- Starting coins: **200** (`11-economy.md`)
 
 ---
 
@@ -82,7 +82,7 @@ From almost dead to full (5 pulses at 10, 11.5, 13, 14.5, 16 s): **16 s**.
 | Boots | 2 | 4 |
 | **Full set** | **12** | **20** |
 
-- Bought at armor stations around the map, any time (no power needed).
+- Bought at armor stations around the map, any time (no power needed). Prices: weak 350 (small) / 700 (big), strong 1,100 / 1,450 (`11-economy.md` §4.4).
 - Buying the strong version of a piece replaces the weak one.
 - Armor never breaks.
 
@@ -205,6 +205,7 @@ Full gun rules → weapons doc. What belongs to the player core:
 ### Interacting
 - **Priority:** when several interactables are in range, E acts on the **closest** one. An on-screen prompt shows what will happen ("Hold E to repair", "Press E – Open door: 750").
 - **Press actions** (buy, open, read) trigger **only on key-down**. Holding E never triggers a purchase.
+- **Menus:** pausing menus (lucky chest, power task, pause) are centered. Station and machine menus don't pause and are side panels: you can move but not shoot, 1 / 2 / 3 / Q select inside the menu, Esc or walking away closes them (`10-machines.md` §1).
 - **Repairing (hold E):**
   - When you start holding E on a barricade, you **lock onto that barricade** until you release E. Other interactables are ignored meanwhile.
   - You **can move and shoot** while repairing.

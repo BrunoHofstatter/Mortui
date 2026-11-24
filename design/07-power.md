@@ -90,7 +90,7 @@ Every clue must be solvable with in-game info only: room names on the Tab map, c
 
 | Name | Start value | Meaning |
 |---|---|---|
-| `POWER_PRICE` | TBD (economy) | Fixed price, paid on Start, covers 3 attempts |
+| `POWER_PRICE` | 875 | Fixed price, paid on Start, covers 3 attempts |
 | `POWER_TASK_OPTIONS` | 3 | Tasks offered per payment |
 | `POWER_ATTEMPTS` | 3 | Attempts per payment |
 | `POWER_HINT_MATCHES` | 2 | Matches that show the candidate-rooms message |

@@ -142,7 +142,7 @@ Periodic damage from **Poison** and **Latching Hound drain**:
 ### Health bars, body blocking & coins
 - **Health bars:** shown on **bosses only**. Normal enemies show no HP bars or damage numbers.
 - **Body blocking:** creatures are solid against the player and apply soft separation to each other so they surround rather than stacking on one spot.
-- **Coins:** strictly **coins per hit** (no kill bonus). Only **Bats** and **Zigzag Bats** have a reduced `coin_multiplier`; all other enemies (including Baby Zombie and Latching Hound) use `1.0`.
+- **Coins:** each hit pays **0.5 coins per HP it removes** (no kill bonus, `11-economy.md` §1). Only **Bats** and **Zigzag Bats** have a reduced `coin_multiplier`; all other enemies (including Baby Zombie and Latching Hound) use `1.0`.
 
 ---
 

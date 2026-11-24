@@ -44,7 +44,7 @@ Visual flowchart → [`02-room-flow.html`](02-room-flow.html).
 | `h` | **Garden** | 2 doors | 2,856 | Northern courtyard; links Dining, Library & Master Bedroom |
 | `i` | **Taxidermy Room** | 3 doors | 2,284 | SW gallery; power switch candidate & entry to Alchemy tunnel |
 | `j` | **Master Bedroom** | 3 doors | 2,195 | NW suite; power switch candidate |
-| `k` | **Alchemy Lab** | 4 doors | 1,174 | Far-west dead-end circular tower; 2 strong armor pieces & 2 perks |
+| `k` | **Alchemy Lab** | 4 doors | 1,174 | Far-west dead-end circular tower; 2 strong armor pieces, 2 perks & Rota Fortunae |
 
 ---
 
@@ -54,7 +54,7 @@ Visual flowchart → [`02-room-flow.html`](02-room-flow.html).
 - Doors are **5 tiles wide** and stay **open permanently** once purchased.
 - Every door can be opened from **either side** (for example, opening `Garden ↔ Dining Room` from the Garden side if you looped around the south wing).
 - Opening **any** door connected to a locked room **unlocks that room** (its barricades become eligible to spawn and the room lights up on the full map).
-- Doors use **tiered prices** (exact coin costs → economy doc / `balance.py`):
+- Doors use **tiered prices**: Tier 0 **500**, Tier 1 **675**, Tier 2 **875**, Tier 3 **1,175** (`11-economy.md` §4.1):
 
 | Tier | Doors | Count |
 |---|---|---:|
@@ -145,8 +145,8 @@ All positions are authored directly in `maps/mansion_final.json`.
 | **Garden** | ✅ | — | — | 2 | — | — |
 | **Taxidermy Room** | ✅ | ✅ | — | 1 | Strong Helmet | — |
 | **Master Bedroom** | ✅ | ✅ | — | 1 | Strong Boots | — |
-| **Alchemy Lab** | — | — | — | 2 | Strong Chestplate, Strong Leggings | — |
-| **Total** | **7** | **3** | **35** | **13** | **8** | **2** |
+| **Alchemy Lab** | — | — | — | 2 | Strong Chestplate, Strong Leggings | **Rota Fortunae** |
+| **Total** | **7** | **3** | **35** | **13** | **8** | **3** |
 
 ### Lucky Chests (7 spots)
 - Only **1 chest is active** at a time; the other 6 are locked (interacting with a locked chest tells you which room holds the active one).
@@ -168,7 +168,7 @@ All positions are authored directly in `maps/mansion_final.json`.
 
 ### Perk Stations (13 fixed spots)
 - Every station has a **fixed perk** assigned to it (not randomized), one per perk.
-- Music Room: Quick Fire · Dining Room: More HP · Trophy Room: Speed · Reception Hall: Slow Bullets (right), Golden Bullets (left) · Garden: Barricadman (right), +1 Weapon Slot (left) · Taxidermy Room: Sacrifice of Arms · Library: Bob the Builder? (top), +1 Perk Slot (bottom) · Master Bedroom: Fast Hands · Alchemy Lab: Energy Shield (top), Heaven's TP (bottom).
+- Music Room: Quick Fire · Dining Room: Barricadman · Trophy Room: Speed · Reception Hall: Slow Bullets (right), Golden Bullets (left) · Garden: More HP (right), +1 Weapon Slot (left) · Taxidermy Room: Sacrifice of Arms · Library: Bob the Builder? (top), +1 Perk Slot (bottom) · Master Bedroom: Fast Hands · Alchemy Lab: Energy Shield (top), Heaven's TP (bottom).
 - Full table with map object ids → [`09-perks.md`](09-perks.md) §5.
 
 ### Armor Stations (8 fixed spots)
@@ -182,9 +182,10 @@ All positions are authored directly in `maps/mansion_final.json`.
   - **Strong Leggings** — Alchemy Lab
   - **Strong Boots** — Master Bedroom
 
-### Machines (2 fixed spots, power required)
+### Machines (3 fixed spots, power required)
 - **Upgrade Machine:** **Kitchen** (2-door dead end; rewards pushing into the east service wing).
 - **Specialis Machine:** **Ballroom** (unlocked at Round 10; rewards surviving the Round 10 boss).
+- **Rota Fortunae** (gambling wheel): **Alchemy Lab** (the far dead end; gambling there during a round is risky). Exact spot → to place in `maps/mansion_final.json`. Details → `10-machines.md` §4.
 
 ---
 
@@ -276,14 +277,14 @@ All in `balance.py` → `MAP` / `BARRICADES` / `SPAWN` sections.
 | Name | Start value | Meaning |
 |---|---|---|
 | `SCREEN_TILES` | `(64, 36)` | Visible tile grid on the 16:9 internal surface |
-| `DOOR_PRICE_TIER_0` | TBD | Kitchen door price |
-| `DOOR_PRICE_TIER_1` | TBD | Dining, Trophy, Garden, Reception outer-ring doors |
-| `DOOR_PRICE_TIER_2` | TBD | Doors into Library, Master Bedroom, Taxidermy Room |
-| `DOOR_PRICE_TIER_3` | TBD | Alchemy Lab door price |
+| `DOOR_PRICE_TIER_0` | 500 | Kitchen door price |
+| `DOOR_PRICE_TIER_1` | 675 | Dining, Trophy, Garden, Reception outer-ring doors |
+| `DOOR_PRICE_TIER_2` | 875 | Doors into Library, Master Bedroom, Taxidermy Room |
+| `DOOR_PRICE_TIER_3` | 1,175 | Alchemy Lab door price |
 | `BARRICADE_PLANKS_PER_TILE` | 2 | Planks per tile of barricade width |
 | `BARRICADE_REPAIR_WINDUP` | 1.5 s | Hold-E wind-up before the first plank is repaired |
 | `BARRICADE_REPAIR_INTERVAL` | 0.8 s | Time between each repaired plank |
-| `BARRICADE_REPAIR_COINS` | TBD | Coins earned per repaired plank (economy doc) |
+| `BARRICADE_REPAIR_COINS` | 15 | Coins earned per repaired plank (`11-economy.md`) |
 | `SPAWN_PATH_RADIUS` | 60 tiles | Max walking distance from the player for a barricade to spawn |
 | `SPAWN_FALLBACK_COUNT` | 3 | Closest reachable barricades used if none is eligible |
 
@@ -295,5 +296,4 @@ Other spawn values (`SPAWN_CORE_COUNT`, `SPAWN_MAX_BARRICADES`, `SPAWN_CLOSE_BON
 
 ## 11. Open questions / deferred items
 
-- **Exact door tier prices & repair coin values** → `11-economy.md`.
 - **Exact Dining vs. Trophy weak armor assignment** (Helmet vs. Boots — currently Dining = Weak Helmet, Trophy = Weak Boots, easy to swap in `mansion_final.json`).

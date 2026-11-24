@@ -72,13 +72,12 @@ All guns **except the Pistol**, plus the **Hammer** and **Red Light Saber** = **
 - No other gun has a special shield rule. (Tech Charge blast = 1 hit per creature in the radius.)
 
 ### Coins
-- **Reference value:** dealing **100 damage** (one unscaled Zombie) ≈ **50 coins**. So `coins_per_hit = damage × 0.5` for every gun. Real coin values → `11-economy.md`; this is only the ratio.
-- **Overrides:** **Sniper** and **Tech Charge** pay **65** per hit, not 75 (150 × 0.5). They one-shot early creatures, so 75 would overpay per kill until HP scaling catches up. 65 is the compromise (it still doesn't underpay much against Tanks and bosses).
-- Each gun defines **coins per hit per creature**. **No cap.** A piercing shot pays once for every creature it hits.
-- Pierce does **not** raise the total coins of a round: each creature still takes the same number of hits to die. It only collects them faster and with less ammo. So piercing guns keep normal coin values.
-- If an upgrade raises damage per hit, the gun earns **less per kill** (intended, already in the general doc). **Upgrades never change `coins_per_hit`.** **Exception: the Slime Gun**, whose coins grow together with its bounce damage (§3).
-- **Damage over time** (bleed, burn) pays **0.5 × each tick's damage** (`DOT_COINS_PER_DAMAGE`), not the weapon's coins per hit. That way a creature killed by a bleed or burn pays about the same as any other kill.
-- Creature `coin_mult` still applies (Bats 0.4).
+- **Every hit pays 0.5 coins per HP it actually removes** (`COINS_PER_HP`), × the creature's `coin_mult` (Bats 0.4). Full rule and why → `11-economy.md` §1.
+- A hit that doesn't kill pays **0.5 × its damage** (the "Coins/hit" column in §5). **The killing hit only pays for the HP that was left**, so overkill pays nothing extra.
+- **Upgrades, perks and crits raise coins per hit along with damage**, so every weapon, upgraded or not, pays the same per kill (a round-1 Zombie = 50). There are no per-weapon coin values.
+- **No cap.** A piercing shot pays for every creature it hits. Pierce doesn't raise a round's total coins: it only collects them faster and with less ammo.
+- **Damage over time** (bleed, burn) follows the same rule.
+- Energy Shield hits remove no HP, so they pay 0.
 
 ### Knockback
 - Every gun has a **`knockback`** value (most are **0**). Creature `kb_resist` reduces it. Energy Shields absorb it.
@@ -109,7 +108,7 @@ Used by upgrades (§6). One system each, so every source behaves the same.
 |---|---|
 | **Stun** | The creature can't move or attack, and its current wind-up is cancelled. A new stun **restarts** the timer (doesn't add up). **Bosses are immune.** Energy Shields absorb the stunning hit like any hit |
 | **Slow** | Slows from different sources **don't stack: the strongest one counts** (e.g. Rainbow slow trail vs the Slow Bullets perk) |
-| **Damage over time** (bleed, burn) | Ticks every **0.5 s** (`DOT_TICK`). A new one of the same kind **restarts** the timer; if two differ, the stronger counts. Ticks pay coins at 0.5 × damage (see Coins) |
+| **Damage over time** (bleed, burn) | Ticks every **0.5 s** (`DOT_TICK`). A new one of the same kind **restarts** the timer; if two differ, the stronger counts. Ticks pay coins like any hit: 0.5 per HP removed (see Coins) |
 | **Speed bonuses** | Written as **additions** to the speed multiplier, with separate **walk** and **sprint** values (walk = 1.0, sprint = 1.5). Bonuses from different sources **add up**, except **Knife U2 and Laser U3**, where only the bigger counts (you can only hold one of them anyway). **Caps: walk 1.8×, sprint 2.2×** (`SPEED_CAP_WALK`, `SPEED_CAP_SPRINT`). The caps are only safety values for testing, not meant to be reached. The Speed perk adds its own walk / sprint values (`09-perks.md`) |
 
 - With buffs, sprinting can be faster than Hounds (1.65×) and Bomb Skeletons (1.55×). That's intended: it's earned. Unbuffed sprint stays slower than both.
@@ -137,7 +136,7 @@ Used by upgrades (§6). One system each, so every source behaves the same.
 - Fires a slime ball that **bounces off walls (`#`) and `O`** and passes over `+`.
 - **Max 10 bounces**; the next wall hit pops it.
 - Disappears when it **hits a creature** (no pierce), after its 10 bounces, or when its **total travel distance** reaches its max range.
-- **Damage and coins per hit are written by hand** for bounce counts **0–3** (4 values each). From bounce 3 on they stay at the bounce-3 value.
+- **Damage is written by hand** for bounce counts **0–3** (4 values). From bounce 3 on it stays at the bounce-3 value. Coins follow the damage like every weapon (§2 Coins).
 - The **first bounce is the big reward** (30 → 55 damage, 4 hits → 2 hits on a Zombie). Extra bounces add less each; they matter more as HP scales. The direct hit stays deliberately bad.
 - **No self-damage:** a slime ball bouncing back into the player passes through harmlessly.
 
@@ -176,7 +175,7 @@ If the Tech Charge or Boomerang is **replaced at the lucky chest** while charges
   - **Exception: the Saber does not cancel wind-ups or Bomb Skeleton fuses.** A hit that kills still kills (a base Saber hit one-shots a round-1 Bomb Skeleton). A hit that doesn't kill a fusing bomber lets it explode.
 - **Reach must be ≥ 1.5 tiles** for every melee weapon (Bomb Skeleton trigger range, [`03-enemies.md`](03-enemies.md)).
 - The Hammer's longer cooldown is a known weakness against Hounds and Bomb Skeletons. That's its trade-off for more knockback and reach.
-- Per-weapon values: `damage`, `knockback`, `arc`, `reach`, `cooldown`, `hit_delay`, `coins_per_hit` (Saber also `battery`).
+- Per-weapon values: `damage`, `knockback`, `arc`, `reach`, `cooldown`, `hit_delay` (Saber also `battery`).
 
 ### Red Light Saber — battery
 - The battery is the saber's **durability**: a fixed pool of energy, shown on the HUD as **kJ** (e.g. "100 kJ"). **Each swing costs 1 kJ** (hit or miss). **No reload**, no magazine.
@@ -189,7 +188,7 @@ If the Tech Charge or Boomerang is **replaced at the lucky chest** while charges
 ## 5. Stat sheet
 
 Starting values, all in `balance.py` → `WEAPONS`; tweak freely while testing.
-Assumptions: Zombie = **100 HP** (round 1, before hidden HP scaling), player walk speed ≈ 8 tiles/s, `fire_interval` start-to-start, knockback in tiles (§2). Coin values like 12.5 are ratios; `11-economy.md` picks the integer scale.
+Assumptions: Zombie = **100 HP** (round 1, before hidden HP scaling), player walk speed ≈ 8 tiles/s, `fire_interval` start-to-start, knockback in tiles (§2). Coins/hit = what a hit that doesn't kill pays (0.5 × damage, `11-economy.md` §1).
 
 ### Measure: SZK (standard zombie kills)
 How many unscaled Zombies (100 HP) a gun can kill with its full fresh ammo. Used to compare guns, not shown in game.
@@ -202,12 +201,12 @@ How many unscaled Zombies (100 HP) a gun can kill with its full fresh ammo. Used
 | Rifle | Auto | 20 | 0.10 | 30 | 200 (170) | 1.2 | 30 | – | 0 | 10 | |
 | Rainbow Rifle | Auto, 3-burst | 17 | 0.36 per burst | 60 | 360 (300) | **1.8** | 30 | – | 0 | 8.5 | `burst_interval` 0.06 |
 | Shotgun | Semi | 20 × 8 pellets (160) | 0.70 | 6 | 48 (42) | 1.2 | 8 | – | 0.15 per pellet (max 1.2) | 10 per pellet | Fixed **60°** fan; overkill pellets pass through (§2) |
-| Sniper | Semi | 150 | 1.00 | 5 | 40 (35) | 1.2 | 30 | 1 | 0 | **65** | |
+| Sniper | Semi | 150 | 1.00 | 5 | 40 (35) | 1.2 | 30 | 1 | 0 | 75 | |
 | Ray Gun | Semi | 50 | 0.50 | 12 | 60 (48) | 1.2 | ∞ (walls) | ∞ | 0 | 25 | |
 | Pulse Cannon | Semi | 60 | 0.70 | 6 | 48 (42) | 1.2 | 8 | cap 6 | 2.5 | 30 | Speed 15 t/s, width 1.5 → 8 tiles, 7 points |
 | Laser Pistol | Auto | 34 | 0.18 | – | ∞ | – | 30 | – | 0 | 17 | `heat_shots` 7, `cool_delay` 0.4 s, `cool_rate` 50% of the bar/s, `overheat_lock` 4.7 s |
 | Slime Gun | Semi | 30 / 55 / 75 / 90 (bounces 0 / 1 / 2 / 3+) | 0.40 | 8 | 80 (72) | 1.2 | 50 travel | – | 0 | 15 / 27.5 / 37.5 / 45 | Speed 18 t/s, max 10 bounces |
-| Tech Charge | Throw + detonate | 150, radius 3 | 0.5 **after detonation** | – | 20 charges | – | 20 throw | area | 2.0 (also pushes the player) | **65** | Throw speed 20 t/s, `self_damage` 8 HP, max 1 placed, must land before detonating |
+| Tech Charge | Throw + detonate | 150, radius 3 | 0.5 **after detonation** | – | 20 charges | – | 20 throw | area | 2.0 (also pushes the player) | 75 | Throw speed 20 t/s, `self_damage` 8 HP, max 1 placed, must land before detonating |
 | Robotic Boomerang | Throw / recall | 40 | `throw_interval` 0.6 (throw to throw) | – | ∞ | – | 12 throw | ∞ | 0.5 | 20 | `catch_delay` 0.1 s, out 16 t/s, back 20 t/s, hitbox 0.6 tiles |
 
 ### 5.2 Derived numbers (vs a 100 HP Zombie)
@@ -283,7 +282,7 @@ Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat /
 - **Infinite-ammo damage:** Boomerang ~133 up close, Laser ~62. The Boomerang is the strongest, which is fine since it's high skill and risky, but watch it in testing.
 
 ### Per-gun fields
-`damage`, `fire_mode`, `fire_interval` (+ `burst_interval`), `magazine`, `reserve`, `reload_time` (default shared), `range`, `pellets` + `spread_angle`, `pierce`, `knockback`, `coins_per_hit`, `projectile_speed` (moving objects), plus each special gun's own values (§3) and an `upgrades` list of 3 entries (§6).
+`damage`, `fire_mode`, `fire_interval` (+ `burst_interval`), `magazine`, `reserve`, `reload_time` (default shared), `range`, `pellets` + `spread_angle`, `pierce`, `knockback`, `projectile_speed` (moving objects), plus each special gun's own values (§3) and an `upgrades` list of 3 entries (§6).
 
 ---
 
@@ -297,7 +296,7 @@ Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat /
   - **U3 = general upgrade + unique effect B** (A stays).
 - **General upgrade** for most guns: **damage at every step**, **total ammo at U1 and U3**, **magazine at U2**. Weapons without normal ammo have their own (table below).
 - **Damage steps = the Easy HP multipliers:** base × **1.34 / 1.67 / 2.00**, **rounded up** to a whole number. A gun upgraded on time keeps its round-1 hits per Zombie on Easy at every tier (Hard stays about 1.2× tougher, like round 1). The unique effects are the real power gain.
-- Upgrading **refills** that weapon's ammo (or battery). Upgrades are lost when the weapon is replaced. `coins_per_hit` never changes.
+- Upgrading **refills** that weapon's ammo (or battery). Upgrades are lost when the weapon is replaced. Coins per hit grow with the damage (0.5 per HP removed, §2), so an upgraded weapon still pays the same per kill. Prices → `11-economy.md` §4.5.
 
 ### 6.2 General upgrades
 
@@ -315,7 +314,7 @@ Burst DPS = damage ÷ `fire_interval`. Sustained DPS includes reloads (or heat /
 | Slime, 2 bounces | 75 / 101 / 126 / 150 | | |
 | Slime, 3+ bounces | 90 / 121 / 151 / 180 | | |
 
-Slime coins per hit stay at 0.5 × the **base** bounce damage (15 / 27.5 / 37.5 / 45).
+Slime coins follow its damage like every weapon (0.5 per HP removed).
 
 | Weapon | General upgrade: base / U1 / U2 / U3 |
 |---|---|
@@ -356,7 +355,7 @@ Slime coins per hit stay at 0.5 × the **base** bounce damage (15 / 27.5 / 37.5 
 - A hit is a **crit** when the shot passes within **35% of the creature's radius** from its center (`SNIPER_CRIT_ZONE` = 0.35) → **2× damage** (`SNIPER_CRIT_MULT` = 2.0).
 - Free to compute: the hit test already measures the ray's distance to the center.
 - **Each pierced creature is checked on its own**, so lining up centers is the skill shot.
-- **Clear feedback:** a distinct flash, sound and damage number. No extra coins (coins are per hit).
+- **Clear feedback:** a distinct flash, sound and damage number. No extra coins: coins follow the HP removed.
 
 **Pulse Cannon charge (U2)** — base range is 8 tiles.
 
@@ -415,7 +414,7 @@ All per weapon in `WEAPONS[...]["upgrades"]`; the shared ones:
 | `GUN_MAX_RANGE` | 30 tiles | Default max range of instant-hit shots |
 | `RELOAD_TIME_DEFAULT` | 1.2 s | Shared reload time, overridable per gun |
 | `CLICK_BUFFER` | 0.1 s | How early a semi-auto click is remembered |
-| `COINS_PER_DAMAGE_REF` | 0.5 | Ratio for setting `coins_per_hit` (100 dmg ≈ 50 coins) |
+| `COINS_PER_HP` | 0.5 | Coins per HP a hit removes, every weapon and damage over time (`11-economy.md`) |
 | `PULSE_POINTS` | 7 | Points making up the Pulse Cannon wave |
 | `SLIME_MAX_BOUNCES` | 10 | Bounces before the slime ball pops |
 | `C4_THROW_RANGE` | 20 tiles | Max throw distance |
@@ -427,7 +426,6 @@ All per weapon in `WEAPONS[...]["upgrades"]`; the shared ones:
 | `BOOMERANG_CATCH_DELAY` | 0.1 s | Min time from catch to next throw |
 | `SABER_BATTERY` | 100 kJ | Saber swings before empty (1 kJ per swing) |
 | `DOT_TICK` | 0.5 s | Tick interval for bleed and burn |
-| `DOT_COINS_PER_DAMAGE` | 0.5 | Coins per point of damage-over-time damage |
 | `SPEED_CAP_WALK` | 1.8× | Safety cap on walk speed from all bonuses |
 | `SPEED_CAP_SPRINT` | 2.2× | Safety cap on sprint speed from all bonuses |
 
@@ -437,5 +435,4 @@ Per-gun values are in §5, upgrade values in §6.
 
 ## 8. Open questions
 
-- **Upgrade prices** → `11-economy.md`. Note for it: upgraded guns earn about the same coins per kill all game (hits per kill stay the same), so income doesn't grow with HP for players who upgrade on time.
 - **Neon review** of the upgrade numbers (designer will run it).

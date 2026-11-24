@@ -107,7 +107,7 @@ In practice the 3 core barricades are almost always the player's room. In dead-e
   - **Poison tick** (`POISON_TICK_DAMAGE`) and **Hound drain** (`HOUND_DRAIN_DAMAGE`) — otherwise 60% armor makes them pointless late.
   - Splasher splash and Bomb Skeleton explosions (they are the creature's `damage`).
 - **Bomb explosion damage to other creatures** (`BOMB_FRIENDLY_DAMAGE`) scales with **`hp_mult`** (as in `03-enemies.md`).
-- **Not scaled:** speed, attack ranges, wind-ups, knockback resistance, plank break time, coins per hit, `armor_pierce`.
+- **Not scaled:** speed, attack ranges, wind-ups, knockback resistance, plank break time, coins per HP (0.5), `armor_pierce`.
 - **Bosses** have their own stats (§9).
 
 ### Sanity check (Tier 4)
@@ -124,7 +124,7 @@ In practice the 3 core barricades are almost always the player's room. In dead-e
 - **HP and damage:** Hard columns of §4.
 - **Energy Shields:** each round has an Easy and a Hard **count**. Guideline: Hard a bit higher, and never more than ~40% of the round's eligible creatures. More wrecks the Sniper, Shotgun, Tech Charge and Pulse Cannon.
 - **Power tasks:** Hard versions (`08-power-tasks.md`).
-- Coins per hit are the same; Hard earns more in total (`00-general-design.md` §2).
+- Coins per HP are the same; Hard earns more in total (more creatures, more HP) (`00-general-design.md` §2).
 
 ---
 
@@ -329,7 +329,7 @@ A big **spider-like** creature with its own look (not just a scaled-up Spider). 
 | HP | **4 000** | **5 000** |
 | Web shot / Bite | 3 / 6 | ×1.2 *(default)* |
 | Speed | 1.2× walk (like the Web Spider: faster than walking, slower than sprint) | same |
-| Coin multiplier | 1.0 *(for now, check in the economy doc)* | same |
+| Coin multiplier | 1.0 (kept, `11-economy.md`) | same |
 
 - Boss stats are fixed per difficulty; they don't use `SCALING_TIERS`.
 - No Energy Shield.
@@ -465,6 +465,6 @@ A big blob that **hunts the player around the mansion**. No lock-in: the player 
 ## 12. Open questions
 
 - Boss looks (art step). Round 20: exact speeds and windups, win screen.
-- Boss coin multiplier is 1.0 for now; check it in `11-economy.md` (4 000 HP ≈ 2 000 coins).
+- Boss coin multiplier stays 1.0 (`11-economy.md`): the Round 10 boss pays about 2,000 on Easy.
 - Rounds 2–20: written by the designer; check-in after Round 10.
-- Coins per round: once rounds are written, a small script sums the expected coins per round (count × HP × coins per hit) so prices in `11-economy.md` match real income.
+- Coins per round: computed by a script from this round list (`11-economy.md` §2). Re-run it when rounds change.
