@@ -68,6 +68,7 @@ class Player:
         self.god = self.buddha = self.noclip = self.notarget = False
         self.forced_move: tuple[float, float, bool] | None = None   # `walk` (automation)
         self.forced_aim: tuple[float, float] | None = None          # `aim`
+        self.tour: dict | None = None           # `tour`: teleport through rooms (perf_fullmap)
 
     # ---- what other systems read -----------------------------------------------------------------
     @property
@@ -199,6 +200,8 @@ def update(world, p: Player, dt: float) -> None:
         p.sprinting = False
         _set_state(p, "dead", dt)
         return
+    if p.tour is not None and now >= p.tour["next"] - balance.TIME_EPSILON:
+        _tour_step(world, p)
     it = p.intent
     mx, my, sprint = it.move_x, it.move_y, it.sprint
     if p.forced_move is not None:
@@ -232,6 +235,7 @@ def update(world, p: Player, dt: float) -> None:
             p.y = min(max(p.y + dy, 0.0), world.map.height - 1e-6)
         else:
             p.x, p.y = physics.move_circle(world.map.blocks_player, p.x, p.y, p.hitbox, dx, dy)
+            block_by_creatures(world, p)
         p.stride += math.hypot(p.x - ox, p.y - oy)
 
     aim = p.forced_aim if p.forced_aim is not None else it.aim
@@ -260,6 +264,21 @@ def update(world, p: Player, dt: float) -> None:
 
     if not p.noclip and physics.overlaps(world.map.blocks_player, p.x, p.y, p.hitbox, slack=1e-3):
         world.emit("error", f"player inside a wall at {p.x:.3f},{p.y:.3f} (physics bug)")
+
+
+def block_by_creatures(world, p: Player) -> None:
+    """Body blocking (doc 03 §4): the player can't walk into a creature (lane dummies aren't solid).
+    Pushed out of the creatures it overlaps, then out of the walls again (walls win)."""
+    spatial = getattr(world, "spatial", None)
+    if spatial is None:
+        return
+    reach = p.hitbox + world.max_creature_radius
+    others = [(c.x, c.y, c.hitbox) for c in spatial.query(p.x, p.y, reach)
+              if not c.dead and c.family != "dummy"]
+    if others:
+        x, y = physics.push_from_circles(p.x, p.y, p.hitbox, others)
+        if (x, y) != (p.x, p.y):
+            p.x, p.y = physics.push_out(world.map.blocks_player, x, y, p.hitbox)
 
 
 def _set_state(p: Player, state: str, dt: float) -> None:
@@ -395,6 +414,20 @@ def set_noclip(world, p: Player, on: bool) -> None:
     p.noclip = on
     if not on and physics.overlaps(world.map.blocks_player, p.x, p.y, p.hitbox):
         teleport(world, p, p.x, p.y)
+
+
+def start_tour(world, p: Player, points: list[tuple[str, float, float]], every: float) -> None:
+    """Test tool (`tour`): teleport to each point in turn, `every` game seconds, looping. The first jump is now."""
+    p.tour = {"points": points, "every": every, "next": world.time, "i": 0}
+
+
+def _tour_step(world, p: Player) -> None:
+    t = p.tour
+    name, x, y = t["points"][t["i"] % len(t["points"])]
+    t["i"] += 1
+    t["next"] += t["every"]
+    teleport(world, p, x, y)
+    world.emit("player", f"tour stop {t['i']}: {name}", what="tour")
 
 
 def room_names_at(world, x: float, y: float) -> list[str]:
@@ -594,7 +627,7 @@ def register_commands(reg) -> None:
             help="HP can't go below 1 (low-HP effects, regen)")
     reg.add("noclip", toggle("noclip", "walk through walls and obstacles"), args=[Arg("state", ONOFF, optional=True)],
             help="walk through walls and obstacles")
-    reg.add("notarget", toggle("notarget", "creatures ignore you (from slice 5)"),
+    reg.add("notarget", toggle("notarget", "creatures ignore you"),
             args=[Arg("state", ONOFF, optional=True)], help="creatures ignore you")
     reg.add("hp", hp, args=[Arg("value", AMOUNT, optional=True, help="set, or +n / -n to add (not damage: no armor)")],
             help="show / set HP", example="hp 5")
@@ -619,3 +652,26 @@ def register_commands(reg) -> None:
     reg.add("aim", aim, args=[Arg("x", FLOAT), Arg("y", FLOAT)], help="test tool: face a tile point instead of the mouse",
             example="aim 280 110")
     reg.add("aim mouse", aim_mouse, help="face the mouse again")
+
+    def tour(ctx, rooms, every=None):
+        world, p = player_of(ctx)
+        points = world.map.data.room_label_points()
+        names = {world.map.data.room_name(k): k for k in points}
+        if rooms.strip().lower() == "all":
+            chosen = [world.map.data.room_name(k) for k in sorted(points)]
+        else:
+            chosen = [_match_room(list(names), w.strip().strip('"')) for w in rooms.split(",") if w.strip()]
+        stops = [(n, *points[names[n]]) for n in chosen]
+        start_tour(world, p, stops, balance.DEV_TOUR_EVERY if every is None else every)
+        return f"Touring {len(stops)} room(s), one every {p.tour['every']:g} s, looping, until 'tour stop'."
+
+    def tour_stop(ctx):
+        _w, p = player_of(ctx)
+        p.tour = None
+        return "Tour stopped."
+
+    reg.add("tour", tour, args=[Arg("rooms", "str", help='all, or room names separated by commas ("lib,master bedroom")')],
+            options=[Arg("every", FLOAT, check=positive, help=f"game seconds per room (default {balance.DEV_TOUR_EVERY:g})")],
+            help="test tool: teleport the player through rooms in turn (flow field rebuilds, perf_fullmap)",
+            example="tour all every=1")
+    reg.add("tour stop", tour_stop, help="stop 'tour'")

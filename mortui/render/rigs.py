@@ -192,3 +192,155 @@ class PlayerRig:
 def _centered(img: pygame.Surface, cam, wx: float, wy: float) -> tuple[int, int]:
     sx, sy = cam.world_to_screen(wx, wy)
     return sx - img.get_width() // 2, sy - img.get_height() // 2
+
+
+# ==================================================================================================
+# Creature rigs (doc 12 B3 shared rules): SVG parts <key>_body|head|arm.svg moved by code, sized and
+# animated from balance.CREATURE_RIGS[key]. Same caches as the player: every rotation (RIG_ANGLE_STEP)
+# and a white copy made when the renderer loads, nothing during play.
+#   walk     body sway, hands bob forward / back OUT OF STEP (different phases per hand)
+#   windup   hands pulled back and out as the wind-up builds; white flash at its start, orange glow
+#            (the renderer draws the glow) growing to its end
+#   attack   hands thrust forward, then back (ATTACK_STRIKE_TIME)
+#   hurt     white flash (CREATURE_HIT_FLASH)
+#   knocked  the body leans away from the push
+#   dying    arms drop, the body tips over (DEATH_TOPPLE), darkens and fades (DEATH_FADE_TIME)
+# `anim <state>` forces a look (art checks): timed states then loop.
+# ==================================================================================================
+class CreatureRig:
+    NAMES = ("CREATURE_RIGS", "RIG_ANGLE_STEP", "TILE_PX", "SVG_SCALE")
+
+    def __init__(self, assets, key: str):
+        self.assets = assets
+        self.key = key
+        self.load()
+
+    def load(self) -> None:
+        px = balance.TILE_PX
+        spec = balance.CREATURE_RIGS[self.key]
+        bw, bh = spec["body"]
+        aw, ah = spec["arm"]
+        hd = spec["head"]
+        base = {
+            "body": self.assets.image(f"{self.key}_body", (round(bw * px), round(bh * px))),
+            "head": self.assets.image(f"{self.key}_head", (round(hd * px), round(hd * px))),
+            "arm_r": self.assets.image(f"{self.key}_arm", (round(aw * px), round(ah * px))),
+        }
+        base["arm_l"] = pygame.transform.flip(base["arm_r"], False, True)
+        self.step = balance.RIG_ANGLE_STEP
+        self.n_angles = 360 // self.step
+        self.cache: dict[tuple, pygame.Surface] = {}
+        for name, img in base.items():
+            for ai in range(self.n_angles):
+                surf = pygame.transform.rotate(img, -ai * self.step).convert_alpha()
+                white = surf.copy()
+                white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
+                self.cache[(name, ai, False)] = surf
+                self.cache[(name, ai, True)] = white
+        # Scratch surface for a dying creature (drawn whole, then faded): big enough for the whole rig.
+        reach = max(abs(spec["hands"][0]) + spec["strike_reach"], spec["body"][1] / 2, spec["head"]) + spec["arm"][0]
+        side = max(4, int(math.ceil(reach * 2 * px)) + 4)
+        self.scratch = pygame.Surface((side, side), pygame.SRCALPHA)
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(n in changed for n in self.NAMES):
+            self.load()
+
+    def cached(self) -> int:
+        return len(self.cache)
+
+    def _img(self, name: str, angle_deg: float, white: bool) -> pygame.Surface:
+        return self.cache[(name, round(angle_deg / self.step) % self.n_angles, white)]
+
+    def pose(self, c, now: float) -> dict:
+        """The pose for this frame (tiles in the creature's frame, degrees). Pure numbers."""
+        spec = balance.CREATURE_RIGS[self.key]
+        state = c.anim or c.state
+        forced = c.anim is not None
+        stride = spec["stride"]
+        if forced:                                      # looping preview of the state
+            phase = now * c.speed / stride * 2 * math.pi
+        else:
+            phase = c.stride / stride * 2 * math.pi
+        walking = state == "walk"
+        sway = math.sin(phase) * spec["sway"] if walking else 0.0
+        hx, hy = spec["hands"]
+        right = [hx, hy]
+        left = [hx - spec["hands_uneven"], -hy]
+        if walking:
+            right[0] += math.sin(phase) * spec["arm_bob"]
+            left[0] += math.sin(phase + spec["arm_bob_phase"]) * spec["arm_bob"]
+        windup = c.stats["windup"]
+        glow = 0.0
+        white = False
+        if state == "windup":
+            if forced:
+                since = now % windup
+            else:
+                since = now - (c.windup_start if c.windup_start is not None else now)
+            k = min(1.0, max(0.0, since / windup))
+            pull_x, pull_y = spec["windup_pull"]
+            right[0] += pull_x * k
+            right[1] += pull_y * k
+            left[0] += pull_x * k
+            left[1] -= pull_y * k
+            glow = k
+            white = since < balance.WINDUP_FLASH_TIME
+        elif state == "attack":
+            t = (now % balance.ATTACK_STRIKE_TIME) if forced else c.state_time
+            k = math.sin(math.pi * min(1.0, t / balance.ATTACK_STRIKE_TIME))
+            right[0] += spec["strike_reach"] * k
+            left[0] += spec["strike_reach"] * k
+        lean = 0.0
+        if state == "knocked":                          # preview: a full push from its left side
+            kbx, kby = -math.sin(c.facing), math.cos(c.facing)
+            kb_ref = 1.0
+        else:
+            kbx, kby = c.kbx, c.kby
+            kb_ref = math.hypot(kbx, kby) / balance.CREATURE_KNOCKBACK_DECAY     # a 1-tile push = full lean
+        if kb_ref > 0 and (kbx or kby) and not c.dead:
+            side = math.cos(c.facing) * kby - math.sin(c.facing) * kbx   # push across the facing -> lean sideways
+            lean = spec["knock_lean"] * min(1.0, kb_ref) * (1 if side >= 0 else -1)
+        topple, alpha = 0.0, 255
+        dead_look = state == "dying"
+        if dead_look:
+            t = (now % balance.DEATH_FADE_TIME) if forced else c.state_time
+            k = min(1.0, t / balance.DEATH_FADE_TIME)
+            right[0] *= 1 - k
+            left[0] *= 1 - k
+            topple = balance.DEATH_TOPPLE * k
+            alpha = round(255 * (1 - k))
+        hurt = state == "hurt" and forced and (now % (2 * balance.CREATURE_HIT_FLASH)) < balance.CREATURE_HIT_FLASH
+        if not dead_look and (hurt or 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH):
+            white = True
+        return {"facing": math.degrees(c.facing), "body": math.degrees(c.facing) + sway + lean + topple,
+                "hands": {"arm_r": tuple(right), "arm_l": tuple(left)}, "white": white, "glow": glow,
+                "dying": dead_look, "alpha": alpha}
+
+    def blits(self, c, pose: dict, to_screen) -> list:
+        """(image, topleft) for the parts, given `to_screen(x tiles, y tiles) -> (sx, sy)`."""
+        spec = balance.CREATURE_RIGS[self.key]
+        f = math.radians(pose["facing"])
+        body = math.radians(pose["body"])
+        white = pose["white"]
+        arm_len = spec["arm"][0]
+        sx, sy = spec["shoulder"]
+        out = []
+        for name, side in (("arm_l", -1), ("arm_r", 1)):
+            shoulder = _rot((sx, sy * side), body)
+            hand = _rot(pose["hands"][name], f)
+            ang = math.atan2(hand[1] - shoulder[1], hand[0] - shoulder[0])
+            cx = c.x + hand[0] - math.cos(ang) * arm_len / 2
+            cy = c.y + hand[1] - math.sin(ang) * arm_len / 2
+            img = self._img(name, math.degrees(ang), white)
+            out.append((img, _topleft(img, to_screen(cx, cy))))
+        img = self._img("body", pose["body"], white)
+        out.append((img, _topleft(img, to_screen(c.x, c.y))))
+        head = _rot((spec["head_forward"], 0.0), body)
+        img = self._img("head", pose["body"], white)
+        out.append((img, _topleft(img, to_screen(c.x + head[0], c.y + head[1]))))
+        return out
+
+
+def _topleft(img: pygame.Surface, pos: tuple[float, float]) -> tuple[int, int]:
+    return round(pos[0]) - img.get_width() // 2, round(pos[1]) - img.get_height() // 2

@@ -1,0 +1,231 @@
+"""Creature registry (plan §2.6): every key of balance.ENEMIES can spawn. Pure module: no pygame.
+
+A key with its own class (CLASSES) behaves and looks like itself; every other key is the STAND-IN (the
+basic melee chaser with its own stats and a labeled circle). Each creature slice adds its class here.
+
+Plain functions (input, commands, scenarios and the round director of slice 7 all call these):
+    spawn(world, key, x, y, origin)   one creature at the nearest free spot
+    spawn_points(world, how, n, ...)  where `spawn n at=...` puts them
+    kill(world, creature, cause)      a dev kill: no coins
+    killall(world)                    every creature but the lane dummies
+    set_ai(world, on)                 `ai off`: creatures stand still (physics and hits still work)
+"""
+
+from __future__ import annotations
+
+import math
+
+import balance
+from mortui.creatures.base import ANIM_STATES, Creature
+from mortui.creatures.standin import StandIn
+from mortui.creatures.zombie import Zombie
+from mortui.world import physics
+
+CLASSES: dict[str, type[Creature]] = {"zombie": Zombie}
+_GOLDEN = 2.399963                         # radians between spiral points (no randomness needed)
+
+
+def behavior(key: str) -> str:
+    return CLASSES[key].family if key in CLASSES else "stand-in"
+
+
+def keys() -> list[str]:
+    return list(balance.ENEMIES)
+
+
+def alive(world) -> list:
+    """Living creatures that aren't lane dummies, by id."""
+    return [c for c in world.creatures if not c.dead and c.family != "dummy"]
+
+
+def create(world, key: str, x: float, y: float, origin: str = "dev") -> Creature:
+    cls = CLASSES.get(key, StandIn)
+    return cls(world.next_id(), key, x, y, origin)
+
+
+def spawn(world, key: str, x: float, y: float, origin: str = "dev") -> Creature:
+    """One creature at (x, y) tiles or the nearest free spot. Raises ValueError (unknown key, no spot, cap)."""
+    if key not in balance.ENEMIES:
+        raise ValueError(f"unknown creature {key!r}")
+    if len(alive(world)) >= balance.CREATURE_MAX:
+        raise ValueError(f"already {balance.CREATURE_MAX} creatures alive (CREATURE_MAX)")
+    r = balance.ENEMIES[key]["hitbox"] / 2
+    spot = physics.nearest_free(world.map.blocks_creature, x, y, r, balance.CREATURE_SPAWN_SEARCH)
+    if spot is None:
+        raise ValueError(f"no free spot within {balance.CREATURE_SPAWN_SEARCH} tiles of {x:.1f},{y:.1f}")
+    c = create(world, key, spot[0], spot[1], origin)
+    p = world.player
+    if p is not None:
+        c.facing = math.atan2(p.y - c.y, p.x - c.x)
+    world.creatures.append(c)
+    world.emit("spawn", f"{c.name} ({behavior(key)}) at {c.x:.2f},{c.y:.2f}, hp {c.max_hp:g}, from {origin}",
+               target=c.id, look=c.look, key=key)
+    return c
+
+
+def spawn_points(world, how: str, n: int, key: str, x: float = 0.0, y: float = 0.0,
+                 radius: float = 0.0) -> list[tuple[float, float]]:
+    """`cursor` / `xy`: a spiral of n spots around (x, y), CREATURE_SPAWN_SPREAD diameters apart.
+    `ring`: n spots evenly on a circle of `radius` tiles around the player (the first one east)."""
+    if how == "ring":
+        p = world.player
+        return [(p.x + math.cos(2 * math.pi * i / n) * radius, p.y + math.sin(2 * math.pi * i / n) * radius)
+                for i in range(n)]
+    step = balance.ENEMIES[key]["hitbox"] * balance.CREATURE_SPAWN_SPREAD
+    return [(x + math.cos(i * _GOLDEN) * step * math.sqrt(i), y + math.sin(i * _GOLDEN) * step * math.sqrt(i))
+            for i in range(n)]
+
+
+def kill(world, c, cause: str = "dev") -> bool:
+    """Kill now, no coins (dev / round cleanup). The same death as a fatal hit otherwise."""
+    if c.dead:
+        return False
+    c.hp = 0.0
+    c.die(world, cause)
+    world.emit("kill", f"{c.name} killed by {cause}", target=c.id, weapon=cause, look=c.look, x=c.x, y=c.y)
+    return True
+
+
+def killall(world, cause: str = "killall") -> int:
+    return sum(kill(world, c, cause) for c in alive(world))
+
+
+def set_ai(world, on: bool) -> None:
+    world.ai_on = on
+    world.emit("dev", f"ai {'on' if on else 'off'}" + ("" if on else ": creatures stand still"))
+
+
+# ---- commands (doc 13 §13.4) ---------------------------------------------------------------------
+def parse_at(text: str) -> tuple:
+    """`at=` value -> ("cursor",) | ("ring", r) | ("xy", x, y). Raises ValueError with the reason."""
+    t = text.strip().lower()
+    if t in ("cursor", "mouse"):
+        return ("cursor",)
+    if t.startswith("ring:"):
+        try:
+            r = float(t[5:])
+        except ValueError:
+            raise ValueError("ring:<r> needs a radius in tiles, like ring:8") from None
+        if not (0 < r < 1000):
+            raise ValueError("ring radius must be more than 0 tiles")
+        return ("ring", r)
+    if t.startswith(("closet:", "front:")):
+        raise ValueError("closet / front spawns arrive with barricades (slice 6)")
+    parts = t.split(",")
+    if len(parts) == 2:
+        try:
+            return ("xy", float(parts[0]), float(parts[1]))
+        except ValueError:
+            pass
+    raise ValueError("expected cursor, ring:<r> or x,y (tiles)")
+
+
+def _at_problem(text: str) -> str | None:
+    try:
+        parse_at(text)
+    except ValueError as e:
+        return str(e)
+    return None
+
+
+def register_commands(reg) -> None:
+    from mortui.core.commands import CHOICE, INT, ONOFF, REST, Arg, CommandError, did_you_mean
+
+    def spawn_(ctx, key, n=1, at="cursor"):
+        world = ctx.require_world()
+        how = parse_at(at)
+        p = world.player
+        if how[0] == "cursor":
+            aim = p.intent.aim if p is not None else None
+            if aim is None:
+                raise CommandError("No mouse position yet: use at=ring:<r> or at=x,y.")
+            spots = spawn_points(world, "cursor", n, key, aim[0], aim[1])
+        elif how[0] == "ring":
+            spots = spawn_points(world, "ring", n, key, radius=how[1])
+        else:
+            spots = spawn_points(world, "xy", n, key, how[1], how[2])
+        made, problems = [], []
+        for sx, sy in spots:
+            try:
+                made.append(spawn(world, key, sx, sy, origin="spawn command"))
+            except ValueError as e:
+                problems.append(str(e))
+        if not made:
+            raise CommandError(f"Nothing spawned: {problems[0]}.")
+        out = [f"{len(made)} {key} ({behavior(key)}): " + ", ".join(f"#{c.id}" for c in made[:8])
+               + (" ..." if len(made) > 8 else "") + "."]
+        if problems:
+            out.append(f"{len(problems)} not placed: {problems[0]}.")
+        return out
+
+    def kill_(ctx, what):
+        world = ctx.require_world()
+        word = what.strip().lstrip("#")
+        if word.isdigit():
+            c = next((c for c in world.creatures if c.id == int(word) and c.family != "dummy"), None)
+            if c is None or c.dead:
+                raise CommandError(f"No living creature #{word}.")
+            kill(world, c)
+            return f"{c.name} killed."
+        if word not in balance.ENEMIES:
+            raise CommandError(did_you_mean(word, list(balance.ENEMIES), "creature"))
+        n = sum(kill(world, c) for c in alive(world) if c.key == word)
+        return f"{n} {word} killed."
+
+    def killall_(ctx):
+        n = killall(ctx.require_world())
+        return f"{n} creature(s) killed (lane dummies stay: 'dummy clear')."
+
+    def ai(ctx, state=None):
+        world = ctx.require_world()
+        on = (not world.ai_on) if state is None else state == "on"
+        set_ai(world, on)
+        return f"AI {'on' if on else 'off: creatures stand still (hits, knockback and physics still work)'}."
+
+    def anim(ctx, state, scope=None):
+        world = ctx.require_world()
+        if scope == "all":
+            targets = alive(world)
+        else:
+            dev = ctx.require_dev()
+            c = dev.inspector.creature(world)
+            if c is None:
+                raise CommandError("No creature inspected: middle click one, or add 'all'.")
+            targets = [c]
+        value = None if state == "off" else state
+        for c in targets:
+            c.anim = value
+        return f"Animation {'back to normal' if value is None else value} on {len(targets)} creature(s)."
+
+    def creatures_(ctx):
+        world = ctx.require_world()
+        living = alive(world)
+        if not living:
+            return "No creatures (lane dummies not listed)."
+        now = world.time
+        lines = [f"{len(living)} alive (AI {'on' if world.ai_on else 'off'}):"]
+        for c in living[:balance.DEV_LOG_TAIL * 3]:
+            lines.append(f"  #{c.id} {c.key} ({behavior(c.key)}) {c.state} · hp {round(c.hp, 2):g}/{c.max_hp:g} · "
+                         f"{c.x:.1f},{c.y:.1f} · {c.steer} · windup {c.windup_left(now):.2f}")
+        if len(living) > balance.DEV_LOG_TAIL * 3:
+            lines.append(f"  ... {len(living) - balance.DEV_LOG_TAIL * 3} more")
+        return lines
+
+    def count_ok(v):
+        return None if 1 <= v <= balance.CREATURE_MAX else f"must be 1 to {balance.CREATURE_MAX}"
+
+    reg.add("spawn", spawn_, args=[Arg("key", CHOICE, choices=lambda ctx: keys(), what="creature"),
+                                   Arg("n", INT, optional=True, default=1, check=count_ok)],
+            options=[Arg("at", "str", default="cursor", check=_at_problem,
+                         help="cursor (default), ring:<r> around the player, or x,y in tiles")],
+            help="spawn creatures (keys without their own behavior yet are stand-ins)",
+            example="spawn zombie 10 at=ring:8")
+    reg.add("kill", kill_, args=[Arg("what", REST, help="#id or a creature type")],
+            help="kill one creature (#id) or every one of a type (no coins)", example="kill zombie")
+    reg.add("killall", killall_, help="kill every creature (no coins; lane dummies stay)")
+    reg.add("ai", ai, args=[Arg("state", ONOFF, optional=True)], help="ai off: creatures stand still")
+    reg.add("anim", anim, args=[Arg("state", CHOICE, choices=list(ANIM_STATES) + ["off"], what="animation state"),
+                                Arg("scope", CHOICE, optional=True, choices=["all"])],
+            help="force a look state on the inspected creature (or all) for art checks; off = normal",
+            example="anim windup all")
+    reg.add("creatures", creatures_, help="list the living creatures")

@@ -4,19 +4,26 @@ Slice 1: the map state, the match seed with its rng streams, the clocks and the 
 Slice 3: the player (systems/player.py), at the map's player start.
 Slice 4: the player's weapons (weapons/base.py), the wallet (systems/economy.py), creatures (the lane
 dummy for now) and one id counter for every entity.
+Slice 5: the ground flow field (budgeted, double-buffered, rebuilt when the player changes tile or the
+map changes), the spatial hash (rebuilt every step), real creatures (creatures/registry.py), `ai off`.
 Later slices add round state, doors, perks, power...
 """
 
 from __future__ import annotations
 
+import time
+
 import balance
 from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
+from mortui.creatures import base as creature_base
 from mortui.systems import economy
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
+from mortui.world import flowfield
 from mortui.world.mapstate import MapState
+from mortui.world.spatial import SpatialHash
 
 
 class World:
@@ -32,8 +39,15 @@ class World:
         self._next_id = 0
         self.wallet = economy.Wallet(balance.STARTING_COINS)
         self.creatures: list = []               # every creature (sorted by id: spawn order)
+        self.ai_on = True                       # `ai off`: creatures stand still
+        self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
+        self.spatial = SpatialHash(balance.SPATIAL_CELL)
+        self.max_creature_radius = creature_base.max_radius()     # spatial hash queries pad by this
+        # Wall-clock costs of the last frames (the F2 overlay reads and zeroes them; gameplay never does).
+        self.perf = {"flow_ms": 0.0, "flow_nodes": 0, "ai_ms": 0.0, "steps": 0}
         self.player = player_sys.create(self)
         self.player.weapons = weapons.create()
+        self.request_flow()
 
     def next_id(self) -> int:
         """Ids for creatures, shots and pickups (map objects keep their own #ids)."""
@@ -49,16 +63,41 @@ class World:
         return self.events.emit(kind, text, **data)
 
     def update(self, dt: float) -> None:
-        """One game step: the player moves and aims (its intent was set by the input before the step), its
-        weapons act from the new position, then the creatures."""
+        """One game step: the spatial hash, the player moves and aims (its intent was set by the input
+        before the step; it can't walk into creatures), its weapons act from the new position, the flow
+        field works on its budget, the creatures act, then the hits on the player resolve (one per step)."""
         p = self.player
+        self.spatial.rebuild([c for c in self.creatures if not c.dead])
         player_sys.update(self, p, dt)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
+        self.request_flow()
+        self.perf["flow_nodes"] += self.flow.step(balance.FLOW_NODES_PER_FRAME)
+        self.perf["flow_ms"] += self.flow.ms_last
+        t0 = time.perf_counter()
         for c in list(self.creatures):
             c.update(self, dt)
+        self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
+        self.perf["steps"] += 1
+        player_sys.resolve_hits(self, p)
+        if any(getattr(c, "gone", False) for c in self.creatures):
+            self.creatures[:] = [c for c in self.creatures if not getattr(c, "gone", False)]
+
+    def request_flow(self) -> None:
+        """Ask for a field from the player's tile and the current map (nothing new if it is already
+        finished, running or waiting). The grid first catches up with door changes."""
+        self.flow.grid.sync(self.map)
+        p = self.player
+        if p is not None:
+            self.flow.request(self.flow.grid.root_for(p.x, p.y), self.map.revision)
+
+    def flow_current(self) -> bool:
+        """Is the finished field for the player's tile and this map revision? (wave starts wait for it)"""
+        p = self.player
+        root = self.flow.grid.root_for(p.x, p.y) if p is not None else None
+        return root is not None and self.flow.current(root, self.map.revision)
 
     def debug_info(self) -> dict:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
-                "map revision": self.map.revision, "creatures": len(self.creatures),
+                "map revision": self.map.revision, "creatures": len(self.creatures), "ai": self.ai_on,
                 "coins": round(self.wallet.coins, 3)}

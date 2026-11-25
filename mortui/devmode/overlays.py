@@ -7,6 +7,9 @@ camera and zoom), plus an optional legend in screen space.
 Slice 3: `hitboxes` (F3): the player's collision circle, interact radius and aim line.
 Slice 4: `hitboxes` adds creature circles; `shots`: each shot's ray and each melee arc, kept
 DEV_SHOT_TRACE_TIME of game time, with the creatures it hit numbered in hit order (from events).
+Slice 5: `flow` (the ground field's arrows per tile, walking distances when zoomed in, its root and
+state; cached per map chunk until the next finished field) and `ai` (per creature: state + how it
+steers, the line to where it walks, wind-up timer and the attack_range + MELEE_HIT_LENIENCY ring).
 Slice 2: `tiles` (what every tile IS right now, from world/mapstate.py) and `objects` (map objects with
 their #id, footprint, barricade plank row / closet / front tiles). Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
@@ -22,6 +25,7 @@ import pygame
 
 import balance
 from mortui.core.commands import CHOICE, ONOFF, Arg
+from mortui.world import flowfield
 from mortui.world import mapstate as ms
 
 # name -> what it shows (for `overlay list`, Tab completion and scenario checks)
@@ -30,7 +34,12 @@ OVERLAYS = {
     "objects": "map objects with their #id and footprint; barricade planks / closet / front tiles",
     "hitboxes": "real collision circles (player, creatures), the interact radius and the aim line (F3)",
     "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
+    "flow": "ground flow field: an arrow per tile toward the player, walking distances (zoom in), its root",
+    "ai": "per creature: state, steering, where it walks, wind-up timer and the attack range + leniency ring",
 }
+
+# 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
+_ARROW_DIRS = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))
 
 # Tile kind -> (balance.OVERLAY_TILE_COLORS key, letter drawn on the tile)
 _TILE_MARKS = {
@@ -61,6 +70,9 @@ class Overlays:
         self.traces: deque = deque(maxlen=256)           # `shots`: {"kind", "time", "data", "hits"}
         self._trace_by_shot: dict[int, dict] = {}
         self._pending: dict[int, list] = {}
+        self._flow_chunks: dict[tuple[int, int], tuple] = {}   # -> (field serial, show numbers, surface)
+        self._arrows: list | None = None
+        self._digits: dict[int, pygame.Surface] = {}
 
     # ---- `shots` traces (events -> what to draw) -------------------------------------------------
     def on_event(self, ev) -> None:
@@ -88,6 +100,9 @@ class Overlays:
 
     def clear_caches(self) -> None:
         self._tile_chunks.clear()
+        self._flow_chunks.clear()
+        self._arrows = None
+        self._digits.clear()
         self._fills.clear()
         self._labels.clear()
 
@@ -108,9 +123,15 @@ class Overlays:
             self._draw_hitboxes(target, cam, getattr(scene, "world", None))
         if "shots" in self.on:
             self._draw_shots(target, cam, getattr(scene, "world", None))
+        if "flow" in self.on:
+            self._draw_flow(target, cam, getattr(scene, "world", None))
+        if "ai" in self.on:
+            self._draw_ai(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
+        if "flow" in self.on:
+            self._flow_legend(target)
         if "tiles" not in self.on:
             return
         assets = self.app.assets
@@ -251,6 +272,126 @@ class Overlays:
         for text, (x, y) in labels:
             surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, balance.OVERLAY_SHOT_HIT_COLOR)
             target.blit(surf, (x + 5, y - surf.get_height()))
+
+    # `flow`: arrows (and distances when zoomed in) baked per map chunk, re-baked when a new field finishes.
+    def _draw_flow(self, target, cam, world) -> None:
+        if world is None or world.flow.field is None:
+            return
+        field, grid = world.flow.field, world.flow.grid
+        n = balance.CHUNK_TILES
+        px = balance.TILE_PX
+        cp = n * px
+        numbers = cam.zoom >= balance.OVERLAY_FLOW_DIST_ZOOM
+        sw, sh = target.get_size()
+        ox, oy = round(cam.x), round(cam.y)
+        cols, rows = -(-grid.width // n), -(-grid.height // n)
+        blits = []
+        for cy in range(max(0, oy // cp), min(rows - 1, (oy + sh - 1) // cp) + 1):
+            for cx in range(max(0, ox // cp), min(cols - 1, (ox + sw - 1) // cp) + 1):
+                cached = self._flow_chunks.get((cx, cy))
+                if cached is None or cached[0] != field.serial or cached[1] != numbers:
+                    cached = (field.serial, numbers, self._bake_flow(field, grid, cx, cy, numbers))
+                    self._flow_chunks[(cx, cy)] = cached
+                blits.append((cached[2], (cx * cp - ox, cy * cp - oy)))
+        target.fblits(blits)
+        rx, ry = field.root % grid.width, field.root // grid.width
+        pygame.draw.rect(target, balance.OVERLAY_FLOW_ROOT_COLOR, (rx * px - ox, ry * px - oy, px, px),
+                         balance.OVERLAY_LINE_PX)
+
+    def _arrow_glyphs(self) -> list:
+        if self._arrows is None:
+            px = balance.TILE_PX
+            color = (*balance.OVERLAY_FLOW_COLOR, balance.OVERLAY_FLOW_ALPHA)
+            base = pygame.Surface((px, px), pygame.SRCALPHA)
+            c = px / 2
+            tail, head, wing = px * 0.3, px * 0.38, px * 0.18
+            pygame.draw.line(base, color, (c - tail, c), (c + head, c), 1)
+            pygame.draw.polygon(base, color, [(c + head, c), (c + head - wing, c - wing * 0.7),
+                                              (c + head - wing, c + wing * 0.7)])
+            self._arrows = [pygame.transform.rotate(base, -i * 45) for i in range(8)]
+        return self._arrows
+
+    def _digit(self, d: int) -> pygame.Surface:
+        surf = self._digits.get(d)
+        if surf is None:
+            font = self.app.assets.font("ui", balance.OVERLAY_FONT_SIZE)
+            surf = font.render(str(d), True, balance.OVERLAY_FLOW_TEXT_COLOR)
+            self._digits[d] = surf
+        return surf
+
+    def _bake_flow(self, field, grid, cx: int, cy: int, numbers: bool) -> pygame.Surface:
+        n, px = balance.CHUNK_TILES, balance.TILE_PX
+        surf = pygame.Surface((n * px, n * px), pygame.SRCALPHA)
+        arrows = self._arrow_glyphs()
+        x0, y0 = cx * n, cy * n
+        dist = field.dist
+        w = grid.width
+        blits = []
+        for y in range(y0, min(y0 + n, grid.height)):
+            for x in range(x0, min(x0 + n, w)):
+                d = dist[y * w + x]
+                if d < 0:
+                    continue
+                rx, ry = (x - x0) * px, (y - y0) * px
+                if numbers:
+                    g = self._digit(d)
+                    blits.append((g, (rx + 1, ry)))
+                nxt = flowfield.next_tile(field, grid, x, y)
+                if nxt is not None:
+                    i = _ARROW_DIRS.index((nxt[0] - x, nxt[1] - y))
+                    g = arrows[i]
+                    blits.append((g, (rx + (px - g.get_width()) // 2, ry + (px - g.get_height()) // 2)))
+        surf.fblits(blits)
+        return surf
+
+    def _flow_legend(self, target) -> None:
+        world = getattr(self.app.scene, "world", None)
+        if world is None:
+            return
+        info = world.flow.debug_info()
+        text = "flow · " + " · ".join(f"{k} {v}" for k, v in info.items())
+        surf = self.app.assets.text("ui", balance.FONT_SIZE_DEV, text, balance.OVERLAY_FLOW_TEXT_COLOR)
+        m = balance.DEV_TEXT_MARGIN
+        y = target.get_height() - surf.get_height() - 2 * m - (surf.get_height() + m if "tiles" in self.on else 0)
+        box = pygame.Surface((surf.get_width() + 2 * m, surf.get_height() + m), pygame.SRCALPHA)
+        box.fill((0, 0, 0, balance.DEV_PANEL_ALPHA))
+        target.blit(box, (m, y - m // 2))
+        target.blit(surf, (2 * m, y))
+
+    # `ai`: per creature, its state and steering, where it walks, wind-up timer + range ring.
+    def _draw_ai(self, target, cam, world) -> None:
+        if world is None:
+            return
+        px = balance.TILE_PX
+        now = world.time
+        w, h = target.get_size()
+        p = world.player
+        labels = []
+        for c in world.creatures:
+            if c.dead or c.family == "dummy":
+                continue
+            sx, sy = cam.world_to_screen(c.x * px, c.y * px)
+            mg = balance.CREATURE_DRAW_MARGIN * px
+            if not (-mg < sx < w + mg and -mg < sy < h + mg):
+                continue
+            if c.goal is not None:
+                gx, gy = cam.world_to_screen(c.goal[0] * px, c.goal[1] * px)
+                color = balance.OVERLAY_AI_DIRECT_COLOR if c.steer == "direct" else balance.OVERLAY_AI_COLOR
+                pygame.draw.line(target, color, (sx, sy), (gx, gy), 1)
+            text = f"#{c.id} {c.state} · {c.steer}"
+            if c.state == "windup":
+                ring = c.hitbox + c.stats["attack_range"] + balance.MELEE_HIT_LENIENCY
+                pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(ring * px), 1)
+                text += f" {c.windup_left(now):.2f}s"
+            elif now < c.cooldown_until:
+                text += f" cd {c.cooldown_until - now:.1f}"
+            labels.append((text, (sx, sy - round(c.hitbox * px) - 2)))
+        for text, (x, y) in labels:
+            surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, balance.OVERLAY_AI_COLOR)
+            target.blit(surf, surf.get_rect(midbottom=(x, y)))
+        if p is not None and any(c.state == "windup" for c in world.creatures if not c.dead):
+            center = cam.world_to_screen(p.x * px, p.y * px)
+            pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, center, round(p.hitbox * px), 1)
 
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)

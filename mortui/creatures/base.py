@@ -1,0 +1,359 @@
+"""Creature base (doc 03 §4-§5): the basic melee chaser every creature starts from. Pure module: no pygame.
+
+Stats come from balance.ENEMIES[key] and are read LIVE (F5 changes speed, range, wind-up... at once); the
+HP a creature was made with is rescaled by `refresh` when ENEMIES changes.
+
+State machine (`state`, `state_time`):
+    walk     follows the ground flow field toward the player (close by with a clear walking line:
+             straight at the player, FLOW_DIRECT_RADIUS); already within attack_range it holds its spot
+             (so a crowd rings the player instead of piling in); `idle` when it has nowhere to go (no field
+             yet, `ai off`, `notarget`, the player dead or unreachable)
+    windup   started when the player is within attack_range (EDGE to edge) and the cooldown is over. It
+             stands still and turns toward the player for `windup` s (white flash + orange glow tell)
+    attack   the wind-up ended: the hit lands ONLY if the player is still within attack_range +
+             MELEE_HIT_LENIENCY (edge to edge), else it misses (the dodge). The strike pose lasts
+             ATTACK_STRIKE_TIME; the cooldown runs from the hit.
+    dying    killed: collapses and fades for DEATH_FADE_TIME, then `gone` (the world removes it)
+A knife hit (`interrupts`) cancels a wind-up. Knockback pushes with kb_resist (combat.knockback_speed).
+
+Movement: walking velocity (accelerates in CREATURE_ACCEL_TIME) + knockback + soft separation from the
+creatures around it (spatial hash, never all pairs), then circle vs tiles (MapState.blocks_creature).
+Creatures are solid against the player: a creature never stays inside the player's circle (it is moved
+out; the player is never pushed by a creature walking into it, and can't walk into one either).
+
+Every creature has: id, key, name, look, state, state_time, facing, position, hitbox, hp, max_hp,
+coin_mult, kb_resist, in_closet, dead, on_hit, push, interrupt, die, update, debug_info.
+"""
+
+from __future__ import annotations
+
+import math
+
+import balance
+from mortui.systems import player as player_sys
+from mortui.systems.combat import Hit
+from mortui.world import flowfield, physics
+
+STATES = ("idle", "walk", "windup", "attack", "dying")
+ANIM_STATES = ("idle", "walk", "windup", "attack", "hurt", "knocked", "dying")   # `anim` (art checks)
+
+
+class Creature:
+    family = "standin"                       # zombie, spider... (a stand-in until its slice)
+
+    def __init__(self, cid: int, key: str, x: float, y: float, origin: str = "dev"):
+        self.id = cid
+        self.key = key
+        self.x, self.y = x, y
+        self.origin = origin                 # where it came from: "spawn command", "wave 2 #12" (slice 7)
+        self.tier_hp = 1.0                   # hidden round scaling (slice 7)
+        self.tier_dmg = 1.0
+        self.max_hp = float(self.stats["hp"]) * self.tier_hp
+        self.hp = self.max_hp
+        self.vx = self.vy = 0.0              # walking velocity (tiles / s)
+        self.kbx = self.kby = 0.0            # knockback velocity
+        self.sepx = self.sepy = 0.0          # separation push this step (diagnostics)
+        self.facing = 0.0
+        self.state = "idle"
+        self.state_time = 0.0
+        self.in_closet = False               # barricades: slice 6
+        self.dead = False
+        self.gone = False                    # faded out: the world removes it
+        self.died_at: float | None = None
+        self.death_cause = ""
+        self.last_hit_time = -1.0
+        self.last_hit_by = ""
+        self.last_push = (0.0, 0.0)
+        self.windup_start: float | None = None
+        self.cooldown_until = 0.0
+        self.attack_time = -1.0              # when the last attack resolved
+        self.steer = "idle"                  # how it moved this step: idle / field / direct / wait / none
+        self.goal: tuple[float, float] | None = None   # the point it walked toward (ai overlay)
+        self.stride = 0.0                    # tiles walked (rig step cycle)
+        self.attacks = self.landed = self.missed = 0
+        self.anim: str | None = None         # `anim <state>`: forced look (art checks); logic unaffected
+        self._fresh = False                  # the state was set during this step
+        self._dt = 0.0
+
+    # ---- what other systems read -----------------------------------------------------------------
+    @property
+    def stats(self) -> dict:
+        return balance.ENEMIES[self.key]
+
+    @property
+    def name(self) -> str:
+        return f"{self.key}#{self.id}"
+
+    @property
+    def look(self) -> str:
+        return self.key
+
+    @property
+    def position(self) -> tuple[float, float]:
+        return self.x, self.y
+
+    @property
+    def hitbox(self) -> float:
+        return self.stats["hitbox"] / 2
+
+    @property
+    def coin_mult(self) -> float:
+        return self.stats["coin_mult"]
+
+    @property
+    def kb_resist(self) -> float:
+        return self.stats["kb_resist"]
+
+    @property
+    def speed(self) -> float:
+        return self.stats["speed"] * balance.PLAYER_SPEED
+
+    @property
+    def cooldown(self) -> float:
+        cd = self.stats["cooldown"]
+        return balance.STANDIN_COOLDOWN if cd is None else cd
+
+    def edge_distance(self, other) -> float:
+        """Edge to edge (between hitbox circles), doc 03 §4. Negative when they overlap."""
+        return math.hypot(other.x - self.x, other.y - self.y) - self.hitbox - other.hitbox
+
+    def windup_left(self, now: float) -> float:
+        if self.state != "windup" or self.windup_start is None:
+            return 0.0
+        return max(0.0, self.windup_start + self.stats["windup"] - now)
+
+    def debug_info(self, now: float | None = None) -> dict:
+        s = self.stats
+        info = {"id": self.id, "type": self.key, "behavior": self.family, "look": self.look,
+                "hp": f"{round(self.hp, 3):g} / {self.max_hp:g}", "tier": f"hp x{self.tier_hp:g}, dmg x{self.tier_dmg:g}",
+                "state": f"{self.state} {self.state_time:.2f} s" + (f" (anim {self.anim})" if self.anim else ""),
+                "steer": self.steer, "pos": (round(self.x, 2), round(self.y, 2)),
+                "facing": round(math.degrees(self.facing), 1),
+                "speed": f"{math.hypot(self.vx, self.vy):.2f} / {self.speed:g} t/s",
+                "knockback": f"{math.hypot(self.kbx, self.kby):.2f} t/s (kb_resist {self.kb_resist:g})",
+                "attack": f"range {s['attack_range']:g} (+{balance.MELEE_HIT_LENIENCY:g}) · windup {s['windup']:g} s "
+                          f"· cooldown {self.cooldown:g} s",
+                "attacks": f"{self.attacks} ({self.landed} landed, {self.missed} missed)",
+                "coin_mult": self.coin_mult, "origin": self.origin, "in_closet": self.in_closet,
+                "statuses · shield": "- · -"}
+        if now is not None:
+            info["windup left"] = f"{self.windup_left(now):.2f} s"
+            info["cooldown left"] = f"{max(0.0, self.cooldown_until - now):.2f} s"
+        if self.dead:
+            info["dead"] = f"by {self.death_cause}"
+        return info
+
+    # ---- hits (systems/combat.hit_creature calls these) ------------------------------------------
+    def on_hit(self, world, hit, removed: float) -> None:
+        self.last_hit_time = world.time
+        self.last_hit_by = hit.source
+
+    def push(self, direction: tuple[float, float], speed: float) -> None:
+        if self.dead or speed <= 0:
+            return
+        self.kbx += direction[0] * speed
+        self.kby += direction[1] * speed
+        self.last_push = direction
+
+    def interrupt(self, world, source: str) -> None:
+        """A knife / hammer hit cancels the wind-up (doc 03 §4)."""
+        if self.state == "windup" and not self.dead:
+            world.emit("creature", f"{self.name} wind-up cancelled by {source}", what="interrupt", target=self.id,
+                       key=self.key)
+            self.windup_start = None
+            self._set_state("walk")
+
+    def die(self, world, cause: str) -> None:
+        if self.dead:
+            return
+        self.dead = True
+        self.hp = 0.0
+        self.died_at = world.time
+        self.death_cause = cause
+        self.vx = self.vy = 0.0
+        self.windup_start = None
+        self._set_state("dying")
+
+    # ---- per step --------------------------------------------------------------------------------
+    def update(self, world, dt: float) -> None:
+        now = world.time
+        if self.dead:
+            self.state_time += dt
+            if self.state_time >= balance.DEATH_FADE_TIME - balance.TIME_EPSILON:
+                self.gone = True
+            return
+        self._knockback_decay(dt)
+        self._dt = dt
+        p = world.player
+        active = (world.ai_on and p is not None and not p.dead and not p.notarget)
+        if self.state == "windup":
+            if not active:
+                self.windup_start = None
+                self._set_state("idle")
+            else:
+                self._turn_to(math.atan2(p.y - self.y, p.x - self.x), dt)
+                if now >= self.windup_start + self.stats["windup"] - balance.TIME_EPSILON:
+                    self._resolve_attack(world, p, now)
+        elif self.state == "attack" and self.state_time >= balance.ATTACK_STRIKE_TIME - balance.TIME_EPSILON:
+            self._set_state("walk" if active else "idle")
+
+        rooted = self.state in ("windup", "attack")
+        if active and not rooted:
+            want = self._steer(world, p)
+        else:
+            want = None
+            self.steer = "none" if not world.ai_on else ("rooted" if rooted else "idle")
+            self.goal = None
+        self._walk(world, want, dt)
+
+        if active and self.state in ("idle", "walk") and now >= self.cooldown_until - balance.TIME_EPSILON:
+            if self.edge_distance(p) <= self.stats["attack_range"]:
+                self._start_windup(world, p, now)
+        if self.state in ("idle", "walk"):
+            moving = math.hypot(self.vx, self.vy) > balance.CREATURE_KNOCKBACK_STOP
+            self._set_state("walk" if moving else "idle", dt)
+        elif not self._fresh:
+            self.state_time += dt                             # a state set this step starts at 0
+        self._fresh = False
+
+    def _knockback_decay(self, dt: float) -> None:
+        if self.kbx or self.kby:
+            k = math.exp(-balance.CREATURE_KNOCKBACK_DECAY * dt)
+            self.kbx, self.kby = self.kbx * k, self.kby * k
+            if math.hypot(self.kbx, self.kby) < balance.CREATURE_KNOCKBACK_STOP:
+                self.kbx = self.kby = 0.0
+
+    def _steer(self, world, p) -> tuple[float, float] | None:
+        """Unit direction to walk this step, or None (stand). Close with a clear line: straight at the
+        player; else the flow field's arrow."""
+        dx, dy = p.x - self.x, p.y - self.y
+        dist = math.hypot(dx, dy)
+        if dist < 1e-9:
+            self.steer, self.goal = "direct", (p.x, p.y)
+            return None
+        edge = dist - self.hitbox - p.hitbox
+        if edge <= self.stats["attack_range"]:
+            self.steer, self.goal = "hold", (p.x, p.y)     # in reach: stand and attack (crowds ring, not stack)
+            self._turn_to(math.atan2(dy, dx), self._dt)
+            return None
+        if edge <= balance.FLOW_DIRECT_RADIUS and physics.walk_clear(world.map.blocks_creature, self.x, self.y,
+                                                                     p.x, p.y, self.hitbox):
+            self.steer, self.goal = "direct", (p.x, p.y)
+            return dx / dist, dy / dist
+        field = world.flow.field
+        if field is None:
+            self.steer, self.goal = "wait", None             # the first field is still being built
+            return None
+        nxt = flowfield.next_tile(field, world.flow.grid, math.floor(self.x), math.floor(self.y))
+        if nxt is None:
+            self.steer, self.goal = "unreached", None        # not reachable from the player (locked room)
+            return None
+        gx, gy = nxt[0] + 0.5, nxt[1] + 0.5
+        self.steer, self.goal = "field", (gx, gy)
+        d = math.hypot(gx - self.x, gy - self.y)
+        return ((gx - self.x) / d, (gy - self.y) / d) if d > 1e-9 else None
+
+    def _walk(self, world, want: tuple[float, float] | None, dt: float) -> None:
+        speed = self.speed
+        tx, ty = (want[0] * speed, want[1] * speed) if want is not None else (0.0, 0.0)
+        self.vx, self.vy = player_sys.approach(self.vx, self.vy, tx, ty,
+                                               speed / balance.CREATURE_ACCEL_TIME * dt)
+        if want is not None:
+            self._turn_to(math.atan2(want[1], want[0]), dt)
+        self._separate(world)
+        dx = (self.vx + self.kbx + self.sepx) * dt
+        dy = (self.vy + self.kby + self.sepy) * dt
+        blocked = world.map.blocks_creature
+        if dx or dy:
+            ox, oy = self.x, self.y
+            self.x, self.y = physics.move_circle(blocked, self.x, self.y, self.hitbox, dx, dy)
+            self.stride += math.hypot(self.x - ox, self.y - oy)
+        p = world.player
+        if p is not None and not p.dead:                     # solid against the player
+            nx, ny = physics.push_from_circles(self.x, self.y, self.hitbox, ((p.x, p.y, p.hitbox),))
+            if (nx, ny) != (self.x, self.y):
+                self.x, self.y = physics.push_out(blocked, nx, ny, self.hitbox)
+
+    def _separate(self, world) -> None:
+        """Soft push apart from overlapping creatures (doc 03 §4): they surround instead of stacking."""
+        sx = sy = 0.0
+        r = self.hitbox
+        reach = r + world.max_creature_radius
+        for o in world.spatial.query(self.x, self.y, reach):
+            if o is self or o.dead or getattr(o, "family", "") == "dummy":
+                continue
+            dx, dy = self.x - o.x, self.y - o.y
+            need = r + o.hitbox
+            d2 = dx * dx + dy * dy
+            if d2 >= need * need:
+                continue
+            d = math.sqrt(d2)
+            if d < 1e-9:                                      # exactly stacked: split by id, no randomness
+                a = (self.id * 2.399963) % (2 * math.pi)
+                dx, dy, d = math.cos(a), math.sin(a), 1.0
+            push = (need - d) * balance.SEPARATION_STRENGTH
+            sx += dx / d * push
+            sy += dy / d * push
+        s = math.hypot(sx, sy)
+        if s > balance.SEPARATION_MAX:
+            sx, sy = sx / s * balance.SEPARATION_MAX, sy / s * balance.SEPARATION_MAX
+        self.sepx, self.sepy = sx, sy
+
+    def _turn_to(self, angle: float, dt: float) -> None:
+        diff = (angle - self.facing + math.pi) % (2 * math.pi) - math.pi
+        turn = balance.CREATURE_TURN_RATE * dt
+        self.facing = angle if abs(diff) <= turn else self.facing + math.copysign(turn, diff)
+        self.facing = (self.facing + math.pi) % (2 * math.pi) - math.pi
+
+    def _start_windup(self, world, p, now: float) -> None:
+        self.windup_start = now
+        self.vx = self.vy = 0.0
+        self._set_state("windup")
+        self.attacks += 1
+        world.emit("creature", f"{self.name} wind-up {self.stats['windup']:g} s (player {self.edge_distance(p):.2f} "
+                               f"tiles, edge to edge)", what="windup", target=self.id, key=self.key)
+
+    def _resolve_attack(self, world, p, now: float) -> None:
+        """End of the wind-up: the dodge rule (doc 03 §4)."""
+        s = self.stats
+        edge = self.edge_distance(p)
+        reach = s["attack_range"] + balance.MELEE_HIT_LENIENCY
+        self.windup_start = None
+        self.attack_time = now
+        self.cooldown_until = now + self.cooldown
+        self._set_state("attack")
+        if edge <= reach:
+            self.landed += 1
+            player_sys.queue_hit(p, Hit(s["damage"], self.name, s["armor_pierce"], (self.x, self.y), self.tier_dmg))
+            world.emit("creature", f"{self.name} attack lands (player {edge:.2f} <= {reach:g} tiles)", what="attack",
+                       target=self.id, key=self.key, landed=True)
+        else:
+            self.missed += 1
+            world.emit("creature", f"{self.name} attack missed: dodged (player {edge:.2f} > {reach:g} tiles)",
+                       what="attack", target=self.id, key=self.key, landed=False)
+
+    def _set_state(self, state: str, dt: float = 0.0) -> None:
+        if state != self.state:
+            self.state, self.state_time = state, 0.0
+            self._fresh = True
+        else:
+            self.state_time += dt
+
+
+def refresh(world, changed: list[str]) -> None:
+    """F5 changed ENEMIES: living creatures keep their HP fraction of the new max HP (copied at creation)."""
+    if "ENEMIES" not in changed:
+        return
+    for c in world.creatures:
+        if getattr(c, "family", "") == "dummy" or c.dead or c.key not in balance.ENEMIES:
+            continue
+        new_max = float(balance.ENEMIES[c.key]["hp"]) * c.tier_hp
+        if new_max != c.max_hp:
+            c.hp = c.hp / c.max_hp * new_max if c.max_hp else new_max
+            c.max_hp = new_max
+    world.max_creature_radius = max_radius()
+
+
+def max_radius() -> float:
+    """The biggest creature radius (lane dummies included): spatial hash queries pad by it."""
+    return max([row["hitbox"] / 2 for row in balance.ENEMIES.values()] + [balance.DUMMY_HITBOX_RADIUS])

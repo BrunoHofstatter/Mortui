@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="85" height="150" viewBox="0 0 85 150">
+  <!-- Zombie torso from above (doc 12 B3): faded brown torn clothes, rotten skin through the tears. Facing right (+x). -->
+  <defs>
+    <radialGradient id="shirt" cx="0.6" cy="0.5" r="0.62">
+      <stop offset="0" stop-color="#7a6248"/>
+      <stop offset="1" stop-color="#4e3d2e"/>
+    </radialGradient>
+  </defs>
+  <path d="M42 4 C70 6 80 40 80 75 C80 110 70 144 42 146 L36 138 L30 144 C14 132 6 106 5 75 C6 46 12 20 28 8 L34 15 Z"
+        fill="url(#shirt)" stroke="#1b1216" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M52 30 L64 38 L58 52 L46 44 Z" fill="#a39a6a" stroke="#1b1216" stroke-width="2"/>
+  <ellipse cx="55" cy="40" rx="4" ry="3" fill="#6f6a42"/>
+  <path d="M40 98 L58 104 L50 118 L38 112 Z" fill="#8f8658" stroke="#1b1216" stroke-width="2"/>
+  <ellipse cx="26" cy="64" rx="8" ry="12" fill="#3b2e22" opacity="0.55"/>
+  <path d="M30 22 C38 52 38 98 30 128" fill="none" stroke="#1b1216" stroke-width="3" stroke-opacity="0.4"/>
+</svg>

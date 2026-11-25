@@ -15,7 +15,6 @@ Rounds never run on their own: nothing spawns until a `round <n>` line (slice 7)
 DEV_KEYS: key name -> command line (any console command line, `;` allowed).
 Key names are pygame / SDL key names ("F5", "Page Up", "K"); add "shift+" / "ctrl+" / "alt+" in front
 for a modifier. `~` and F1 always open the console and can't be rebound.
-Keys of later slices (added with their features): F2 performance (slice 5).
 """
 
 SCENARIOS = {
@@ -128,6 +127,103 @@ SCENARIOS = {
             "timescale 4",
         ],
     },
+    "zombies": {
+        "name": "Zombies",
+        "about": "Slice 5: 10 Zombies in a ring around you in the Music Room. Kite them round the piano; step "
+                 "back during a wind-up (orange glow) to dodge. F2 performance, middle click inspects.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "spawn zombie 10 at=ring:8",
+        ],
+        "overlays": ["ai"],
+    },
+    "zombie_dodge": {
+        "name": "Zombie dodge",
+        "about": "One Zombie starts its wind-up at 1 tile; the player walks away at once: the hit must miss "
+                 "('attack missed: dodged' in the log, HP stays 20).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "tp 276 110",
+            "spawn zombie at=278.4,110",
+            "walk -1 0",
+        ],
+        "overlays": ["ai", "hitboxes"],
+    },
+    "zombie_flow": {
+        "name": "Zombie flow",
+        "about": "Zombies on the far side of the piano and the Music Room furniture must walk round them to "
+                 "you (flow field arrows on, zoomed out).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 293 110",
+            "spawn zombie 4 at=304,105",
+            "spawn zombie 4 at=262,122",
+            "cam zoom 0.75",
+        ],
+        "overlays": ["flow", "ai"],
+    },
+    "cap26": {
+        "name": "Cap 26",
+        "about": "26 Zombies alive (the normal cap) crowding you in the Music Room, god on, diagnostics hidden "
+                 "and F2 on: frame time at the normal cap (doc 13 §14).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "spawn zombie 26 at=ring:14",
+            "perf on",
+            "perf log on",
+            "hideall on",
+        ],
+    },
+    "perf_fullmap": {
+        "name": "Perf full map",
+        "about": "Every door open, 26 Zombies, the player teleported through all 11 rooms (a full-map field "
+                 "rebuild each time); `bench flow route` + `perf log` write wall-clock times to the log file.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "door all open",
+            "god on",
+            "spawn zombie 26 at=ring:10",
+            "bench flow route",
+            "perf on",
+            "perf log on",
+            "hideall on",
+            "tour all every=1",
+        ],
+    },
+    "lineup": {
+        "name": "Lineup",
+        "about": "Every creature key in a row in the Music Room, AI off: Zombie rig, the 14 stand-ins with their "
+                 "hitbox sizes. Try 'anim windup all', 'anim dying all', 'anim off all'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "ai off",
+            "spawn zombie at=260,101",
+            "spawn poison_zombie at=266,101",
+            "spawn carrier_zombie at=272,101",
+            "spawn baby_zombie at=278,101",
+            "spawn spider at=284,101",
+            "spawn web_spider at=260,107",
+            "spawn translucent_spider at=266,107",
+            "spawn tank at=272,107",
+            "spawn skeleton at=278,107",
+            "spawn splasher at=284,107",
+            "spawn bomb_skeleton at=260,119",
+            "spawn volatile_bomber at=266,119",
+            "spawn bat at=272,119",
+            "spawn zigzag_bat at=278,119",
+            "spawn hound at=284,119",
+            "anim walk all",
+        ],
+        "overlays": ["hitboxes"],
+    },
     "map_check": {
         "name": "Map check",
         "about": "Tile kinds and map objects with their #id, zoomed out over the Music Room.",
@@ -141,6 +237,7 @@ SCENARIOS = {
 }
 
 DEV_KEYS = {
+    "F2": "perf",                   # performance overlay (stays visible under F10)
     "F3": "overlay hitboxes",       # collision circles, interact radius
     "F4": "panels",                 # panels on / off
     "F5": "reload balance",

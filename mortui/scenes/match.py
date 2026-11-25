@@ -11,6 +11,8 @@ stands still); Shift + middle click teleports (test mode); the death screen; pla
 Slice 4: weapons input (left click / hold, R, 1 / 2 / 3, Q, mouse wheel) through the plain functions of
 weapons/base.py; the crosshair + ammo HUD; shot effects and weapon / hit sound hooks from events.
 Gameplay presses are ignored while the game clock is paused (frozen), like movement.
+Slice 5: middle click (test mode) inspects what is under the mouse (`inspect at x y`); creature sound
+hooks (wind-up, attack, death) from events; F5 refreshes the creatures' copied HP.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from mortui import audio
 from mortui.core import loader, paths
 from mortui.core.commands import AMOUNT, Arg, CommandError
 from mortui.core.scenarios import Scenario
+from mortui.creatures import base as creature_base
 from mortui.data import texts
 from mortui.mapdata import MapData
 from mortui.render.camera import Camera
@@ -46,6 +49,7 @@ _FAST = (pygame.K_LSHIFT, pygame.K_RSHIFT)
 SOUNDS = ("player_hurt", "player_death", "player_regen", "weapon_switch", "gun_empty", "hit_creature",
           "kill_creature") + tuple(f"{k}_{s}" for k, w in balance.WEAPONS.items()
                                    for s in (("shot", "reload", "reloaded") if w["type"] == "gun" else ("swing", "hit")))
+SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
 audio.register(*SOUNDS)
 
 _SLOT_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}
@@ -77,7 +81,7 @@ class MatchScene(Scene):
         app.add_menu_layer(self.death)
         self.hud = Hud(app)
         loader.add_refresh_hook(self._on_reload)
-        app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill"))
+        app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature"))
         app.events.subscribe(self.renderer.effects.on_event, kinds=("weapon",))
 
     def _on_reload(self, changed: list[str]) -> None:
@@ -87,6 +91,9 @@ class MatchScene(Scene):
             weapons.refresh(self.world.player)
         if any(n in changed for n in ("CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX")):
             self.camera.set_zoom(self.camera.zoom)
+        creature_base.refresh(self.world, changed)
+        if "DUMMY_HITBOX_RADIUS" in changed:
+            self.world.max_creature_radius = creature_base.max_radius()
 
     def _on_event(self, ev) -> None:
         """Sound hooks (doc 13 §1: every feature has audio.play hooks). Events are one-way."""
@@ -108,6 +115,10 @@ class MatchScene(Scene):
             audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
         elif ev.kind == "kill":
             audio.play("kill_creature")
+            if ev.data.get("look") in balance.ENEMIES:
+                audio.play(f"{ev.data['look']}_death")
+        elif ev.kind == "creature" and ev.data.get("what") in ("windup", "attack"):
+            audio.play(f"{ev.data['key']}_{ev.data['what']}")
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
@@ -127,6 +138,12 @@ class MatchScene(Scene):
                 and pygame.key.get_mods() & pygame.KMOD_SHIFT):
             x, y = self.mouse_tile()
             ok, out = self.app.run_command(f"tp {x:.2f} {y:.2f}", source="shift+middle click")
+            for line in out:
+                self.app.dev.message(line, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
+            return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 2 and self.app.dev is not None:
+            x, y = self.mouse_tile()
+            ok, out = self.app.run_command(f"inspect at {x:.2f} {y:.2f}", source="middle click")
             for line in out:
                 self.app.dev.message(line, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
             return True

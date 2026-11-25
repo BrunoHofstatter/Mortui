@@ -17,18 +17,23 @@ Tile -> rooms table (built at load, never from the raw letter at runtime):
     floor -> its room · `O`/`+` -> the room they sit in (flood from the floor) · walls -> every room
     they touch (8 neighbors, doors / planks / closets included) · door / gate -> both rooms · plank and closet -> their barricade's room.
 
-Every change bumps `revision` (flow fields and caches compare it).
+Every change bumps `revision` (flow fields and caches compare it) and is written to `changes`
+(revision -> the tile indexes that changed), so the flow field's neighbor arrays update only those tiles.
 """
 
 from __future__ import annotations
 
 from collections import deque
 
+import balance
+
 from mortui.mapdata import (EMPTY, OBSTACLE_LOW, OBSTACLE_SOLID, WALL, MapData, MapObject, is_floor,
                             is_room_floor)
 
 OUTSIDE, WALL_KIND, FLOOR, TALL, LOW, DOOR_CLOSED, DOOR_OPEN, PLANK, CLOSET = range(9)
 KIND_NAMES = ("outside", "wall", "floor", "tall", "low", "door_closed", "door_open", "plank", "closet")
+
+CREATURE_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET)   # ground creatures (flow field + physics)
 
 _LETTER_KIND = {EMPTY: OUTSIDE, WALL: WALL_KIND, OBSTACLE_SOLID: TALL, OBSTACLE_LOW: LOW}
 _NO_ROOMS: tuple[str, ...] = ()
@@ -46,6 +51,7 @@ class MapState:
         self.doors: dict[int, MapObject] = {}        # door + gate objects by id
         self.door_open: dict[int, bool] = {}
         self.barricades: dict[int, MapObject] = {}
+        self.changes: list[tuple[int, tuple[int, ...]]] = []    # (revision, changed tile indexes), newest last
         self._build()
 
     # ---- building --------------------------------------------------------------------------------
@@ -142,6 +148,11 @@ class MapState:
     def blocks_player(self, x: int, y: int) -> bool:
         return self.kind(x, y) not in (FLOOR, DOOR_OPEN)
 
+    def blocks_creature(self, x: int, y: int) -> bool:
+        """Ground creatures walk on floor, open doors and closet tiles (creature-only space). Plank rows
+        block until slice 6 (broken planks: a one-way exit)."""
+        return self.kind(x, y) not in CREATURE_WALKABLE
+
     def blocks_shots(self, x: int, y: int) -> bool:
         return self.kind(x, y) not in (FLOOR, DOOR_OPEN, LOW)
 
@@ -158,10 +169,14 @@ class MapState:
             return False
         self.door_open[door_id] = is_open
         kind = DOOR_OPEN if is_open else DOOR_CLOSED
+        changed = []
         for tx, ty in obj.tiles():
             if self.in_bounds(tx, ty):
                 self.kinds[ty * self.width + tx] = kind
+                changed.append(ty * self.width + tx)
         self.revision += 1
+        self.changes.append((self.revision, tuple(changed)))
+        del self.changes[:-balance.MAP_CHANGES_KEPT]
         return True
 
     def player_start(self) -> MapObject | None:

@@ -23,6 +23,8 @@ Timing rules:
 
 from __future__ import annotations
 
+import math
+
 import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
 from mortui.weapons import hitscan, melee as melee_mod
@@ -368,8 +370,11 @@ def _fire(world, p, gun: Gun, anchor: float) -> None:
     gun.last_shot = world.time
     lo.shot_id += 1
     sid = lo.shot_id
-    result = hitscan.trace(world.map.blocks_shots, [c for c in world.creatures if not c.dead and not c.in_closet],
-                           p.x, p.y, p.facing, hitscan.gun_range(s), s["pierce"])
+    rng = hitscan.gun_range(s)
+    near = world.spatial.query_segment(p.x, p.y, p.x + math.cos(p.facing) * rng, p.y + math.sin(p.facing) * rng,
+                                       world.max_creature_radius)       # spatial hash: never every creature
+    result = hitscan.trace(world.map.blocks_shots, [c for c in near if not c.dead and not c.in_closet],
+                           p.x, p.y, p.facing, rng, s["pierce"])
     ex, ey = result["end"]
     _emit(world, f"{gun.key} shot #{sid}: {result['stop']} at {result['length']:.2f} t, mag {gun.mag}, "
                  f"reserve {gun.reserve}", what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y, x1=ex, y1=ey,

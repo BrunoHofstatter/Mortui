@@ -16,40 +16,7 @@ import math
 
 import balance
 from mortui.systems import combat
-
-
-def ray_tiles(blocked, x0: float, y0: float, dx: float, dy: float, max_dist: float) -> float:
-    """Distance along the unit ray (dx, dy) from (x0, y0) to the first blocked tile it enters, else max_dist.
-    0 if it starts inside a blocked tile."""
-    tx, ty = math.floor(x0), math.floor(y0)
-    if blocked(tx, ty):
-        return 0.0
-    inf = float("inf")
-    if dx > 0:
-        step_x, t_max_x, t_dx = 1, (tx + 1 - x0) / dx, 1 / dx
-    elif dx < 0:
-        step_x, t_max_x, t_dx = -1, (x0 - tx) / -dx, -1 / dx
-    else:
-        step_x, t_max_x, t_dx = 0, inf, inf
-    if dy > 0:
-        step_y, t_max_y, t_dy = 1, (ty + 1 - y0) / dy, 1 / dy
-    elif dy < 0:
-        step_y, t_max_y, t_dy = -1, (y0 - ty) / -dy, -1 / dy
-    else:
-        step_y, t_max_y, t_dy = 0, inf, inf
-    while True:
-        if t_max_x < t_max_y:
-            t = t_max_x
-            tx += step_x
-            t_max_x += t_dx
-        else:
-            t = t_max_y
-            ty += step_y
-            t_max_y += t_dy
-        if t > max_dist:
-            return max_dist
-        if blocked(tx, ty):
-            return t
+from mortui.world.physics import ray_tiles  # noqa: F401 - the grid walk lives in physics (creatures use it too)
 
 
 def ray_circle(x0: float, y0: float, dx: float, dy: float, cx: float, cy: float, r: float) -> float | None:

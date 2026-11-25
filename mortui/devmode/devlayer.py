@@ -17,9 +17,11 @@ import balance
 from mortui.core import loader
 from mortui.core.commands import ONOFF, Arg
 from mortui.devmode.console import OK, Console
+from mortui.devmode.inspector import Inspector
 from mortui.devmode.lane import Lane
 from mortui.devmode.overlays import Overlays
 from mortui.devmode.panels import Panels
+from mortui.devmode.perf import Perf
 
 _MODS = {"shift": pygame.KMOD_SHIFT, "ctrl": pygame.KMOD_CTRL, "alt": pygame.KMOD_ALT}
 
@@ -105,6 +107,8 @@ class DevLayer:
         self.panels = Panels(app)
         self.overlays = Overlays(app)
         self.lane = Lane()                                   # firing-lane numbers (doc 13 §13.5)
+        self.inspector = Inspector(app)                      # middle click (doc 13 §6.2)
+        self.perf = Perf(app)                                # F2 (doc 13 §10)
         app.events.subscribe(self.lane.on_event, kinds=("hit", "weapon"))
         app.events.subscribe(self.overlays.on_event, kinds=("hit", "weapon"))
         self.keys = DevKeys(self)
@@ -126,6 +130,9 @@ class DevLayer:
         """A fresh match: nothing of the old one's measurements survives."""
         self.lane.reset()
         self.overlays.clear_traces()
+        self.overlays.clear_caches()
+        self.inspector.target = None
+        self.perf.reset_match()
 
     def load_keys(self, keys) -> list[str]:
         problems = self.keys.load(self.app, keys)
@@ -164,6 +171,7 @@ class DevLayer:
 
     def draw(self, target: pygame.Surface) -> None:
         if self.hidden:
+            self.perf.draw(target, balance.DEV_TEXT_MARGIN)     # F2 stays: measure with diagnostics hidden
             self.console.draw(target)
             return
         self.overlays.draw_screen(target)
@@ -187,6 +195,9 @@ class DevLayer:
             surf = assets.text("ui", size, line, balance.COLOR_DEV_TEXT)
             target.blit(surf, surf.get_rect(topright=(sw - m, y)))
             y += surf.get_height()
+        self.perf.draw(target, y + m)
+        if scene is not None:
+            self.inspector.draw(target, scene)
 
         top = m + mark.get_height() + m
         self.panels.draw(target, top + (assets.font("title", balance.FONT_SIZE_TITLE).get_linesize()))

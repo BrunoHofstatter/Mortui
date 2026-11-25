@@ -2,7 +2,8 @@
 
 - balance.py: its load checks (they already ran when it loaded; a failing file never gets this far).
 - the map: `check_map` (mortui/mapdata.py) errors and warnings, and the map state builds.
-- art: every look the game needs has a PNG or SVG (player parts, weapons, creatures).
+- art: every look the game needs has a PNG or SVG (player parts, weapons, rigged creatures' parts).
+- creatures: every creature a round names exists in balance.ENEMIES; which keys are still stand-ins.
 - dev/scenarios.py: the file runs, every scenario is well formed, every setup line and overlay name
   passes the command registry's check, every dev key is valid.
 Errors are shown and the game still starts.
@@ -105,7 +106,33 @@ def required_looks() -> list[str]:
     looks = [f"{look}_body", f"{look}_head", f"{look}_arm", balance.DUMMY_LOOK]
     for key in balance.WEAPONS:
         looks.extend((f"{key}_held", f"{key}_icon"))
+    for key in balance.CREATURE_RIGS:
+        looks.extend(f"{key}_{part}" for part in ("body", "head", "arm"))
     return looks
+
+
+def check_creatures(report: Report) -> None:
+    """Every creature key a round uses exists in ENEMIES (so the stand-in can play it)."""
+    from mortui.creatures import registry
+    rounds = balance.ROUNDS if isinstance(balance.ROUNDS, dict) else {}
+    used: dict[str, list] = {}
+
+    def collect(n, table):
+        for key in (table or {}):
+            used.setdefault(key, []).append(n)
+
+    for n, rd in sorted(rounds.items()):
+        for diff in ("easy", "hard"):
+            collect(n, (rd.get("counts") or {}).get(diff))
+            for wave in (rd.get("custom_waves") or {}).get(diff, []) or []:
+                collect(n, wave if isinstance(wave, dict) else {})
+    unknown = sorted(k for k in used if k not in balance.ENEMIES)
+    for key in unknown:
+        report.errors.append(f"rounds {', '.join(str(n) for n in sorted(set(used[key])))} name creature "
+                             f"{key!r}, which is not in ENEMIES")
+    standins = [k for k in balance.ENEMIES if registry.behavior(k) == "stand-in"]
+    report.ok.append(f"creatures: {len(balance.ENEMIES)} keys, {len(used)} used by rounds, "
+                     f"{len(standins)} still stand-ins")
 
 
 def check_art(report: Report) -> None:
@@ -126,6 +153,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_balance(report)
     check_map(report)
     check_art(report)
+    check_creatures(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
     return report
 

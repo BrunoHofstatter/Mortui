@@ -108,3 +108,71 @@ def nearest_free(blocked: Blocked, x: float, y: float, r: float, search: int) ->
                 if best_d is None or d < best_d:
                     best, best_d = (cx, cy), d
     return best
+
+
+def ray_tiles(blocked, x0: float, y0: float, dx: float, dy: float, max_dist: float) -> float:
+    """Distance along the unit ray (dx, dy) from (x0, y0) to the first blocked tile it enters, else max_dist.
+    0 if it starts inside a blocked tile."""
+    tx, ty = math.floor(x0), math.floor(y0)
+    if blocked(tx, ty):
+        return 0.0
+    inf = float("inf")
+    if dx > 0:
+        step_x, t_max_x, t_dx = 1, (tx + 1 - x0) / dx, 1 / dx
+    elif dx < 0:
+        step_x, t_max_x, t_dx = -1, (x0 - tx) / -dx, -1 / dx
+    else:
+        step_x, t_max_x, t_dx = 0, inf, inf
+    if dy > 0:
+        step_y, t_max_y, t_dy = 1, (ty + 1 - y0) / dy, 1 / dy
+    elif dy < 0:
+        step_y, t_max_y, t_dy = -1, (y0 - ty) / -dy, -1 / dy
+    else:
+        step_y, t_max_y, t_dy = 0, inf, inf
+    while True:
+        if t_max_x < t_max_y:
+            t = t_max_x
+            tx += step_x
+            t_max_x += t_dx
+        else:
+            t = t_max_y
+            ty += step_y
+            t_max_y += t_dy
+        if t > max_dist:
+            return max_dist
+        if blocked(tx, ty):
+            return t
+
+
+def walk_clear(blocked: Blocked, x0: float, y0: float, x1: float, y1: float, r: float) -> bool:
+    """Can a circle of radius r walk straight from (x0, y0) to (x1, y1)? Three grid walks (the center
+    line and both edges of the swept band, WALK_CLEAR_MARGIN inside it so a circle touching a wall still
+    counts) must reach the end without a blocked tile."""
+    dx, dy = x1 - x0, y1 - y0
+    dist = math.hypot(dx, dy)
+    if dist < 1e-9:
+        return True
+    ux, uy = dx / dist, dy / dist
+    edge = max(0.0, r - balance.WALK_CLEAR_MARGIN)
+    for side in (0.0, edge, -edge):
+        sx, sy = x0 - uy * side, y0 + ux * side
+        if ray_tiles(blocked, sx, sy, ux, uy, dist) < dist:
+            return False
+    return True
+
+
+def push_from_circles(x: float, y: float, r: float, others) -> tuple[float, float]:
+    """Move a circle out of other circles it overlaps (each `(ox, oy, orad)`), one after the other.
+    Used for body blocking: the player can't walk into creatures."""
+    for ox, oy, orad in others:
+        dx, dy = x - ox, y - oy
+        need = r + orad
+        d2 = dx * dx + dy * dy
+        if d2 >= need * need:
+            continue
+        d = math.sqrt(d2)
+        if d < 1e-9:
+            dx, dy, d = 1.0, 0.0, 1.0
+        x += dx / d * (need - d)
+        y += dy / d * (need - d)
+    return x, y

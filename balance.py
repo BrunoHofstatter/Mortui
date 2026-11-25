@@ -7,8 +7,8 @@ Rules (CLAUDE.md, doc 00 §3):
 - In the exe this file sits next to Mortui.exe as plain text, so it can be edited without rebuilding.
 - Keep it plain Python: builtins and `os` only (the exe has no extra modules for this file).
 
-Sections: VISUALS · CAMERA · PLAYER · PHYSICS · ARMOR · WEAPONS · CREATURES · ECONOMY · MAP · ROUNDS · DEV ·
-SAVE · load checks. More sections (ENEMIES, SPAWN, ...) arrive with their slices.
+Sections: VISUALS · CAMERA · PLAYER · PHYSICS · ARMOR · WEAPONS · CREATURES (ENEMIES) · FLOW · ECONOMY · MAP ·
+ROUNDS · DEV · SAVE · load checks. More sections (SPAWN, BARRICADES, ...) arrive with their slices.
 """
 
 import os
@@ -136,6 +136,27 @@ OVERLAY_SHOT_COLOR = (255, 240, 120)    # `shots`: rays
 OVERLAY_SHOT_HIT_COLOR = (255, 90, 70)  # `shots`: hit points (numbered in hit order)
 OVERLAY_SHOT_WALL_COLOR = (170, 170, 170)   # `shots`: where a ray stopped (wall / range)
 OVERLAY_MELEE_COLOR = (150, 220, 255)   # `shots`: melee arcs
+OVERLAY_FLOW_COLOR = (120, 200, 255)    # `flow`: arrows
+OVERLAY_FLOW_ROOT_COLOR = (255, 240, 120)   # `flow`: the field's root tile (the player's tile when built)
+OVERLAY_FLOW_TEXT_COLOR = (200, 230, 255)   # `flow`: walking distance numbers
+OVERLAY_FLOW_ALPHA = 150                # 0-255, arrows
+OVERLAY_FLOW_DIST_ZOOM = 1.25           # walking distances are written on tiles only at zoom >= this
+OVERLAY_AI_COLOR = (255, 200, 90)       # `ai`: state tags and target lines
+OVERLAY_AI_RANGE_COLOR = (255, 120, 60) # `ai`: attack range + MELEE_HIT_LENIENCY ring during wind-ups
+OVERLAY_AI_DIRECT_COLOR = (120, 255, 150)   # `ai`: steering straight at the player (close range)
+INSPECT_PICK_SLACK = 0.5                # tiles: middle click picks a creature this far outside its hitbox
+COLOR_INSPECT = (255, 230, 120)         # inspector box border and the line to its target
+INSPECT_OFFSET = (24, -12)              # px from the target's screen position to the inspector box
+
+# F2 performance overlay (doc 13 §10), right side
+PERF_GRAPH_SIZE = (300, 70)             # px: frame-time graph
+PERF_GRAPH_MAX_MS = 33.4                # graph top (ms); the 16.7 ms line is drawn
+PERF_TARGET_MS = 16.7
+COLOR_PERF_GRAPH = (140, 210, 140)
+COLOR_PERF_OVER = (230, 90, 80)         # frames over the 16.7 ms line
+COLOR_PERF_LINE = (240, 220, 120)
+PERF_LOG_INTERVAL = 1.0                 # s of game time between `perf log` lines
+PROFILE_TOP = 30                        # functions written by `profile <s>`
 
 # Death screen (slice 3 stand-in for doc 12 D2 step 4; slow motion, fade and stats arrive in slices 9-10)
 COLOR_DEATH_TEXT = (0xA8, 0x32, 0x3C)   # "Mortuus es" (title font)
@@ -225,6 +246,40 @@ COLOR_AMMO_EMPTY = (0xC8, 0x50, 0x46)
 DUMMY_LOOK = "dummy"
 COLOR_DUMMY_DEAD_TINT = (90, 80, 70)    # multiplied in while it waits to stand up again
 
+# Creature looks (doc 12 B3). A creature with a rig here is drawn from SVG parts (assets/svg/<key>_body|head|
+# arm.svg, facing right = +x) moved by code; every other key is a stand-in: a labeled circle of its hitbox.
+# Sizes / points in TILES in the creature's frame (+x forward, +y to its right); left side mirrored.
+CREATURE_RIGS = {
+    "zombie": {
+        "body": (0.85, 1.5),            # torso oval: depth (forward), width (shoulder to shoulder)
+        "head": 0.78,                   # head circle diameter
+        "arm": (0.95, 0.34),            # sleeve + hand: length, thickness
+        "shoulder": (0.0, 0.58),        # right shoulder
+        "hands": (0.95, 0.34),          # right hand at rest: reaching forward
+        "hands_uneven": 0.12,           # tiles the left hand reaches less far (slightly uneven arms)
+        "head_forward": 0.1,
+        "stride": 1.4,                  # tiles walked per full step cycle
+        "sway": 7.0,                    # degrees of body sway each side while walking
+        "arm_bob": 0.16,                # tiles the hands bob forward / back (out of step: different phases)
+        "arm_bob_phase": 2.2,           # radians between the left and the right hand's bob
+        "windup_pull": (-0.35, 0.2),    # wind-up: hands pulled back and out (tiles, at the end of the wind-up)
+        "strike_reach": 0.45,           # attack: hands thrust forward this much, then back
+        "knock_lean": 10.0,             # degrees the body leans away from a push (knocked back)
+    },
+}
+STANDIN_COLOR = (0x7A, 0x6E, 0x62)      # stand-in circle (a creature whose art isn't built yet)
+STANDIN_LABEL_COLOR = (0xEF, 0xE4, 0xCC)
+STANDIN_FACING_COLOR = (0xEF, 0xE4, 0xCC)
+STANDIN_FACING_PX = 2                   # facing tick width
+STANDIN_FONT_SIZE = 11                  # the key written on a stand-in
+CREATURE_DRAW_MARGIN = 3.0              # tiles past the screen edge a creature is still drawn (arms, glow)
+COLOR_WINDUP_GLOW = (0xFF, 0x8A, 0x2A)  # wind-up tell: orange glow under the creature (doc 12 A5)
+WINDUP_GLOW_SCALE = 1.5                 # glow radius = hitbox radius x this
+WINDUP_GLOW_LEVELS = 8                  # pre-rendered glow brightness steps
+WINDUP_FLASH_TIME = 0.08                # s the creature is drawn white when a wind-up starts (the tell)
+COLOR_CREATURE_DEAD_TINT = (110, 95, 90)    # multiplied into a dying creature as it collapses
+DEATH_TOPPLE = 35.0                     # degrees a dying creature tips over while it fades
+
 # ==================================================================================================
 # CAMERA  (doc 01 §9)
 # ==================================================================================================
@@ -303,10 +358,90 @@ WEAPONS = {
 }
 
 # ==================================================================================================
-# CREATURES  (doc 05 §2 knockback; the full ENEMIES table arrives in slice 5)
+# CREATURES  (doc 03 §4, §7; doc 05 §2 knockback)
 # ==================================================================================================
 CREATURE_KNOCKBACK_DECAY = 8.0  # 1/s: a push of D tiles starts at D x this tiles / s and slows by e^(-decay t)
 CREATURE_KNOCKBACK_STOP = 0.05  # pushes slower than this (tiles / s) stop
+
+# Base stats per creature, round 1, before hidden scaling (doc 03 §7). Every key exists from slice 5: a
+# creature without its own behavior yet uses the stand-in (the basic melee chaser) with these stats.
+#   hp · speed (x the player's base walk speed PLAYER_SPEED) · damage (per hit; Hound: per drain tick)
+#   armor_pierce 0..1 · attack_range (tiles, edge to edge; Bombers: trigger, Hound: pounce)
+#   windup / cooldown (s; Bombers: fuse / None, Hound: pounce / re-latch) · kb_resist 0..1
+#   barricade_tiles (opening it needs, 1 or 2) · hitbox (DIAMETER, tiles) · plank_time (s per plank)
+#   coin_mult (x 0.5 coins per HP removed)
+ENEMIES = {
+    "zombie":             {"hp": 100, "speed": 0.75, "damage": 4.0, "armor_pierce": 0.00, "attack_range": 1.3,
+                           "windup": 0.35, "cooldown": 1.0, "kb_resist": 0.00, "barricade_tiles": 2,
+                           "hitbox": 1.6, "plank_time": 1.2, "coin_mult": 1.0},
+    "poison_zombie":      {"hp": 100, "speed": 0.75, "damage": 2.5, "armor_pierce": 0.00, "attack_range": 1.3,
+                           "windup": 0.35, "cooldown": 1.0, "kb_resist": 0.00, "barricade_tiles": 2,
+                           "hitbox": 1.6, "plank_time": 1.2, "coin_mult": 1.0},
+    "carrier_zombie":     {"hp": 120, "speed": 0.70, "damage": 4.0, "armor_pierce": 0.00, "attack_range": 1.3,
+                           "windup": 0.35, "cooldown": 1.0, "kb_resist": 0.15, "barricade_tiles": 2,
+                           "hitbox": 1.6, "plank_time": 1.2, "coin_mult": 1.0},
+    "baby_zombie":        {"hp": 60, "speed": 1.25, "damage": 2.5, "armor_pierce": 0.00, "attack_range": 1.0,
+                           "windup": 0.20, "cooldown": 0.7, "kb_resist": 0.00, "barricade_tiles": 1,
+                           "hitbox": 0.85, "plank_time": 1.0, "coin_mult": 1.0},
+    "spider":             {"hp": 65, "speed": 1.25, "damage": 3.0, "armor_pierce": 0.00, "attack_range": 1.2,
+                           "windup": 0.25, "cooldown": 0.8, "kb_resist": 0.10, "barricade_tiles": 2,
+                           "hitbox": 1.5, "plank_time": 1.2, "coin_mult": 1.0},
+    "web_spider":         {"hp": 65, "speed": 1.20, "damage": 3.0, "armor_pierce": 0.00, "attack_range": 1.2,
+                           "windup": 0.25, "cooldown": 0.8, "kb_resist": 0.10, "barricade_tiles": 2,
+                           "hitbox": 1.5, "plank_time": 1.2, "coin_mult": 1.0},
+    "translucent_spider": {"hp": 55, "speed": 1.25, "damage": 3.0, "armor_pierce": 0.00, "attack_range": 1.2,
+                           "windup": 0.25, "cooldown": 0.8, "kb_resist": 0.10, "barricade_tiles": 2,
+                           "hitbox": 1.5, "plank_time": 1.2, "coin_mult": 1.0},
+    "tank":               {"hp": 300, "speed": 0.55, "damage": 8.0, "armor_pierce": 0.30, "attack_range": 1.8,
+                           "windup": 0.65, "cooldown": 1.6, "kb_resist": 0.75, "barricade_tiles": 2,
+                           "hitbox": 1.6, "plank_time": 0.5, "coin_mult": 1.0},
+    "skeleton":           {"hp": 80, "speed": 0.75, "damage": 3.5, "armor_pierce": 0.00, "attack_range": 8.0,
+                           "windup": 0.40, "cooldown": 1.4, "kb_resist": 0.00, "barricade_tiles": 2,
+                           "hitbox": 1.5, "plank_time": 1.2, "coin_mult": 1.0},
+    "splasher":           {"hp": 90, "speed": 0.75, "damage": 4.5, "armor_pierce": 0.20, "attack_range": 14.0,
+                           "windup": 0.55, "cooldown": 2.0, "kb_resist": 0.00, "barricade_tiles": 2,
+                           "hitbox": 1.6, "plank_time": 1.2, "coin_mult": 1.0},
+    "bomb_skeleton":      {"hp": 45, "speed": 1.55, "damage": 9.0, "armor_pierce": 0.35, "attack_range": 1.5,
+                           "windup": 0.30, "cooldown": None, "kb_resist": 0.00, "barricade_tiles": 1,
+                           "hitbox": 0.85, "plank_time": 0.9, "coin_mult": 1.0},
+    "volatile_bomber":    {"hp": 45, "speed": 1.55, "damage": 9.0, "armor_pierce": 0.35, "attack_range": 1.5,
+                           "windup": 0.30, "cooldown": None, "kb_resist": 0.00, "barricade_tiles": 1,
+                           "hitbox": 0.85, "plank_time": 0.9, "coin_mult": 1.0},
+    "bat":                {"hp": 25, "speed": 1.05, "damage": 1.5, "armor_pierce": 0.00, "attack_range": 1.0,
+                           "windup": 0.20, "cooldown": 0.9, "kb_resist": 0.00, "barricade_tiles": 1,
+                           "hitbox": 0.7, "plank_time": 1.0, "coin_mult": 0.4},
+    "zigzag_bat":         {"hp": 25, "speed": 1.05, "damage": 1.5, "armor_pierce": 0.00, "attack_range": 1.0,
+                           "windup": 0.20, "cooldown": 0.9, "kb_resist": 0.00, "barricade_tiles": 1,
+                           "hitbox": 0.7, "plank_time": 1.0, "coin_mult": 0.4},
+    "hound":              {"hp": 45, "speed": 1.65, "damage": 0.5, "armor_pierce": 0.25, "attack_range": 1.2,
+                           "windup": 0.15, "cooldown": 1.5, "kb_resist": 0.10, "barricade_tiles": 1,
+                           "hitbox": 0.85, "plank_time": 1.0, "coin_mult": 1.0},
+}
+STANDIN_COOLDOWN = 1.0          # s: a stand-in whose own row has no cooldown (Bombers) attacks again after this
+
+# Combat (doc 03 §4)
+MELEE_HIT_LENIENCY = 0.3        # tiles: at the end of a wind-up the hit lands only within attack_range + this
+ATTACK_STRIKE_TIME = 0.15       # s the strike ("attack" state) lasts after the hit resolves (look only)
+DEATH_FADE_TIME = 0.5           # s a dead creature collapses and fades before it is removed (doc 12 B3)
+
+# Movement & crowds (doc 03 §4 body blocking, §5 pathfinding)
+CREATURE_ACCEL_TIME = 0.12      # s from standing to full speed
+CREATURE_TURN_RATE = 12.0       # radians / s the facing turns toward where it goes / its target
+SEPARATION_STRENGTH = 12.0      # tiles / s of push apart per tile two creatures overlap (soft: they may overlap)
+SEPARATION_MAX = 9.0            # tiles / s: cap on the summed push apart (above a Zombie's walk, so crowds spread)
+CREATURE_MAX = 200              # alive at once through `spawn` (stress tests; rounds have their own cap)
+CREATURE_SPAWN_SEARCH = 8       # tiles `spawn` looks for a free spot around the asked one
+CREATURE_SPAWN_SPREAD = 1.1     # `spawn n at=cursor`: spacing of the spiral the n creatures stand on (x diameter)
+
+# ==================================================================================================
+# FLOW  (plan §2.7, doc 00 §3) — the ground flow field and the spatial hash
+# ==================================================================================================
+FLOW_NODES_PER_FRAME = 3000     # tiles the field rebuild may visit per game step (= per frame at 1x), ~2 ms
+FLOW_DIRECT_RADIUS = 5.0        # tiles (edge to edge): closer than this with a clear walking line, steer straight
+WALK_CLEAR_MARGIN = 0.05        # tiles: the "clear walking line" test runs this far inside the creature's edges
+SPATIAL_CELL = 2.0              # tiles per spatial hash cell (>= the biggest creature hitbox diameter)
+MAP_CHANGES_KEPT = 64           # map changes (door opened...) remembered; a field further behind rebuilds its
+                                # neighbor arrays from scratch
 
 # Firing-lane dummy (doc 13 §13.5): a target that doesn't move or attack (knockback still pushes it).
 DUMMY_HP = 100                  # a round-1 Zombie
@@ -370,13 +505,14 @@ DEV_BUG_HASH_CHARS = 12         # length of the file hashes written in a bug rec
 DEV_MESSAGE_TIME = 6.0          # s a dev message (e.g. the F5 result) stays on screen
 DEV_FPS_SMOOTHING = 0.1         # FPS counter: weight of the newest frame
 DEV_RELOAD_SHOW_NAMES = 6       # changed names listed in the F5 message
+DEV_TOUR_EVERY = 1.5            # `tour`: game seconds per room
 DEV_DEFAULT_SEED = 1042         # match seed in test mode when no --seed / scenario seed is given
 DEV_LOG_FILES_KEEP = 40         # older dev/logs/*.log files are deleted
 DEV_CONSOLE_HISTORY_MAX = 300   # command lines kept in dev/console_history.txt
 DEV_CONSOLE_LINES_MAX = 600     # console scrollback lines
 DEV_CONSOLE_FREEZE = True       # the console pauses the game while open (`console_freeze off`)
 DEV_PANELS_DEFAULT = ("player",)    # panels shown at start (F4 hides / shows them all)
-DEV_LOG_TAIL_QUIET = ("weapon", "coins")   # kinds the on-screen log tail skips (shots, ledger) unless
+DEV_LOG_TAIL_QUIET = ("weapon", "coins", "creature")   # kinds the on-screen log tail skips (shots, ledger) unless
                                            # `log filter` names them; the log file always has everything
 # The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
 # The console too, so typing a command never uses up task time.
@@ -486,7 +622,7 @@ def load_checks():
     need(isinstance(DEV_PANELS_DEFAULT, tuple) and all(isinstance(p, str) for p in DEV_PANELS_DEFAULT),
          "DEV_PANELS_DEFAULT must be a tuple of panel names")
     # Automation and overlays (slice 2)
-    for name in ("DEV_SMOKE_TIMESCALE", "DEV_AUTOMATION_STEP"):
+    for name in ("DEV_SMOKE_TIMESCALE", "DEV_AUTOMATION_STEP", "DEV_TOUR_EVERY"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
     need(is_num(DEV_SMOKE_TIMESCALE) and DEV_TIMESCALE_MIN <= DEV_SMOKE_TIMESCALE <= DEV_TIMESCALE_MAX,
          "DEV_SMOKE_TIMESCALE must be inside the timescale limits")
@@ -603,10 +739,103 @@ def load_checks():
     for name in ("PLAYER_HANDS_MELEE", "PLAYER_HANDS_MELEE_LEFT", "WEAPON_ICON_SIZE"):
         v = g.get(name)
         need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (x, y) in tiles")
+    # Creatures, flow field, dev overlays (slice 5)
+    errors += check_enemies(ENEMIES)
+    for name in ("MELEE_HIT_LENIENCY", "STANDIN_COOLDOWN", "ATTACK_STRIKE_TIME", "DEATH_FADE_TIME",
+                 "CREATURE_ACCEL_TIME", "CREATURE_TURN_RATE", "SPATIAL_CELL", "CREATURE_SPAWN_SPREAD",
+                 "WINDUP_GLOW_SCALE", "WINDUP_FLASH_TIME", "INSPECT_PICK_SLACK", "CREATURE_DRAW_MARGIN", "PERF_GRAPH_MAX_MS",
+                 "PERF_TARGET_MS", "PERF_LOG_INTERVAL", "OVERLAY_FLOW_DIST_ZOOM"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("SEPARATION_STRENGTH", "SEPARATION_MAX", "FLOW_DIRECT_RADIUS", "DEATH_TOPPLE", "WALK_CLEAR_MARGIN"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("FLOW_NODES_PER_FRAME", "MAP_CHANGES_KEPT", "CREATURE_MAX", "STANDIN_FACING_PX", "STANDIN_FONT_SIZE", "CREATURE_SPAWN_SEARCH", "WINDUP_GLOW_LEVELS",
+                 "PROFILE_TOP"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    if isinstance(ENEMIES, dict) and not check_enemies(ENEMIES):
+        biggest = max(row["hitbox"] for row in ENEMIES.values())
+        need(is_num(SPATIAL_CELL) and SPATIAL_CELL >= biggest,
+             f"SPATIAL_CELL must be >= the biggest creature hitbox diameter ({biggest:g})")
+        need(PHYSICS_MAX_STEP < min(row["hitbox"] for row in ENEMIES.values()) / 2,
+             "PHYSICS_MAX_STEP must be smaller than the smallest creature hitbox radius (or moves could tunnel)")
+    need(is_int(OVERLAY_FLOW_ALPHA) and 0 <= OVERLAY_FLOW_ALPHA <= 255, "OVERLAY_FLOW_ALPHA must be 0-255")
+    need(isinstance(INSPECT_OFFSET, tuple) and len(INSPECT_OFFSET) == 2 and all(is_int(v) for v in INSPECT_OFFSET),
+         "INSPECT_OFFSET must be (x, y) in px")
+    need(isinstance(PERF_GRAPH_SIZE, tuple) and len(PERF_GRAPH_SIZE) == 2
+         and all(is_int(v) and v > 0 for v in PERF_GRAPH_SIZE), "PERF_GRAPH_SIZE must be (w, h) in px")
+    need(isinstance(CREATURE_RIGS, dict), "CREATURE_RIGS must be a dict of creature key -> rig sizes")
+    rig_pairs = ("body", "arm", "shoulder", "hands", "windup_pull")
+    rig_nums = ("head", "hands_uneven", "head_forward", "stride", "sway", "arm_bob", "arm_bob_phase",
+                "strike_reach", "knock_lean")
+    for key, rig in (CREATURE_RIGS.items() if isinstance(CREATURE_RIGS, dict) else ()):
+        if isinstance(ENEMIES, dict):
+            need(key in ENEMIES, f"CREATURE_RIGS[{key!r}]: no such creature in ENEMIES")
+        if not isinstance(rig, dict) or set(rig) != set(rig_pairs + rig_nums):
+            errors.append(f"CREATURE_RIGS[{key!r}] needs exactly: {', '.join(rig_pairs + rig_nums)}")
+            continue
+        for f in rig_pairs:
+            need(isinstance(rig[f], tuple) and len(rig[f]) == 2 and all(is_num(c) for c in rig[f]),
+                 f"CREATURE_RIGS[{key!r}][{f!r}] must be (x, y) in tiles")
+        for f in rig_nums:
+            need(is_num(rig[f]), f"CREATURE_RIGS[{key!r}][{f!r}] must be a number")
+        need(is_num(rig["head"]) and rig["head"] > 0 and is_num(rig["stride"]) and rig["stride"] > 0,
+             f"CREATURE_RIGS[{key!r}]: head and stride must be > 0")
+        need(all(is_num(c) and c > 0 for c in rig["body"] + rig["arm"]),
+             f"CREATURE_RIGS[{key!r}]: body and arm sizes must be > 0")
+    for name in ("OVERLAY_FLOW_COLOR", "OVERLAY_FLOW_ROOT_COLOR", "OVERLAY_FLOW_TEXT_COLOR", "OVERLAY_AI_COLOR",
+                 "OVERLAY_AI_RANGE_COLOR", "OVERLAY_AI_DIRECT_COLOR", "STANDIN_COLOR", "STANDIN_LABEL_COLOR",
+                 "STANDIN_FACING_COLOR"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
          "ROUNDS not found (design/04-rounds-list.py, or rounds_list.py next to the exe)")
+    return errors
+
+
+ENEMY_KEYS = ("zombie", "poison_zombie", "carrier_zombie", "baby_zombie", "spider", "web_spider",
+              "translucent_spider", "tank", "skeleton", "splasher", "bomb_skeleton", "volatile_bomber", "bat",
+              "zigzag_bat", "hound")     # doc 03 §1: the 14 spawnable creatures + the Baby Zombie
+
+
+def check_enemies(table):
+    """ENEMIES rows (doc 03 §7). Every key of ENEMY_KEYS must be there. Returns error strings."""
+    errors = []
+
+    def num(v, low=0.0, strict=False):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return ok and (v > low if strict else v >= low)
+
+    if not isinstance(table, dict):
+        return ["ENEMIES must be a dict of creature key -> stats"]
+    missing_keys = [k for k in ENEMY_KEYS if k not in table]
+    if missing_keys:
+        errors.append(f"ENEMIES is missing {', '.join(missing_keys)} (every creature key exists from slice 5)")
+    fields = ("hp", "speed", "damage", "armor_pierce", "attack_range", "windup", "cooldown", "kb_resist",
+              "barricade_tiles", "hitbox", "plank_time", "coin_mult")
+    for key, row in table.items():
+        where = f"ENEMIES[{key!r}]"
+        if not isinstance(row, dict):
+            errors.append(f"{where} must be a dict of stats")
+            continue
+        missing = [f for f in fields if f not in row]
+        if missing:
+            errors.append(f"{where} is missing {', '.join(missing)}")
+            continue
+        for f in ("hp", "speed", "damage", "attack_range", "windup", "hitbox", "plank_time"):
+            if not num(row[f], strict=True):
+                errors.append(f"{where}['{f}'] must be a number > 0")
+        if row["cooldown"] is not None and not num(row["cooldown"], strict=True):
+            errors.append(f"{where}['cooldown'] must be None (no cooldown) or a number > 0")
+        for f in ("armor_pierce", "kb_resist"):
+            if not (num(row[f]) and row[f] <= 1):
+                errors.append(f"{where}['{f}'] must be 0..1")
+        if not num(row["coin_mult"]):
+            errors.append(f"{where}['coin_mult'] must be a number >= 0")
+        if row["barricade_tiles"] not in (1, 2) or isinstance(row["barricade_tiles"], bool):
+            errors.append(f"{where}['barricade_tiles'] must be 1 or 2")
+        elif num(row["hitbox"], strict=True) and row["hitbox"] >= row["barricade_tiles"]:
+            errors.append(f"{where}['hitbox'] must be smaller than its barricade opening "
+                          f"({row['barricade_tiles']} tiles, doc 03 §7 hitbox clearance)")
     return errors
 
 

@@ -56,7 +56,8 @@ def targets(blocked, creatures, px: float, py: float, angle: float, arc_deg: flo
 
 def resolve(world, p, key: str, stats: dict, angle: float, swing_id: int) -> dict:
     """The swing lands now: hit every creature in the arc. Returns what happened (for the event)."""
-    candidates = [c for c in world.creatures if not c.dead]
+    reach = p.hitbox + stats["reach"] + world.max_creature_radius
+    candidates = [c for c in world.spatial.query(p.x, p.y, reach) if not c.dead]     # spatial hash
     hit_list = targets(world.map.blocks_melee, candidates, p.x, p.y, angle, stats["arc"], stats["reach"], p.hitbox)
     landed = []
     for c in hit_list:

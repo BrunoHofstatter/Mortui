@@ -4,11 +4,16 @@ Slice 0: baked map chunks, placeholder doors / gates / plank rows on top. Slice 
 surface, scaled once). Slice 3: the player through its part rig (render/rigs.py).
 Slice 4: creatures (the lane dummy: normal / hit flash / dead images made at load) and shot effects
 (render/effects.py, fed by events through the scene).
+Slice 5: creatures through their part rigs (render/rigs.CreatureRig, balance.CREATURE_RIGS) or, for keys
+whose art isn't built yet, a labeled stand-in circle; the wind-up glow (orange, additive, pre-rendered in
+WINDUP_GLOW_LEVELS steps) and the death fade (the rig is drawn into a scratch surface, darkened and faded).
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
 
 from __future__ import annotations
+
+import math
 
 import pygame
 
@@ -17,7 +22,7 @@ from mortui.render.assets import Assets
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
 from mortui.render.mapbake import MapChunks
-from mortui.render.rigs import PlayerRig
+from mortui.render.rigs import CreatureRig, PlayerRig
 from mortui.world.world import World
 
 
@@ -32,28 +37,73 @@ class Renderer:
         self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
         self.effects = Effects()
         self.creature_imgs: dict[str, tuple] = {}
+        self.rigs: dict[str, CreatureRig] = {}
+        self.standins: dict[str, tuple] = {}
+        self.glows: dict[str, list] = {}
+        self.creatures_drawn = 0
         self.load_creatures()
 
-    # Looks of the creatures that exist so far, with their hitbox radius (tiles) and dead tint.
-    def _creature_looks(self) -> dict[str, tuple[float, tuple]]:
-        return {balance.DUMMY_LOOK: (balance.DUMMY_HITBOX_RADIUS, balance.COLOR_DUMMY_DEAD_TINT)}
-
     def load_creatures(self) -> None:
-        """(normal, white flash, dead) per look, made now so nothing is rasterized during play."""
+        """Everything creatures need, made now so nothing is rasterized during play: the dummy's images
+        (normal, white flash, dead), a rig per key in CREATURE_RIGS, a labeled circle (normal, white) for
+        every other ENEMIES key (stand-ins), the wind-up glows."""
         self.creature_imgs = {}
         px = balance.TILE_PX
-        for look, (radius, tint) in self._creature_looks().items():
-            size = max(1, round(radius * 2 * px))
-            img = self.assets.image(look, (size, size))
-            white = img.copy()
-            white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
-            dead = img.copy()
-            dead.fill(tint, special_flags=pygame.BLEND_RGB_MULT)
-            self.creature_imgs[look] = (img, white, dead)
+        size = max(1, round(balance.DUMMY_HITBOX_RADIUS * 2 * px))
+        img = self.assets.image(balance.DUMMY_LOOK, (size, size))
+        white = img.copy()
+        white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
+        dead = img.copy()
+        dead.fill(balance.COLOR_DUMMY_DEAD_TINT, special_flags=pygame.BLEND_RGB_MULT)
+        self.creature_imgs[balance.DUMMY_LOOK] = (img, white, dead)
+        self.rigs = {key: CreatureRig(self.assets, key) for key in balance.CREATURE_RIGS if key in balance.ENEMIES}
+        self.standins = {}
+        self.glows = {}
+        for key, row in balance.ENEMIES.items():
+            r = row["hitbox"] / 2
+            if key not in self.rigs:
+                self.standins[key] = self._standin_images(key, r)
+            self.glows[key] = self._glow_images(r)
+
+    def _standin_images(self, key: str, r: float) -> tuple:
+        """A circle of the hitbox with the key written on it (plan 2.6: a labeled shape)."""
+        px = balance.TILE_PX
+        d = max(2, round(r * 2 * px))
+        label = self.assets.font("ui", balance.STANDIN_FONT_SIZE).render(key, True, balance.STANDIN_LABEL_COLOR)
+        w = max(d, label.get_width())
+        surf = pygame.Surface((w, d), pygame.SRCALPHA)
+        pygame.draw.circle(surf, balance.STANDIN_COLOR, (w // 2, d // 2), d // 2)
+        pygame.draw.circle(surf, balance.COLOR_OUTLINE, (w // 2, d // 2), d // 2, 1)
+        surf.blit(label, label.get_rect(center=(w // 2, d // 2)))
+        surf = surf.convert_alpha()
+        white = surf.copy()
+        white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
+        scratch = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
+        return surf, white, scratch
+
+    def _glow_images(self, r: float) -> list:
+        """Orange wind-up glow in WINDUP_GLOW_LEVELS brightness steps (RGB on black, drawn with ADD)."""
+        px = balance.TILE_PX
+        rad = max(2, round(r * balance.WINDUP_GLOW_SCALE * px))
+        cr, cg, cb = balance.COLOR_WINDUP_GLOW
+        levels = []
+        for lv in range(1, balance.WINDUP_GLOW_LEVELS + 1):
+            k = lv / balance.WINDUP_GLOW_LEVELS
+            surf = pygame.Surface((rad * 2, rad * 2))
+            for i in range(rad, 0, -1):
+                f = (1 - i / rad) * k
+                pygame.draw.circle(surf, (round(cr * f), round(cg * f), round(cb * f)), (rad, rad), i)
+            levels.append(surf.convert())
+        return levels
+
+    def cached_rotations(self) -> int:
+        return len(self.player_rig.cache) + sum(r.cached() for r in self.rigs.values())
 
     # Values that change how already-loaded images look: F5 clears the asset caches for them.
     _ASSET_NAMES = ("SVG_SCALE", "SHAPE_FALLBACK_COLOR", "FONT_FILES", "COLOR_OUTLINE")
-    _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX")
+    _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX", "ENEMIES",
+                       "CREATURE_RIGS", "RIG_ANGLE_STEP", "STANDIN_COLOR", "STANDIN_LABEL_COLOR", "COLOR_WINDUP_GLOW",
+                       "WINDUP_GLOW_SCALE", "WINDUP_GLOW_LEVELS", "STANDIN_FONT_SIZE", "STANDIN_FACING_PX")
 
     def refresh(self, changed: list[str]) -> None:
         """After F5: reload what was copied at creation. (Baked map values need a map reload.)"""
@@ -94,28 +144,101 @@ class Renderer:
         self.effects.draw(target, cam, self.world.time)
 
     def _draw_creatures(self, target: pygame.Surface, cam: Camera) -> None:
-        """Dead ones first (under the living), then by id. Only those on screen."""
+        """Dying ones first (under the living), then by id. Only those on screen."""
+        self.creatures_drawn = 0
         if not self.world.creatures:
             return
         px = balance.TILE_PX
         now = self.world.time
         w, h = target.get_size()
+        margin = balance.CREATURE_DRAW_MARGIN * px   # rigs and glows reach past the hitbox
+        ox, oy = cam.x, cam.y
+
+        def to_screen(x, y):
+            return x * px - ox, y * px - oy
+
         blits = []
         for c in sorted(self.world.creatures, key=lambda c: (not c.dead, c.id)):
-            imgs = self.creature_imgs.get(c.look)
-            if imgs is None:
+            sx, sy = to_screen(c.x, c.y)
+            if not (-margin < sx < w + margin and -margin < sy < h + margin):
                 continue
-            if c.dead:
-                img = imgs[2]
-            elif 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH:
-                img = imgs[1]
+            self.creatures_drawn += 1
+            if c.family == "dummy":
+                imgs = self.creature_imgs[balance.DUMMY_LOOK]
+                img = imgs[2] if c.dead else (imgs[1] if 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH
+                                              else imgs[0])
+                blits.append((img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)))
+                continue
+            rig = self.rigs.get(c.key)
+            if rig is None:
+                target.fblits(blits)
+                blits = []
+                self._standin(target, c, now, sx, sy)
+                continue
+            pose = rig.pose(c, now)
+            if pose["glow"] > 0:
+                target.fblits(blits)
+                blits = []
+                self._glow(target, c.key, pose["glow"], sx, sy)
+            if pose["dying"]:
+                target.fblits(blits)
+                blits = []
+                self._faded(target, rig.scratch, c, rig.blits, pose, sx, sy)
             else:
-                img = imgs[0]
-            sx, sy = cam.world_to_screen(c.x * px, c.y * px)
-            iw, ih = img.get_size()
-            if -iw < sx < w + iw and -ih < sy < h + ih:
-                blits.append((img, (sx - iw // 2, sy - ih // 2)))
+                blits.extend(rig.blits(c, pose, to_screen))
         target.fblits(blits)
+
+    def _glow(self, target, key: str, k: float, sx: float, sy: float) -> None:
+        levels = self.glows.get(key)
+        if not levels:
+            return
+        lv = max(1, min(len(levels), math.ceil(k * len(levels))))
+        g = levels[lv - 1]
+        target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                    special_flags=pygame.BLEND_RGB_ADD)
+
+    def _faded(self, target, scratch, c, make_blits, pose, sx, sy) -> None:
+        """A dying creature: drawn whole into the scratch surface, darkened, then blitted with its fade."""
+        scratch.fill((0, 0, 0, 0))
+        half_w, half_h = scratch.get_width() / 2, scratch.get_height() / 2
+        px = balance.TILE_PX
+        scratch.fblits(make_blits(c, pose, lambda x, y: ((x - c.x) * px + half_w, (y - c.y) * px + half_h)))
+        scratch.fill((*balance.COLOR_CREATURE_DEAD_TINT, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        scratch.set_alpha(pose["alpha"])
+        target.blit(scratch, (round(sx - half_w), round(sy - half_h)))
+        scratch.set_alpha(None)
+
+    def _standin(self, target, c, now, sx, sy) -> None:
+        """The labeled circle + a facing tick; glow on wind-ups, white on hits, fade when dying. Honors
+        `anim` like the rigs (timed states loop)."""
+        surf, white, scratch = self.standins[c.key]
+        px = balance.TILE_PX
+        state = c.anim or c.state
+        forced = c.anim is not None
+        flash = 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH
+        if state == "windup":
+            windup = c.stats["windup"]
+            since = (now % windup) if forced else now - (c.windup_start if c.windup_start is not None else now)
+            self._glow(target, c.key, min(1.0, max(0.0, since / windup)), sx, sy)
+            flash = flash or since < balance.WINDUP_FLASH_TIME
+        elif state == "hurt" and forced:
+            flash = (now % (2 * balance.CREATURE_HIT_FLASH)) < balance.CREATURE_HIT_FLASH
+        img = white if flash and state != "dying" else surf
+        top = (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)
+        if state == "dying":
+            t = (now % balance.DEATH_FADE_TIME) if forced else c.state_time
+            k = min(1.0, t / balance.DEATH_FADE_TIME)
+            scratch.fill((0, 0, 0, 0))
+            scratch.blit(img, (0, 0))
+            scratch.fill((*balance.COLOR_CREATURE_DEAD_TINT, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            scratch.set_alpha(round(255 * (1 - k)))
+            target.blit(scratch, top)
+            scratch.set_alpha(None)
+            return
+        target.blit(img, top)
+        r = c.hitbox * px
+        pygame.draw.line(target, balance.STANDIN_FACING_COLOR, (sx, sy),
+                         (sx + math.cos(c.facing) * r, sy + math.sin(c.facing) * r), balance.STANDIN_FACING_PX)
 
     def _draw_map_objects(self, target: pygame.Surface, cam: Camera) -> None:
         """Doors, gates and plank rows: drawn on top of the baked floor (they change during play)."""

@@ -69,10 +69,10 @@ class SceneLayer:
 
 def build_registry() -> Registry:
     """Every command of the game, with no window needed (the App and dev/validate.py both use this)."""
-    from mortui.devmode import console, devlayer, overlays, panels
-    from mortui.creatures import dummy
+    from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
+    from mortui.creatures import dummy, registry as creatures
     from mortui.scenes import match
-    from mortui.systems import economy, player
+    from mortui.systems import doors, economy, player
     from mortui.weapons import base as weapons
     reg = Registry()
     clock_mod.register_commands(reg)
@@ -89,6 +89,10 @@ def build_registry() -> Registry:
     economy.register_commands(reg)
     weapons.register_commands(reg)
     dummy.register_commands(reg)
+    creatures.register_commands(reg)
+    doors.register_commands(reg)
+    inspector.register_commands(reg)
+    perf.register_commands(reg)
     register_app_commands(reg)
     return reg
 
@@ -391,10 +395,14 @@ class App:
             self.input.dispatch(event)
         scene = self.scene
         steps = self.clock.advance(real_dt)
+        update_s = draw_s = 0.0
         if scene is not None:
+            t1 = time.perf_counter()
             self.clock.run_steps(steps, scene.update)
             scene.update_view(self.clock.last_dt)
+            t2 = time.perf_counter()
             scene.draw(self.screen.surface)
+            update_s, draw_s = t2 - t1, time.perf_counter() - t2
         work = time.perf_counter() - t0
         if self.auto_run is not None:
             for t in self.auto_run.due_shots(self.clock.game_time):
@@ -402,6 +410,7 @@ class App:
                 self.shot_requests.append((path, False))
         if self.dev is not None:
             self.dev.frame_stats(real_dt, work)
+            self.dev.perf.frame(real_dt, update_s, draw_s, work)
             self.dev.draw(self.screen.surface)
         self._take_shots()
         self.screen.present()
