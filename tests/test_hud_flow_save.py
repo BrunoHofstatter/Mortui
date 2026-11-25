@@ -293,5 +293,3 @@ def test_rounds_expect_uses_director_snapshot_not_preview_outcome():
     assert reg.run("rounds expect cleared 20", ctx_ok) == ["As expected: cleared 20."]
     assert reg.run("rounds expect round 20", ctx_ok) == ["As expected: round 20."]
     assert ctx_ok.errors == []
-
-
