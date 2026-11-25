@@ -19,6 +19,7 @@ class DevLayer:
         self.messages: list[tuple[str, tuple, float]] = []   # (text, color, real time it ends)
         self.fps = 0.0
         self.work_ms = 0.0
+        app.assets.font("ui", balance.FONT_SIZE_DEV)        # load now, not on the first frame
 
     # ---- input -----------------------------------------------------------------------------------
     def handle_event(self, event: pygame.event.Event) -> bool:
@@ -29,17 +30,28 @@ class DevLayer:
 
     def reload_balance(self) -> loader.ReloadResult:
         result = loader.reload_balance()
+        n = balance.DEV_RELOAD_SHOW_NAMES
+
+        def names(items):
+            return ", ".join(items[:n]) + (" ..." if len(items) > n else "")
+
         if not result.ok:
             self.message(f"F5 refused, old values kept. {result.error}", balance.COLOR_DEV_ERROR)
         else:
-            if result.changed:
-                shown = ", ".join(result.changed[:6]) + (" ..." if len(result.changed) > 6 else "")
-                self.message(f"balance reloaded: {len(result.changed)} changed ({shown})", balance.COLOR_DEV_OK)
-            else:
+            applied = [k for k in result.changed if k not in result.restart]
+            if applied:
+                self.message(f"balance reloaded: {len(applied)} changed ({names(applied)})", balance.COLOR_DEV_OK)
+            elif not result.restart:
                 self.message("balance reloaded: nothing changed", balance.COLOR_DEV_OK)
+            if result.needs_map:
+                self.message(f"baked into the map, shows after a restart: {names(result.needs_map)}",
+                             balance.COLOR_DEV_TEXT)
+            if result.restart:
+                self.message(f"needs a restart, old value kept: {names(result.restart)}", balance.COLOR_DEV_ERROR)
             if result.error:
                 self.message(result.error, balance.COLOR_DEV_ERROR)
-        print(f"[dev] reload balance: ok={result.ok} {result.error} changed={result.changed}")
+        print(f"[dev] reload balance: ok={result.ok} {result.error} changed={result.changed} "
+              f"restart={result.restart} needs_map={result.needs_map}")
         return result
 
     def message(self, text: str, color) -> None:

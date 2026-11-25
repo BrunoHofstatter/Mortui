@@ -21,8 +21,21 @@ class Renderer:
         self.assets = assets
         self.chunks = MapChunks(state)
         self.chunks_drawn = 0
+        self.marker = self._load_marker()
+
+    # Values that change how already-loaded images look: F5 clears the asset caches for them.
+    _ASSET_NAMES = ("SVG_SCALE", "SHAPE_FALLBACK_COLOR", "FONT_FILES", "COLOR_OUTLINE")
+
+    def _load_marker(self):
         size = balance.TEST_MARKER_TILES * balance.TILE_PX
-        self.marker = assets.image(balance.TEST_MARKER_LOOK, (size, size))   # loaded now, not during play
+        return self.assets.image(balance.TEST_MARKER_LOOK, (size, size))   # loaded now, not during play
+
+    def refresh(self, changed: list[str]) -> None:
+        """After F5: reload what was copied at creation. (Baked map values need a map reload.)"""
+        if any(name in changed for name in self._ASSET_NAMES):
+            self.assets.clear()
+        if any(name.startswith("TEST_MARKER_") for name in changed) or any(n in changed for n in self._ASSET_NAMES):
+            self.marker = self._load_marker()
 
     def draw(self, target: pygame.Surface, cam: Camera) -> None:
         target.fill(balance.COLOR_BACKGROUND)

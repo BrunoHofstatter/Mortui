@@ -31,6 +31,8 @@ class App:
         if test_mode:
             from mortui.devmode.devlayer import DevLayer
             self.dev = DevLayer(self)
+            for problem in self.screen.problems:
+                self.dev.message(problem, balance.COLOR_DEV_ERROR)
         self.push(MatchScene(self, scenario="sandbox"))
 
     # ---- scenes ----------------------------------------------------------------------------------
@@ -42,14 +44,20 @@ class App:
         self.scenes.append(scene)
 
     def pop(self):
-        return self.scenes.pop() if self.scenes else None
+        scene = self.scenes.pop() if self.scenes else None
+        if scene is not None:
+            scene.close()
+        return scene
 
     # ---- loop ------------------------------------------------------------------------------------
     def run(self) -> None:
-        while self.running:
-            real_dt = self.clock.tick(balance.FPS_CAP) / 1000.0
-            self.frame(real_dt)
-        pygame.quit()
+        try:
+            self.clock.tick()            # don't count the loading time as the first frame
+            while self.running:
+                real_dt = self.clock.tick(balance.FPS_CAP) / 1000.0
+                self.frame(real_dt)
+        finally:
+            pygame.quit()                # also on a crash, so the error box isn't hidden behind the window
 
     def frame(self, real_dt: float) -> None:
         """One frame: events, update (dt capped), draw, present."""
@@ -59,6 +67,7 @@ class App:
             if event.type == pygame.QUIT:
                 self.running = False
                 continue
+            self.screen.handle_event(event)
             if self.dev is not None and self.dev.handle_event(event):
                 continue
             if self.scene is not None:

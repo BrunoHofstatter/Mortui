@@ -31,9 +31,9 @@ class Camera:
         self.clamp()
 
     def clamp(self) -> None:
-        """Keep the screen center inside the map."""
-        self.x = min(max(self.x, -self.w / 2), self.world_w - self.w / 2)
-        self.y = min(max(self.y, -self.h / 2), self.world_h - self.h / 2)
+        """Keep the screen center inside the map (on its last pixel at most, so on its last tile)."""
+        self.x = min(max(self.x, -self.w / 2), self.world_w - 1 - self.w / 2)
+        self.y = min(max(self.y, -self.h / 2), self.world_h - 1 - self.h / 2)
 
     @property
     def center(self) -> tuple[float, float]:

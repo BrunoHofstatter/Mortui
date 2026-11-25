@@ -19,6 +19,9 @@ import os
 SCREEN_W = 1280                 # internal surface width (px)
 SCREEN_H = 720                  # internal surface height (px)
 WINDOW_SCALING = "sdl"          # "sdl" = pygame.SCALED (GPU letterbox) · "manual" = fallback (render/screen.py)
+WINDOW_SCALE_FILTER = "linear"  # "linear" (smooth) or "nearest" (sharp pixels) when the window isn't 1280x720
+WINDOW_MIN_W = 320              # smallest window the player can drag it to (px)
+WINDOW_MIN_H = 180
 FPS_CAP = 60                    # frame rate limit
 
 TILE_PX = 20                    # 1 tile = 20 px (doc 12 A2)
@@ -127,6 +130,18 @@ DEV_PERF_GRAPH_TIME = 5         # s
 DEV_SMOKE_TIME = 3              # s of game time per scenario in --smoke
 DEV_MESSAGE_TIME = 6.0          # s a dev message (e.g. the F5 result) stays on screen
 DEV_FPS_SMOOTHING = 0.1         # FPS counter: weight of the newest frame
+DEV_RELOAD_SHOW_NAMES = 6       # changed names listed in the F5 message
+
+
+# ==================================================================================================
+# Reload rules (F5, doc 13 §9)
+# ==================================================================================================
+# F5 keeps the OLD value of these until the game is restarted (window and map geometry).
+RESTART_ONLY = ("SCREEN_W", "SCREEN_H", "WINDOW_SCALING", "WINDOW_SCALE_FILTER", "TILE_PX", "CHUNK_TILES")
+# F5 takes these, but they are baked into the map chunks: they show after `reload map` (slice 1) or a restart.
+NEEDS_MAP_RELOAD = ("MAP_NAME", "COLOR_BACKGROUND", "COLOR_FLOOR", "COLOR_WALL", "COLOR_OUTLINE",
+                    "COLOR_CLOSET", "FLOOR_CHECKER", "OBSTACLE_TALL_DARKEN", "OBSTACLE_LOW_LIGHTEN",
+                    "OBSTACLE_OUTLINE_PX", "ROOM_TINTS", "ROOM_TINT_STRENGTH", "ROOM_TINT_STRENGTH_OVERRIDE")
 
 
 # ==================================================================================================
@@ -135,28 +150,65 @@ DEV_FPS_SMOOTHING = 0.1         # FPS counter: weight of the newest frame
 def load_checks():
     errors = []
 
+    g = globals()
+
     def need(cond, msg):
         if not cond:
             errors.append(msg)
 
-    need(SCREEN_W > 0 and SCREEN_H > 0 and SCREEN_W * 9 == SCREEN_H * 16, "SCREEN_W x SCREEN_H must be 16:9")
+    def is_int(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+
+    def is_num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    def is_rgb(v):
+        return isinstance(v, tuple) and len(v) == 3 and all(is_int(c) and 0 <= c <= 255 for c in v)
+
+    # Every COLOR_* value is an RGB tuple (a bad color would crash the next frame).
+    for name in sorted(k for k in g if k.startswith("COLOR_")):
+        need(is_rgb(g[name]), f"{name} must be an (r, g, b) tuple of whole numbers 0-255")
+    need(is_rgb(SHAPE_FALLBACK_COLOR), "SHAPE_FALLBACK_COLOR must be an (r, g, b) tuple")
+    # Whole numbers > 0 (pixel sizes, counts).
+    for name in ("SCREEN_W", "SCREEN_H", "WINDOW_MIN_W", "WINDOW_MIN_H", "TILE_PX", "CHUNK_TILES",
+                 "FONT_SIZE_TITLE", "FONT_SIZE_MESSAGE", "FONT_SIZE_UI", "FONT_SIZE_DEV", "TEXT_CACHE_MAX",
+                 "TEST_MARKER_TILES", "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("FLOOR_CHECKER", "OBSTACLE_OUTLINE_PX", "DEV_TEXT_MARGIN"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    # Numbers > 0.
+    for name in ("FPS_CAP", "SVG_SCALE", "CAMERA_FREE_SPEED", "CAMERA_SMOOTHING", "DEV_STEP_TIME",
+                 "DEV_SHOT_TRACE_TIME", "DEV_PERF_GRAPH_TIME", "DEV_SMOKE_TIME", "DEV_MESSAGE_TIME"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+
+    need(SCREEN_W * 9 == SCREEN_H * 16, "SCREEN_W x SCREEN_H must be 16:9")
+    need(WINDOW_MIN_W <= SCREEN_W and WINDOW_MIN_H <= SCREEN_H, "WINDOW_MIN_W/H must not be bigger than the screen")
     need(WINDOW_SCALING in ("sdl", "manual"), "WINDOW_SCALING must be 'sdl' or 'manual'")
-    need(FPS_CAP > 0, "FPS_CAP must be > 0")
-    need(TILE_PX > 0, "TILE_PX must be > 0")
-    need(CHUNK_TILES > 0, "CHUNK_TILES must be > 0")
-    need(0 <= ROOM_TINT_STRENGTH <= 1, "ROOM_TINT_STRENGTH must be 0..1")
+    need(WINDOW_SCALE_FILTER in ("linear", "nearest"), "WINDOW_SCALE_FILTER must be 'linear' or 'nearest'")
+    need(is_num(ROOM_TINT_STRENGTH) and 0 <= ROOM_TINT_STRENGTH <= 1, "ROOM_TINT_STRENGTH must be 0..1")
     for name, s in ROOM_TINT_STRENGTH_OVERRIDE.items():
-        need(0 <= s <= 1, f"ROOM_TINT_STRENGTH_OVERRIDE[{name!r}] must be 0..1")
+        need(is_num(s) and 0 <= s <= 1, f"ROOM_TINT_STRENGTH_OVERRIDE[{name!r}] must be 0..1")
         need(name in ROOM_TINTS, f"ROOM_TINT_STRENGTH_OVERRIDE names unknown room {name!r}")
     for name, rgb in ROOM_TINTS.items():
-        need(len(rgb) == 3 and all(0 <= c <= 255 for c in rgb), f"ROOM_TINTS[{name!r}] is not an RGB color")
-    need(set(FONT_FILES) == {"title", "message", "ui"}, "FONT_FILES needs exactly title, message, ui")
-    need(0 <= OBSTACLE_TALL_DARKEN <= 1 and 0 <= OBSTACLE_LOW_LIGHTEN <= 1, "obstacle shading must be 0..1")
-    need(SVG_SCALE > 0, "SVG_SCALE must be > 0")
-    need(CAMERA_FREE_SPEED > 0, "CAMERA_FREE_SPEED must be > 0")
-    need(CAMERA_FREE_FAST_MULT >= 1, "CAMERA_FREE_FAST_MULT must be >= 1")
-    need(0 < DT_CAP <= 0.25, "DT_CAP must be in (0, 0.25]")
-    need(0 < DEV_TIMESCALE_MIN <= 1 <= DEV_TIMESCALE_MAX, "timescale limits must surround 1")
+        need(is_rgb(rgb), f"ROOM_TINTS[{name!r}] must be an (r, g, b) tuple")
+    need(isinstance(FONT_FILES, dict) and set(FONT_FILES) == {"title", "message", "ui"}
+         and all(isinstance(v, str) for v in FONT_FILES.values()), "FONT_FILES needs exactly title, message, ui")
+    need(is_num(OBSTACLE_TALL_DARKEN) and 0 <= OBSTACLE_TALL_DARKEN <= 1, "OBSTACLE_TALL_DARKEN must be 0..1")
+    need(is_num(OBSTACLE_LOW_LIGHTEN) and 0 <= OBSTACLE_LOW_LIGHTEN <= 1, "OBSTACLE_LOW_LIGHTEN must be 0..1")
+    need(is_int(DEV_PANEL_ALPHA) and 0 <= DEV_PANEL_ALPHA <= 255, "DEV_PANEL_ALPHA must be a whole number 0-255")
+    need(is_num(DEV_FPS_SMOOTHING) and 0 < DEV_FPS_SMOOTHING <= 1, "DEV_FPS_SMOOTHING must be in (0, 1]")
+    need(isinstance(TEST_MARKER_LOOK, str) and TEST_MARKER_LOOK, "TEST_MARKER_LOOK must be a look key")
+    need(isinstance(MAP_NAME, str) and MAP_NAME, "MAP_NAME must be a map name")
+    need(is_num(CAMERA_FREE_FAST_MULT) and CAMERA_FREE_FAST_MULT >= 1, "CAMERA_FREE_FAST_MULT must be >= 1")
+    need(is_num(CAMERA_LOOKAHEAD) and 0 <= CAMERA_LOOKAHEAD <= 1, "CAMERA_LOOKAHEAD must be 0..1")
+    need(is_num(DT_CAP) and 0 < DT_CAP <= 0.25, "DT_CAP must be in (0, 0.25]")
+    need(is_num(DEV_TIMESCALE_MIN) and is_num(DEV_TIMESCALE_MAX)
+         and 0 < DEV_TIMESCALE_MIN <= 1 <= DEV_TIMESCALE_MAX, "timescale limits must surround 1")
+    need(len(DEV_TIMESCALE_PRESETS) > 0
+         and all(is_num(p) and DEV_TIMESCALE_MIN <= p <= DEV_TIMESCALE_MAX for p in DEV_TIMESCALE_PRESETS),
+         "DEV_TIMESCALE_PRESETS must be inside the timescale limits")
+    for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
+        need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
          "ROUNDS not found (design/04-rounds-list.py, or rounds_list.py next to the exe)")
     return errors

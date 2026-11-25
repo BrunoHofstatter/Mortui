@@ -8,7 +8,7 @@ from __future__ import annotations
 import pygame
 
 import balance
-from mortui.core import paths
+from mortui.core import loader, paths
 from mortui.data import texts
 from mortui.mapdata import MapData
 from mortui.render.camera import Camera
@@ -35,6 +35,15 @@ class MatchScene(Scene):
         if start is not None:
             cx, cy = start.center
             self.camera.center_on(cx * px, cy * px)
+        app.assets.font("title", balance.FONT_SIZE_TITLE)   # load now, not on the first frame
+        loader.add_refresh_hook(self._on_reload)
+
+    def _on_reload(self, changed: list[str]) -> None:
+        """F5: values this scene copied at creation."""
+        self.renderer.refresh(changed)
+
+    def close(self) -> None:
+        loader.remove_refresh_hook(self._on_reload)
 
     def update(self, dt: float) -> None:
         keys = pygame.key.get_pressed()

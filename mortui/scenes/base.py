@@ -19,5 +19,8 @@ class Scene:
     def draw(self, target: pygame.Surface) -> None:
         pass
 
+    def close(self) -> None:
+        """Called when the scene leaves the stack (unregister refresh hooks here)."""
+
     def debug_info(self) -> dict:
         return {}

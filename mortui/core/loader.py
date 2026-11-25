@@ -2,16 +2,19 @@
 
 - `load_balance()` runs once at start, BEFORE any mortui module that reads balance is imported, and
   puts the module into sys.modules["balance"] so `import balance` works everywhere.
-- `reload_balance()` (F5) loads the file on the side, runs its load_checks(), and only if everything
-  passes copies the new values INTO THE SAME module object. Then the refresh hooks run.
-  On any error the old values stay and the error (with its line) is returned.
+- `reload_balance()` (F5) runs the file on the side and its load_checks(). Only if both pass is the file
+  run again INSIDE THE SAME module object (so functions like load_checks see the live values and names
+  deleted from the file disappear). Names in balance.RESTART_ONLY keep their old value until a restart.
+  Then the refresh hooks run. On any error the old values stay and the error (with its line) is returned.
+- The source is always read and compiled fresh: no .pyc cache, so an edit is never missed and nothing
+  is written next to the exe.
 
 Pure module: no pygame.
 """
 
 from __future__ import annotations
 
-import importlib.util
+import builtins
 import os
 import sys
 import traceback
@@ -30,33 +33,38 @@ class BalanceError(Exception):
 @dataclass
 class ReloadResult:
     ok: bool
-    error: str = ""                                  # one readable message, with the line if known
-    changed: list[str] = field(default_factory=list)  # names whose value changed
+    error: str = ""                                    # one readable message, with the line if known
+    changed: list[str] = field(default_factory=list)   # names added, changed or removed (and applied)
+    restart: list[str] = field(default_factory=list)   # changed but kept old: need a restart
+    needs_map: list[str] = field(default_factory=list)  # applied, but baked into the map: need `reload map`
 
 
-def _public_values(module: types.ModuleType) -> dict:
-    return {k: v for k, v in vars(module).items()
-            if not k.startswith("_") and not isinstance(v, types.ModuleType) and not callable(v)}
-
-
-def _load_on_side(path: str) -> types.ModuleType:
-    """Execute balance.py as a fresh, unregistered module. Raises BalanceError with a readable message."""
-    spec = importlib.util.spec_from_file_location("balance_candidate", path)
-    if spec is None or spec.loader is None:
-        raise BalanceError(f"can't open {path}")
-    module = importlib.util.module_from_spec(spec)
+# ---- running the file ----------------------------------------------------------------------------
+def _compile(path: str) -> types.CodeType:
     try:
-        spec.loader.exec_module(module)
+        with open(path, "rb") as f:
+            source = f.read()
     except FileNotFoundError:
         raise BalanceError(f"file not found: {path}") from None
+    except OSError as e:
+        raise BalanceError(f"can't read {path}: {e}") from None
+    try:
+        return compile(source, path, "exec")
     except SyntaxError as e:
         line = f"line {e.lineno}: " if e.lineno else ""
         raise BalanceError(f"balance.py {line}{e.msg}") from None
+    except ValueError as e:  # e.g. null bytes
+        raise BalanceError(f"balance.py can't be read as Python: {e}") from None
+
+
+def _run(code: types.CodeType, namespace: dict, path: str) -> None:
+    """Run the file into `namespace`, then its load_checks(). Raises BalanceError with a readable message."""
+    try:
+        exec(code, namespace)
     except Exception as e:  # noqa: BLE001 - any crash inside the file is the file's fault
         raise BalanceError(f"balance.py {_line_of(e, path)}{type(e).__name__}: {e}") from None
-
-    checks = getattr(module, "load_checks", None)
-    if checks is None:
+    checks = namespace.get("load_checks")
+    if not callable(checks):
         raise BalanceError("balance.py has no load_checks() function")
     try:
         errors = list(checks())
@@ -65,7 +73,10 @@ def _load_on_side(path: str) -> types.ModuleType:
     if errors:
         more = f" (+{len(errors) - 1} more)" if len(errors) > 1 else ""
         raise BalanceError(f"balance.py check failed: {errors[0]}{more}")
-    return module
+
+
+def _new_namespace(path: str) -> dict:
+    return {"__name__": "balance", "__file__": path, "__builtins__": builtins}
 
 
 def _line_of(exc: BaseException, path: str) -> str:
@@ -82,11 +93,30 @@ def _same_file(a: str, b: str) -> bool:
         return False
 
 
+def _public_values(ns: dict) -> dict:
+    return {k: v for k, v in ns.items()
+            if not k.startswith("_") and not isinstance(v, types.ModuleType) and not callable(v)}
+
+
+def _file_names(ns: dict) -> list[str]:
+    return [k for k in ns if not (k.startswith("__") and k.endswith("__"))]
+
+
+# ---- public --------------------------------------------------------------------------------------
 def load_balance(path: str | None = None) -> types.ModuleType:
-    """First load. Registers the module as sys.modules['balance']. Raises BalanceError on failure."""
+    """First load. Registers the module as sys.modules['balance']. Raises BalanceError on failure.
+    If balance is already loaded, it is reloaded in place (never replaced: importers keep the same object)."""
     path = path or paths.BALANCE_FILE
-    module = _load_on_side(path)
-    module.__name__ = "balance"
+    live = sys.modules.get("balance")
+    if live is not None:
+        result = reload_balance(path)
+        if not result.ok:
+            raise BalanceError(result.error)
+        return live
+    module = types.ModuleType("balance")
+    ns = _new_namespace(path)
+    _run(_compile(path), ns, path)
+    module.__dict__.update(ns)
     sys.modules["balance"] = module
     return module
 
@@ -97,30 +127,54 @@ def reload_balance(path: str | None = None) -> ReloadResult:
     live = sys.modules.get("balance")
     if live is None:
         try:
-            load_balance(path)
-            return ReloadResult(True)
+            module = load_balance(path)
         except BalanceError as e:
             return ReloadResult(False, str(e))
+        result = ReloadResult(True, changed=sorted(_public_values(vars(module))))
+        _run_hooks(result)
+        return result
+
     try:
-        fresh = _load_on_side(path)
+        code = _compile(path)
+        _run(code, _new_namespace(path), path)         # on the side: nothing live is touched yet
     except BalanceError as e:
         return ReloadResult(False, str(e))
 
-    old = _public_values(live)
-    new_values = _public_values(fresh)
-    changed = sorted(k for k, v in new_values.items() if k not in old or old[k] != v)
-    # Copy everything (functions too, so load_checks stays in step with the values).
-    for k, v in vars(fresh).items():
-        if k.startswith("__"):
-            continue
-        setattr(live, k, v)
+    ns = live.__dict__
+    snapshot = dict(ns)
+    old_values = _public_values(snapshot)
+    for k in _file_names(ns):
+        del ns[k]
+    ns["__file__"] = path
+    try:
+        _run(code, ns, path)                           # again, inside the live module
+    except BalanceError as e:                          # can't normally happen (it just passed)
+        ns.clear()
+        ns.update(snapshot)
+        return ReloadResult(False, str(e))
+
+    restart = []
+    for name in snapshot.get("RESTART_ONLY", ()):
+        if name in old_values and ns.get(name) != old_values[name]:
+            ns[name] = old_values[name]
+            restart.append(name)
+    new_values = _public_values(ns)
+    changed = sorted({k for k, v in new_values.items() if k not in old_values or old_values[k] != v}
+                     | (old_values.keys() - new_values.keys()))
+    needs_map = [k for k in changed if k in ns.get("NEEDS_MAP_RELOAD", ())]
+    result = ReloadResult(True, changed=changed, restart=sorted(restart), needs_map=needs_map)
+    _run_hooks(result)
+    return result
+
+
+def _run_hooks(result: ReloadResult) -> None:
     errors = []
     for hook in list(_refresh_hooks):
         try:
-            hook(changed)
+            hook(result.changed)
         except Exception as e:  # noqa: BLE001 - a broken hook must not lose the reload
-            errors.append(f"{getattr(hook, '__qualname__', hook)}: {e}")
-    return ReloadResult(True, "; ".join(f"refresh hook failed: {m}" for m in errors), changed)
+            errors.append(f"refresh hook {getattr(hook, '__qualname__', hook)} failed: {e}")
+    result.error = "; ".join(errors)
 
 
 def add_refresh_hook(fn) -> None:

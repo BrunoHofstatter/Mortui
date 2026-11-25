@@ -15,7 +15,7 @@ Tile kinds (dynamic, one per tile):
 
 Tile -> rooms table (built at load, never from the raw letter at runtime):
     floor -> its room · `O`/`+` -> the room they sit in (flood from the floor) · walls -> every room
-    they touch (8 neighbors) · door / gate -> both rooms · plank and closet -> their barricade's room.
+    they touch (8 neighbors, doors / planks / closets included) · door / gate -> both rooms · plank and closet -> their barricade's room.
 
 Every change bumps `revision` (flow fields and caches compare it).
 """
@@ -74,25 +74,6 @@ class MapState:
                         rooms[j] = rooms[i]
                         queue.append(j)
 
-        # Walls: every room they touch (8 neighbors), from floor and obstacle tiles.
-        for i, k in enumerate(kinds):
-            if k != WALL_KIND:
-                continue
-            x, y = i % w, i // w
-            touched = set()
-            for dy in (-1, 0, 1):
-                ny = y + dy
-                if not 0 <= ny < self.height:
-                    continue
-                for dx in (-1, 0, 1):
-                    nx = x + dx
-                    if 0 <= nx < w and (dx or dy):
-                        j = ny * w + nx
-                        if kinds[j] in (FLOOR, TALL, LOW):
-                            touched.update(rooms[j])
-            if touched:
-                rooms[i] = tuple(sorted(touched))
-
         # Barricades: plank row + closet belong to the barricade's room.
         for obj in d.objects:
             if obj.type != "barricade":
@@ -118,6 +99,27 @@ class MapState:
                 if self.in_bounds(tx, ty):
                     kinds[ty * w + tx] = DOOR_CLOSED
                     rooms[ty * w + tx] = both
+
+        # Walls: every room they touch (8 neighbors): floor, obstacles, doors, planks and closets
+        # (so a wall beside a door counts as both of the door's rooms). Never from other walls.
+        for i, k in enumerate(kinds):
+            if k != WALL_KIND:
+                continue
+            x, y = i % w, i // w
+            touched = set()
+            for dy in (-1, 0, 1):
+                ny = y + dy
+                if not 0 <= ny < self.height:
+                    continue
+                for dx in (-1, 0, 1):
+                    nx = x + dx
+                    if 0 <= nx < w and (dx or dy):
+                        j = ny * w + nx
+                        if kinds[j] not in (WALL_KIND, OUTSIDE):
+                            touched.update(rooms[j])
+            if touched:
+                rooms[i] = tuple(sorted(touched))
+
 
     # ---- queries ---------------------------------------------------------------------------------
     def in_bounds(self, x: int, y: int) -> bool:

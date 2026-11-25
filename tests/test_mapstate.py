@@ -7,10 +7,20 @@ from mortui.mapdata import MapData
 from mortui.world import mapstate as ms
 
 
-@pytest.fixture(scope="module")
-def state():
+def _load():
     import balance
     return ms.MapState(MapData.load(paths.map_base(balance.MAP_NAME)))
+
+
+@pytest.fixture(scope="module")
+def state():
+    """Shared and read-only. Tests that change the map make their own (fresh_state)."""
+    return _load()
+
+
+@pytest.fixture
+def fresh_state():
+    return _load()
 
 
 def _letter(state, name):
@@ -33,7 +43,8 @@ def test_door_tiles_count_as_both_rooms(state):
         assert set(state.rooms_at(tx, ty)) == {a, b}
 
 
-def test_open_door_is_floor_and_bumps_revision(state):
+def test_open_door_is_floor_and_bumps_revision(fresh_state):
+    state = fresh_state
     door_id, obj = next(iter(state.doors.items()))
     rev = state.revision
     assert state.set_door_open(door_id, True)
@@ -77,3 +88,35 @@ def test_player_start_is_in_the_music_room(state):
     start = state.player_start()
     x, y, _w, _h = start.rect
     assert state.rooms_at(x, y) == (_letter(state, "Music Room"),)
+
+
+def test_walls_get_every_room_they_touch(state):
+    """A wall between two rooms (or beside a door) belongs to both (plan §2.3)."""
+    taxidermy, alchemy = _letter(state, "Taxidermy Room"), _letter(state, "Alchemy Lab")
+    for tile in ((44, 155), (44, 161)):                 # walls beside the Taxidermy-Alchemy door
+        assert state.kind(*tile) == ms.WALL_KIND
+        assert set(state.rooms_at(*tile)) == {taxidermy, alchemy}
+    for obj in state.doors.values():
+        both = set(state.rooms_at(*next(iter(obj.tiles()))))
+        x, y, w, h = obj.rect
+        ends = [(x - 1, y), (x + w, y)] if obj.rot % 2 == 0 else [(x, y - 1), (x, y + h)]
+        for t in ends:
+            if state.kind(*t) == ms.WALL_KIND:
+                assert both <= set(state.rooms_at(*t)), (obj.id, t)
+
+
+def test_no_wall_next_to_a_room_is_roomless(state):
+    for y in range(state.height):
+        for x in range(state.width):
+            if state.kind(x, y) != ms.WALL_KIND:
+                continue
+            near = [state.kind(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+            if ms.FLOOR in near:
+                assert state.rooms_at(x, y), (x, y)
+
+
+def test_out_of_bounds_is_outside(state):
+    for t in ((-1, 0), (0, -1), (state.width, 0), (0, state.height)):
+        assert state.kind(*t) == ms.OUTSIDE
+        assert state.rooms_at(*t) == ()
+        assert state.blocks_player(*t) and state.blocks_shots(*t)

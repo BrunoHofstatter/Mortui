@@ -99,14 +99,15 @@ class Assets:
         return font
 
     def text(self, role: str, size: int, value: str, color) -> pygame.Surface:
-        """Rendered text, cached until the value (or color / size) changes."""
+        """Rendered text, cached until the value (or color / size) changes.
+        Least recently used texts are dropped first, so fast-changing readouts never flush static texts."""
         cache_key = (role, size, value, tuple(color))
-        surf = self._texts.get(cache_key)
+        surf = self._texts.pop(cache_key, None)
         if surf is None:
-            if len(self._texts) >= balance.TEXT_CACHE_MAX:
-                self._texts.clear()
+            while len(self._texts) >= balance.TEXT_CACHE_MAX:
+                del self._texts[next(iter(self._texts))]
             surf = self.font(role, size).render(value, True, color)
-            self._texts[cache_key] = surf
+        self._texts[cache_key] = surf                       # (re)insert = most recently used
         return surf
 
     def clear(self) -> None:

@@ -79,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
         from mortui.app import App
         App(test_mode=args.test).run()
     except Exception:  # noqa: BLE001 - last line of defense, the exe has no console
+        import pygame
+        pygame.quit()                # close the window first, or it hides the error box
         _fatal("Mortui crashed:\n\n" + traceback.format_exc(), show_box=not args.hidden)
         return 1
     return 0

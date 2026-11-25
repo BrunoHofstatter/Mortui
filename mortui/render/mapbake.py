@@ -124,9 +124,9 @@ class MapChunks:
         """Blit the chunks on screen. Returns how many were drawn."""
         sw, sh = target.get_size()
         cp = self.chunk_px
-        c0, c1 = max(0, int(cam_x // cp)), min(self.cols - 1, int((cam_x + sw) // cp))
-        r0, r1 = max(0, int(cam_y // cp)), min(self.rows - 1, int((cam_y + sh) // cp))
-        ox, oy = round(cam_x), round(cam_y)
+        ox, oy = round(cam_x), round(cam_y)                 # same origin for culling and drawing
+        c0, c1 = max(0, ox // cp), min(self.cols - 1, (ox + sw - 1) // cp)
+        r0, r1 = max(0, oy // cp), min(self.rows - 1, (oy + sh - 1) // cp)
         blits = []
         for cy in range(r0, r1 + 1):
             for cx in range(c0, c1 + 1):
