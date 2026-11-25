@@ -13,10 +13,12 @@ from mortui.world.mapstate import MapState
 
 
 class World:
-    def __init__(self, mapstate: MapState, seed: int, clock: Clocks, events: EventBus, scenario: str = "sandbox"):
+    def __init__(self, mapstate: MapState, seed: int, clock: Clocks, events: EventBus, scenario: str = "sandbox",
+                 difficulty: str = "easy"):
         self.map = mapstate
         self.seed = int(seed)
         self.scenario = scenario
+        self.difficulty = difficulty            # "easy" | "hard" (rounds use it from slice 7)
         self.clock = clock
         self.events = events
         self.rng = Streams(self.seed, emit=self.emit)
@@ -33,4 +35,5 @@ class World:
         """One game step. Nothing moves on its own yet (systems arrive from slice 3)."""
 
     def debug_info(self) -> dict:
-        return {"seed": self.seed, "scenario": self.scenario, "map revision": self.map.revision}
+        return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
+                "map revision": self.map.revision}

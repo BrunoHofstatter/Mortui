@@ -146,23 +146,17 @@ def test_registering_twice_is_a_bug():
 
 def test_every_game_command_has_help():
     """The real registry (all slices' register_commands): every command has a help line."""
-    from mortui.app import App
-    r = Registry()
-    import mortui.core.clock as clock
-    import mortui.core.rng as rng
-    import mortui.devmode.console as console
-    import mortui.devmode.panels as panels
-    import mortui.scenes.match as match
-    from mortui.app import register_app_commands
-    for mod in (clock, rng, console, panels, match):
-        mod.register_commands(r)
-    register_app_commands(r)
-    assert App  # imported fine
+    from mortui.app import build_registry
+    r = build_registry()
     for name, cmd in r.commands.items():
         assert cmd.help, f"{name} has no help line"
     for name in ("freeze", "step", "timescale", "timescale next", "spike", "reload balance", "reload map",
-                 "reload assets", "cam free", "cam zoom", "cam follow", "window", "rng log", "console_freeze",
-                 "panel", "panels", "log", "log filter"):
+                 "reload assets", "reload scenarios", "cam free", "cam zoom", "cam follow", "window", "rng log",
+                 "console_freeze", "panel", "panels", "log", "log filter",
+                 # slice 2
+                 "scenario", "scenario list", "scenario load", "scenario reset", "overlay", "overlay list",
+                 "overlay clear", "hideall", "shot", "bug", "crash", "checks", "save show", "save set",
+                 "save reset"):
         assert name in r.commands, name
 
 
@@ -171,18 +165,10 @@ def test_dev_keys_file_loads_and_every_line_checks():
     """Load check for dev/scenarios.py -> DEV_KEYS: known keys, valid command lines."""
     import pygame
 
-    from mortui.app import register_app_commands
+    from mortui.app import build_registry
     from mortui.core import loader, paths
     from mortui.devmode.devlayer import parse_key
-    import mortui.core.clock as clock
-    import mortui.core.rng as rng
-    import mortui.devmode.console as console
-    import mortui.devmode.panels as panels
-    import mortui.scenes.match as match
-    r = Registry()
-    for mod in (clock, rng, console, panels, match):
-        mod.register_commands(r)
-    register_app_commands(r)
+    r = build_registry()
     keys = loader.load_data_file(paths.SCENARIOS_FILE, "dev/scenarios.py")["DEV_KEYS"]
     assert keys
     for name, line in keys.items():

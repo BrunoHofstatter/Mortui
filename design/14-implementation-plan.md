@@ -13,7 +13,7 @@ One line per slice. **Each thread reads this first and updates its own line last
 |---|---|:-:|:-:|---|---|
 | 0 | Foundations & build test | ★ | ✅ | 2026-11-25 | Reviewed by Neon + Astra, fixes applied. Checked by the user. Frame ~1.6–1.9 ms (headless, flying over the full map), startup ~1.5 s, exe folder 34.4 MB. Window: fractional scaling forced on through SDL (ctypes), min 320×180 |
 | 1 | Console & commands | ★ | ✅ | 2026-11-25 | 120 pytest green, checked headless and by the user. Frame work ~2.3 ms headless; exe folder 34.5 MB, runs `--test` from another folder. Dev keys now in `dev/scenarios.py` (F4–F8); `cam follow` refuses until the player exists (slice 3); Oswald has no arrow glyphs (→ ✗ ↓ show as boxes): use `->` in on-screen text |
-| 2 | Scenarios & automation | ★ | ☐ | | |
+| 2 | Scenarios & automation | ★ | ◐ | 2026-11-25 | Built, checks green; waiting for the user's check |
 | 3 | Player | ★ | ☐ | | |
 | 4 | Pistol, knife & firing lane | ★ | ☐ | | |
 | 5 | Zombie & flow field | ★ | ☐ | | |

@@ -2,6 +2,8 @@
 
 Slice 0: baked map chunks, placeholder doors / gates / plank rows on top, and the test marker (the test
 SVG through the look chain) at the player start. Slice 1: camera zoom (view surface, scaled once).
+Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
+through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
 
 from __future__ import annotations
@@ -38,16 +40,20 @@ class Renderer:
         if any(name.startswith("TEST_MARKER_") for name in changed) or any(n in changed for n in self._ASSET_NAMES):
             self.marker = self._load_marker()
 
-    def draw(self, target: pygame.Surface, cam: Camera) -> None:
+    def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
-        the camera's size, then scaled onto the target."""
+        the camera's size, then scaled onto the target. `overlays(view, cam)` draws on top of the world."""
         if cam.zoom == 1 and (cam.w, cam.h) == target.get_size():
             self._draw_world(target, cam)
+            if overlays is not None:
+                overlays(target, cam)
             return
         size = (cam.w, cam.h)
         if self._view is None or self._view.get_size() != size:
             self._view = pygame.Surface(size).convert()
         self._draw_world(self._view, cam)
+        if overlays is not None:
+            overlays(self._view, cam)
         pygame.transform.scale(self._view, target.get_size(), target)
 
     def _draw_world(self, target: pygame.Surface, cam: Camera) -> None:

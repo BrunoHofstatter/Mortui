@@ -2,15 +2,23 @@
 
 One frame:  events -> input router (console > dev keys > [menus later] > scene)
             -> clock.advance(real dt) -> scene.update(step) per game step (none while paused)
-            -> scene.update_view(real dt) (camera, works while frozen) -> draw -> dev layer -> present.
-The command registry is always present (scenarios, presentation and test mode use it); the console,
-dev keys, panels and the log file only exist in test mode.
+            -> scene.update_view(real dt) (camera, works while frozen) -> draw -> dev layer
+            -> screenshots asked for this frame -> present.
+The command registry and the scenario loader are always present (scenarios, presentation and test mode
+use them); the console, dev keys, overlays, panels and the log file only exist in test mode.
+
+Slice 2: every match starts through `start_match(scenario)`; test mode loads scenarios
+(`load_scenario`: checked, fresh match, setup run, overlays on); startup checks; automation
+(`--run --shots --quit --hidden --smoke`, fixed step, tick budgets, exit codes); screenshots; the bug
+record on a crash.
 """
 
 from __future__ import annotations
 
+import os
 import time
 import traceback
+from dataclasses import dataclass, field
 
 import pygame
 
@@ -19,13 +27,27 @@ from mortui import audio
 from mortui.core import clock as clock_mod
 from mortui.core import loader, paths
 from mortui.core import rng as rng_mod
+from mortui.core import save as save_mod
+from mortui.core import scenarios as sc_mod
 from mortui.core.clock import Clocks
-from mortui.core.commands import INT, Arg, CommandError, Registry
+from mortui.core.commands import Arg, CommandError, INT, REST, Registry, did_you_mean
 from mortui.core.events import EventBus, LogFile
 from mortui.core.input import InputRouter
+from mortui.core.scenarios import Scenario
 from mortui.data import texts
+from mortui.devmode import automation, bugrecord, checks
 from mortui.render.assets import Assets
 from mortui.render.screen import Screen
+
+
+@dataclass
+class AutoOptions:
+    """Automation flags (doc 13 §11). Present = the app runs fixed steps instead of real time."""
+    run: float = 0.0
+    shots: list[float] = field(default_factory=list)
+    quit: bool = False
+    smoke: bool = False
+    cmd: str = ""                 # --cmd: a command line run after the scenario loaded
 
 
 class SceneLayer:
@@ -45,26 +67,61 @@ class SceneLayer:
         return bool(scene is not None and scene.handle_event(event))
 
 
+def build_registry() -> Registry:
+    """Every command of the game, with no window needed (the App and dev/validate.py both use this)."""
+    from mortui.devmode import console, devlayer, overlays, panels
+    from mortui.scenes import match
+    reg = Registry()
+    clock_mod.register_commands(reg)
+    rng_mod.register_commands(reg)
+    sc_mod.register_commands(reg)
+    save_mod.register_commands(reg)
+    console.register_commands(reg)
+    panels.register_commands(reg)
+    overlays.register_commands(reg)
+    devlayer.register_commands(reg)
+    bugrecord.register_commands(reg)
+    match.register_commands(reg)
+    register_app_commands(reg)
+    return reg
+
+
 class App:
-    def __init__(self, test_mode: bool = False, seed: int | None = None, scenario: str = "sandbox"):
+    def __init__(self, test_mode: bool = False, seed: int | None = None, scenario: str | None = None,
+                 difficulty: str | None = None, auto: AutoOptions | None = None):
         pygame.init()
         self.test_mode = test_mode
         self.seed_override = seed
+        self.difficulty_override = difficulty
+        self.auto = auto
         self.screen = Screen(texts.GAME_TITLE)
         self.assets = Assets()
         self.frame_clock = pygame.time.Clock()
         self.clock = Clocks()
         self.events = EventBus(lambda: self.clock.game_time)
         self.input = InputRouter()
-        self.commands = Registry()
+        self.save = save_mod.Save()            # in memory; save.json arrives in slice 9 (never in test mode)
         self.scenes: list = []
         self.running = True
         self.frame_count = 0
+        self.exit_code = 0
         self.log_file: LogFile | None = None
         self.dev = None
+        self.scenarios: dict[str, Scenario] = {}
+        self.current_load: tuple = (sc_mod.DEFAULT_ID, None, None)   # (id, seed=, difficulty=) for F9
+        self.loading = False
+        self.commands_since_load: list[str] = []
+        self.errors: list[str] = []            # every `error` event: automation fails on any
+        self.startup_errors: list[str] = []
+        self.shot_requests: list[tuple[str, bool]] = []               # (path, announce) at the end of this frame
+        self.auto_run: automation.Run | None = None
+        self.bug_path: str | None = None
+        self._crash_next = False
         pygame.key.stop_text_input()           # text input only while the console is open
+        self.events.subscribe(self._on_error, kinds=("error",))
+        self.events.subscribe(self._on_cmd, kinds=("cmd",))
 
-        self._register_commands()
+        self.commands = build_registry()
         self.input.add_layer(SceneLayer(self))
         if test_mode:
             self.log_file = LogFile(paths.LOG_DIR)
@@ -73,31 +130,28 @@ class App:
             self.dev = DevLayer(self)
             for problem in self.screen.problems:
                 self.dev.problem(problem)
-            self.dev.load_keys()
-
-        from mortui.scenes.match import MatchScene
-        self.push(MatchScene(self, scenario=scenario, seed=self.match_seed()))
+            self.reload_dev_file()
+            self.startup_checks()
+            self._first_load(scenario or sc_mod.DEFAULT_ID)
+        else:
+            self.start_match(Scenario("play", "Play", "Normal play.", difficulty or sc_mod.DIFFICULTIES[0],
+                                      self.match_seed()))
 
     def match_seed(self) -> int:
-        """--seed, else the test default, else a fresh one (normal play; no global random)."""
+        """--seed, else a fresh one (normal play; no global random)."""
         if self.seed_override is not None:
             return self.seed_override
-        if self.test_mode:
-            return balance.DEV_DEFAULT_SEED
         return time.time_ns() % 1_000_000_000
 
-    # ---- commands --------------------------------------------------------------------------------
-    def _register_commands(self) -> None:
-        from mortui.devmode import console, panels
-        from mortui.scenes import match
-        reg = self.commands
-        clock_mod.register_commands(reg)
-        rng_mod.register_commands(reg)
-        console.register_commands(reg)
-        panels.register_commands(reg)
-        match.register_commands(reg)
-        register_app_commands(reg)
+    # ---- events ----------------------------------------------------------------------------------
+    def _on_error(self, ev) -> None:
+        self.errors.append(ev.text)
 
+    def _on_cmd(self, ev) -> None:
+        mark = "" if ev.data.get("ok", True) else "   (failed)"
+        self.commands_since_load.append(f"[{ev.time:8.3f}] {ev.data.get('source', '?')}: {ev.data.get('line', ev.text)}{mark}")
+
+    # ---- commands --------------------------------------------------------------------------------
     def run_command(self, line: str, source: str = "console") -> tuple[bool, list[str]]:
         """Check, then run a command line. Returns (ok, output lines). Never raises; logs a `cmd` event."""
         try:
@@ -149,31 +203,153 @@ class App:
         self.pop()
         self.push(scene)
 
-    def start_log(self, scenario: str, seed: int) -> None:
-        """A new match: a new log file (test mode) and both clocks back to 0."""
-        self.clock.reset_times()
+    # ---- matches & scenarios ---------------------------------------------------------------------
+    def start_match(self, sc: Scenario, view: tuple | None = None) -> None:
+        """THE way a match starts (the Play button will call it too, slice 9). A fresh match from
+        `difficulty` + `seed`: nothing of the previous one survives (doc 13 §5.2)."""
+        from mortui.scenes.match import MatchScene
+        try:
+            scene = MatchScene(self, sc, view=view)
+        except (OSError, ValueError, KeyError) as e:
+            raise CommandError(f"Match not started, the old one stays. Map files: {type(e).__name__}: {e}") from None
+        while self.scenes:
+            self.pop()
+        self.push(scene)
+        self.clock.reset_match()
+        self.commands_since_load = []
+        self.shot_requests.clear()
+        if self.dev is not None and view is None:      # `reload map` (keeps the view) keeps the overlays too
+            self.dev.overlays.on.clear()
+        self.start_log(sc)
+
+    def start_log(self, sc: Scenario) -> None:
+        """A new match: a new log file (test mode). The clocks were just reset."""
         if self.log_file is not None:
-            path = self.log_file.open(scenario, header=[
-                f"Mortui event log · scenario {scenario} · seed {seed} · "
+            path = self.log_file.open(sc.id, header=[
+                f"Mortui event log · scenario {sc.id} · seed {sc.seed} · {sc.difficulty} · "
                 f"{time.strftime('%Y-%m-%d %H:%M:%S')}"])
             if path is None and self.dev is not None:
                 self.dev.problem(self.log_file.error)
-        self.events.emit("dev", f"match start: scenario {scenario}, seed {seed}")
+        self.events.emit("dev", f"match start: scenario {sc.id}, seed {sc.seed}, {sc.difficulty}")
+
+    def load_scenario(self, sid: str, seed: int | None = None, difficulty: str | None = None,
+                      view: tuple | None = None) -> list[str]:
+        """Check every setup line, build a fresh match, run the setup, turn the overlays on.
+        A bad line runs nothing and keeps the old match (raises CommandError)."""
+        if self.loading:
+            raise CommandError("A scenario is loading already (a setup can't load a scenario).")
+        base = self.scenarios.get(sid)
+        if base is None and sid == sc_mod.DEFAULT_ID:
+            base = sc_mod.with_overrides(sc_mod.FALLBACK_SANDBOX, seed=balance.DEV_DEFAULT_SEED)
+        if base is None:
+            raise CommandError(did_you_mean(sid, list(self.scenarios), "scenario"))
+        sc = sc_mod.with_overrides(base, seed if seed is not None else self.seed_override,
+                                   difficulty or self.difficulty_override)
+        names = list(self._overlay_names())
+        self.loading = True
+        try:
+            result = sc_mod.load(sc, self.commands, self, overlay_names=names,
+                                 start_match=lambda s: self.start_match(s, view),
+                                 run_line=lambda line: self.run_command(line, source="scenario"),
+                                 overlays_on=self._overlays_on)
+        except sc_mod.ScenarioError as e:
+            self.events.emit("error", str(e))
+            raise CommandError(str(e)) from None
+        finally:
+            self.loading = False
+        self.current_load = (sid, seed, difficulty)
+        n = sum(1 for line in sc.setup if line.strip())
+        out = [f"Scenario '{sc.id}' loaded: {sc.name} ({sc.difficulty}, seed {sc.seed}), "
+               f"{result.ran}/{n} setup line(s) ran."]
+        if result.failed:
+            msg = f"Scenario '{sc.id}': setup stopped at {result.failed}"
+            self.events.emit("error", msg)
+            out.append(msg)
+        self.events.emit("dev", out[0])
+        return out
+
+    def reset_scenario(self, view: tuple | None = None) -> list[str]:
+        sid, seed, difficulty = self.current_load
+        return self.load_scenario(sid, seed=seed, difficulty=difficulty, view=view)
+
+    def _first_load(self, sid: str) -> None:
+        """Launch: the asked scenario, else `sandbox`, else the built-in empty sandbox. Test mode always starts."""
+        out: list[str] = []
+        for try_id in dict.fromkeys((sid, sc_mod.DEFAULT_ID)):
+            try:
+                out = self.load_scenario(try_id)
+                break
+            except CommandError as e:
+                self.dev.problem(str(e))
+        if not self.scenes:
+            self.start_match(sc_mod.with_overrides(sc_mod.FALLBACK_SANDBOX, seed=self.seed_override
+                                                   if self.seed_override is not None else balance.DEV_DEFAULT_SEED))
+        for line in out:
+            self.dev.console.print(line)
+
+    def _overlay_names(self):
+        from mortui.devmode.overlays import OVERLAYS
+        return OVERLAYS
+
+    def _overlays_on(self, names) -> None:
+        if self.dev is not None:
+            for name in names:
+                self.dev.overlays.set(name, True)
+
+    def reload_dev_file(self) -> list[str]:
+        """dev/scenarios.py: SCENARIOS + DEV_KEYS. Problems are shown; what is valid still loads."""
+        data, problems = checks.read_dev_file()
+        if data is not None:
+            self.scenarios, scenario_problems = sc_mod.parse_scenarios(data.get("SCENARIOS", {}))
+            problems += scenario_problems
+            for p in problems:
+                self.dev.problem(p)
+            problems += self.dev.load_keys(data.get("DEV_KEYS", {}))
+        else:
+            for p in problems:
+                self.dev.problem(p)
+        return problems
+
+    def startup_checks(self) -> list[str]:
+        """Doc 13 §2: map, balance.py, scenarios. Printed to the console; errors shown, the game still starts."""
+        report = checks.run_all(self.commands, self, scenarios=self.scenarios)
+        con = self.dev.console
+        con.print("Startup checks:", "ok")
+        for line in report.ok:
+            con.print("  " + line)
+        for line in report.warnings:
+            con.print("  warning: " + line)
+            self.events.emit("dev", f"startup check warning: {line}")
+        for line in report.errors:
+            self.dev.problem(f"startup check: {line}")
+        self.startup_errors = list(report.errors)
+        return report.errors
 
     # ---- loop ------------------------------------------------------------------------------------
-    def run(self) -> None:
+    def run(self) -> int:
+        """Run until the window closes (or automation ends). Returns the exit code."""
         try:
+            if self.auto is not None:
+                self._run_automation()
             self.frame_clock.tick()            # don't count the loading time as the first frame
             while self.running:
                 real_dt = self.frame_clock.tick(balance.FPS_CAP) / 1000.0
                 self.frame(real_dt)
+        except Exception:
+            if self.test_mode:
+                self.bug_path = bugrecord.write(self, "crash", traceback.format_exc())
+            raise
         finally:
             if self.log_file is not None:
                 self.log_file.close()
             pygame.quit()                      # also on a crash, so the error box isn't hidden behind the window
+        return self.exit_code
 
     def frame(self, real_dt: float) -> None:
-        """One frame: events, game steps (dt capped, paused time dropped), view, draw, present."""
+        """One frame: events, game steps (dt capped, paused time dropped), view, draw, shots, present."""
+        if self._crash_next:
+            self._crash_next = False
+            raise RuntimeError("Forced crash (the 'crash' command): testing the bug record.")
         t0 = time.perf_counter()
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -189,11 +365,127 @@ class App:
             scene.update_view(self.clock.last_dt)
             scene.draw(self.screen.surface)
         work = time.perf_counter() - t0
+        if self.auto_run is not None:
+            for t in self.auto_run.due_shots(self.clock.game_time):
+                path = os.path.join(paths.SCREENS_DIR, automation.shot_name(self.current_scenario_id(), t))
+                self.shot_requests.append((path, False))
         if self.dev is not None:
             self.dev.frame_stats(real_dt, work)
             self.dev.draw(self.screen.surface)
+        self._take_shots()
         self.screen.present()
         self.frame_count += 1
+
+    def current_scenario_id(self) -> str:
+        return getattr(self.scene, "scenario", None) or "match"
+
+    # ---- screenshots (F12, --shots) --------------------------------------------------------------
+    def request_shot(self, name: str | None = None) -> str:
+        """Saved at the end of this frame (everything drawn, before present). Returns the path."""
+        if name:
+            fname = name if name.lower().endswith(".png") else name + ".png"
+            path = os.path.join(paths.SCREENS_DIR, fname)
+        else:
+            path = os.path.join(paths.SCREENS_DIR, automation.shot_name(self.current_scenario_id(), self.clock.game_time))
+            stem, n = path[:-4], 2
+            while os.path.exists(path) or any(p == path for p, _ in self.shot_requests):
+                path, n = f"{stem}-{n}.png", n + 1
+        self.shot_requests.append((path, True))
+        return path
+
+    def _take_shots(self) -> None:
+        if not self.shot_requests:
+            return
+        requests, self.shot_requests = self.shot_requests, []
+        if paths.ensure_dir(paths.SCREENS_DIR) is None:
+            self.events.emit("error", f"can't write screenshots: {paths.SCREENS_DIR}")
+            return
+        for path, announce in requests:
+            try:
+                pygame.image.save(self.screen.surface, path)
+            except (pygame.error, OSError) as e:
+                self.events.emit("error", f"screenshot not saved ({path}): {e}")
+                continue
+            rel = os.path.relpath(path, paths.ROOT)
+            self.events.emit("dev", f"screenshot {rel}")
+            if announce and self.dev is not None:
+                self.dev.message(f"Screenshot saved: {rel}", balance.COLOR_DEV_OK)
+
+    # ---- automation (doc 13 §11) -----------------------------------------------------------------
+    def _drive(self, run: automation.Run) -> bool:
+        """Fixed-step frames until the run's game time (and its shots) are done. False = budget ran out."""
+        self.auto_run = run
+        try:
+            while self.running:
+                self.frame(balance.DEV_AUTOMATION_STEP)
+                gt = self.clock.game_time
+                if not run.tick(gt, self.clock.owner_list(), self.clock.timescale):
+                    self.events.emit("error", run.failure)
+                    return False
+                if run.finished(gt):
+                    return True
+            return False
+        finally:
+            self.auto_run = None
+
+    def _report(self, line: str, kind: str = "dev") -> None:
+        print(line, flush=True)
+        self.events.emit(kind, line)
+
+    def _run_automation(self) -> None:
+        opts = self.auto
+        if opts.smoke:
+            self._run_smoke()
+            return
+        if opts.cmd:
+            ok, out = self.run_command(opts.cmd, source="--cmd")
+            for line in out:
+                self._report(f"--cmd: {line}", "dev" if ok else "error")
+        sid = self.current_scenario_id()
+        run = automation.Run(sid, opts.run, opts.shots, timescale=self.clock.timescale)
+        ok = self._drive(run)
+        shots = [os.path.relpath(os.path.join(paths.SCREENS_DIR, automation.shot_name(sid, t)), paths.ROOT)
+                 for t in run.taken]
+        good = ok and not self.errors
+        self._report(f"AUTOMATION {'OK' if good else 'FAILED'}: scenario {sid}, game time "
+                     f"{self.clock.game_time:.2f} s, {run.frames} frames, {len(self.errors)} error(s)"
+                     + (f", shots: {', '.join(shots)}" if shots else ""))
+        for err in self.errors[:balance.DEV_LOG_TAIL]:
+            print("  error: " + err.splitlines()[0], flush=True)
+        if self.log_file is not None and self.log_file.path:
+            print(f"  log: {os.path.relpath(self.log_file.path, paths.ROOT)}", flush=True)
+        if opts.quit:
+            self.exit_code = 0 if good else 1
+            self.running = False
+
+    def _run_smoke(self) -> None:
+        results = []
+        for sid in list(self.scenarios):
+            before = len(self.errors)
+            ok, note = True, ""
+            try:
+                self.load_scenario(sid)
+                self.clock.set_timescale(balance.DEV_SMOKE_TIMESCALE)
+                ok = self._drive(automation.Run(sid, balance.DEV_SMOKE_TIME, timescale=self.clock.timescale))
+            except CommandError as e:
+                ok, note = False, str(e)
+            except Exception as e:  # noqa: BLE001 - one broken scenario must not stop the smoke test
+                path = bugrecord.write(self, f"smoke crash in {sid}", traceback.format_exc())
+                rel = os.path.relpath(path, paths.ROOT) if path else "not written"
+                ok, note = False, f"crashed: {type(e).__name__}: {e} (bug record {rel})"
+                self.events.emit("error", f"smoke: {sid} {note}")
+            new = self.errors[before:]
+            if new:
+                ok = False
+                note = note or new[0].splitlines()[0]
+            results.append(automation.SmokeResult(sid, ok, note))
+            if not self.running:
+                break
+        ok, lines = automation.smoke_report(results, self.startup_errors)
+        for line in lines:
+            self._report(line)
+        self.exit_code = 0 if ok else 1
+        self.running = False
 
 
 # ---- app commands --------------------------------------------------------------------------------
@@ -232,17 +524,29 @@ def register_app_commands(reg) -> None:
         scene = ctx.scene
         if scene is not None and hasattr(scene, "reload_assets"):
             scene.reload_assets()
+        if ctx.dev is not None:
+            ctx.dev.overlays.clear_caches()
         problems = ctx.assets.errors
         return ["Art and fonts reloaded; rotation and text caches cleared."] + [f"problem: {p}" for p in problems]
 
     def reload_scenarios(ctx):
         dev = ctx.require_dev()
-        problems = dev.load_keys()
-        n = len(dev.keys.bindings)
-        out = [f"dev/scenarios.py reloaded: {n} dev keys bound."]
-        if problems:
-            out.append(f"{len(problems)} problem(s), see above.")
+        problems = ctx.reload_dev_file()
+        bad = 0
+        for sc in ctx.scenarios.values():
+            errors = sc_mod.check(sc, ctx.commands, ctx, ctx._overlay_names())
+            bad += bool(errors)
+            for err in errors:
+                dev.problem(f"scenario '{sc.id}': {err}")
+        out = [f"dev/scenarios.py reloaded: {len(ctx.scenarios)} scenario(s), {len(dev.keys.bindings)} dev keys bound."]
+        if problems or bad:
+            out.append(f"{len(problems) + bad} problem(s), see above. F9 / 'scenario reset' uses the new setup.")
         return out
+
+    def checks_(ctx):
+        ctx.require_dev()
+        errors = ctx.startup_checks()
+        return f"Checks done: {len(errors)} error(s) (see above)." if errors else "Checks done: no errors."
 
     def window(ctx, w=None, h=None):
         scr = ctx.screen
@@ -258,6 +562,15 @@ def register_app_commands(reg) -> None:
         ctx.running = False
         return "Quitting."
 
+    def shot(ctx, name=None):
+        path = ctx.request_shot(name)
+        return f"Screenshot at the end of this frame: {os.path.relpath(path, paths.ROOT)}"
+
+    def crash(ctx):
+        ctx.require_dev()
+        ctx._crash_next = True
+        return "The next frame crashes on purpose (bug record in dev/logs, exit code 1)."
+
     def min_w(v):
         return None if v >= balance.WINDOW_MIN_W else f"must be at least {balance.WINDOW_MIN_W}"
 
@@ -270,8 +583,12 @@ def register_app_commands(reg) -> None:
 
     reg.add("reload balance", reload_balance, help="reload balance.py; on an error the old values stay (F5)")
     reg.add("reload assets", reload_assets, help="art and fonts again; clears the rotation and text caches")
-    reg.add("reload scenarios", reload_scenarios, help="dev/scenarios.py again (dev keys)")
+    reg.add("reload scenarios", reload_scenarios, help="dev/scenarios.py again (scenarios and dev keys)")
+    reg.add("checks", checks_, help="run the startup checks again (map, balance.py, scenarios, dev keys)")
     reg.add("window", window, args=[Arg("w", INT, optional=True, check=min_w), Arg("h", INT, optional=True, check=min_h)],
             help="show or resize the window (black-bar tests)", example="window 1000 700")
+    reg.add("shot", shot, args=[Arg("name", REST, optional=True, help="file name in dev/screens (default: scenario + game time)")],
+            help="save a screenshot of the 1280x720 picture (F12)", example="shot")
+    reg.add("crash", crash, help="crash the game on purpose next frame (tests the bug record)")
     reg.add("quit", quit_, help="close the game")
     reg.add("audio", audio_show, help="sound system state (a silent stub until slice 10)")

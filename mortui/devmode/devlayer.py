@@ -1,5 +1,6 @@
-"""The dev layer (test mode only, doc 13): console, panels + event log tail, dev keys, watermark, FPS,
-and short messages for dev-key results.
+"""The dev layer (test mode only, doc 13): console, panels + event log tail, dev keys, overlays, watermark,
+FPS, and short messages for dev-key results. F10 (`hideall`) hides every diagnostic (overlays, panels,
+log tail, watermark, FPS, messages) to see exactly what the player sees; the console still opens.
 
 Input: the console is the top input layer (modal while open); the dev keys come right after it, so
 they work whenever the console is closed. Each dev key runs a COMMAND LINE from dev/scenarios.py ->
@@ -13,8 +14,10 @@ import time
 import pygame
 
 import balance
-from mortui.core import loader, paths
+from mortui.core import loader
+from mortui.core.commands import ONOFF, Arg
 from mortui.devmode.console import OK, Console
+from mortui.devmode.overlays import Overlays
 from mortui.devmode.panels import Panels
 
 _MODS = {"shift": pygame.KMOD_SHIFT, "ctrl": pygame.KMOD_CTRL, "alt": pygame.KMOD_ALT}
@@ -33,6 +36,31 @@ def parse_key(name: str) -> tuple[int, frozenset[str]]:
     return code, frozenset(m.lower() for m in mods)
 
 
+def check_keys(keys, registry, ctx) -> tuple[dict, list[str]]:
+    """DEV_KEYS -> (bindings, problems). Also used by dev/validate.py (with ctx=None)."""
+    if not isinstance(keys, dict):
+        return {}, ["dev/scenarios.py: DEV_KEYS must be a dict of key name -> command line"]
+    bindings, problems = {}, []
+    for name, line in keys.items():
+        try:
+            code, mods = parse_key(str(name))
+        except ValueError as e:
+            problems.append(f"DEV_KEYS[{name!r}]: {e}")
+            continue
+        if code in (pygame.K_F1,) or pygame.key.name(code) in ("`", "~"):
+            problems.append(f"DEV_KEYS[{name!r}]: that key opens the console")
+            continue
+        err = registry.check(str(line), ctx) if isinstance(line, str) else "must be a command line (text)"
+        if err:
+            problems.append(f"DEV_KEYS[{name!r}] = {line!r}: {err}")
+            continue
+        if (code, mods) in bindings:
+            problems.append(f"DEV_KEYS[{name!r}]: the same key is bound twice")
+            continue
+        bindings[(code, mods)] = (str(name), line)
+    return bindings, problems
+
+
 class DevKeys:
     """Input layer: dev keys -> command lines. Never open, always listening."""
     name = "devkeys"
@@ -46,31 +74,9 @@ class DevKeys:
     def is_open(self) -> bool:
         return False
 
-    def load(self, app) -> list[str]:
-        """(Re)read DEV_KEYS from dev/scenarios.py. Returns problems; bad keys are skipped, the rest bind."""
-        problems = []
-        try:
-            data = loader.load_data_file(paths.SCENARIOS_FILE, "dev/scenarios.py")
-        except loader.DataFileError as e:
-            return [f"dev keys not loaded: {e}"]
-        keys = data.get("DEV_KEYS")
-        if not isinstance(keys, dict):
-            return ["dev/scenarios.py: DEV_KEYS must be a dict of key name -> command line"]
-        bindings = {}
-        for name, line in keys.items():
-            try:
-                code, mods = parse_key(str(name))
-            except ValueError as e:
-                problems.append(f"DEV_KEYS[{name!r}]: {e}")
-                continue
-            if code in (pygame.K_F1,) or pygame.key.name(code) in ("`", "~"):
-                problems.append(f"DEV_KEYS[{name!r}]: that key opens the console")
-                continue
-            err = app.commands.check(str(line), app) if isinstance(line, str) else "must be a command line (text)"
-            if err:
-                problems.append(f"DEV_KEYS[{name!r}] = {line!r}: {err}")
-                continue
-            bindings[(code, mods)] = (str(name), line)
+    def load(self, app, keys) -> list[str]:
+        """Bind DEV_KEYS (from dev/scenarios.py). Returns problems; bad keys are skipped, the rest bind."""
+        bindings, problems = check_keys(keys, app.commands, app)
         self.bindings = bindings
         return problems
 
@@ -92,9 +98,11 @@ class DevLayer:
         self.messages: list[tuple[str, tuple, float]] = []   # (text, color, real time it ends)
         self.fps = 0.0
         self.work_ms = 0.0
+        self.hidden = False                                  # F10: every diagnostic hidden
         app.assets.font("ui", balance.FONT_SIZE_DEV)        # load now, not on the first frame
         self.console = Console(app)
         self.panels = Panels(app)
+        self.overlays = Overlays(app)
         self.keys = DevKeys(self)
         app.input.add_layer(self.console, 0)
         app.input.add_layer(self.keys, 1)
@@ -107,12 +115,20 @@ class DevLayer:
             self.console.set_freeze(balance.DEV_CONSOLE_FREEZE)
         if "DEV_PANELS_DEFAULT" in changed:
             self.panels.on = {n for n in self.panels.funcs if n in balance.DEV_PANELS_DEFAULT}
+        if any(n.startswith("OVERLAY_") or n in ("TILE_PX", "CHUNK_TILES") for n in changed):
+            self.overlays.clear_caches()
 
-    def load_keys(self) -> list[str]:
-        problems = self.keys.load(self.app)
+    def load_keys(self, keys) -> list[str]:
+        problems = self.keys.load(self.app, keys)
         for p in problems:
             self.problem(p)
         return problems
+
+    def world_overlay_drawer(self, scene):
+        """The renderer's `overlays` callable for this frame, or None (nothing on, or F10)."""
+        if self.hidden or not self.overlays.on:
+            return None
+        return lambda target, cam: self.overlays.draw_world(target, cam, scene)
 
     def problem(self, text: str) -> None:
         """A startup / reload problem: console (red), event log, and a message on screen."""
@@ -138,6 +154,10 @@ class DevLayer:
         self.work_ms = (1 - a) * self.work_ms + a * work_s * 1000.0
 
     def draw(self, target: pygame.Surface) -> None:
+        if self.hidden:
+            self.console.draw(target)
+            return
+        self.overlays.draw_screen(target)
         assets = self.app.assets
         size = balance.FONT_SIZE_DEV
         m = balance.DEV_TEXT_MARGIN
@@ -146,7 +166,7 @@ class DevLayer:
         scene = self.app.scene
         world = getattr(scene, "world", None)
         scenario = getattr(scene, "scenario", "-")
-        seed = f" · seed {world.seed}" if world is not None else ""
+        seed = f" · seed {world.seed} · {world.difficulty}" if world is not None else ""
         mark = assets.text("ui", size, f"TEST{seed} · {scenario}", balance.COLOR_DEV_TEXT)
         target.blit(mark, mark.get_rect(midtop=(sw // 2, m // 2)))
 
@@ -175,3 +195,16 @@ class DevLayer:
             y += box.height + m // 2
 
         self.console.draw(target)
+
+
+# ---- commands ------------------------------------------------------------------------------------
+def register_commands(reg) -> None:
+    def hideall(ctx, state=None):
+        dev = ctx.require_dev()
+        dev.hidden = (not dev.hidden) if state is None else state == "on"
+        if dev.hidden:
+            return "Every diagnostic hidden: you see what the player sees (F10 again to show them)."
+        return "Diagnostics shown."
+
+    reg.add("hideall", hideall, args=[Arg("state", ONOFF, optional=True)],
+            help="hide every overlay, panel, the watermark and the log tail (F10)", example="hideall")

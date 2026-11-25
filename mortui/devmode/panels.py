@@ -2,7 +2,7 @@
 
 Panels are text blocks on the LEFT side. F4 shows / hides them all; `panel <name> [on|off]` one of them.
 Each panel is a function app -> dict (label -> value) or list of lines. Slices add their own panels
-(`player`, `weapons`, `round`...) with `Panels.add`.
+(`player`, `weapons`, `round`...) to PANELS (static names, so scenarios can be checked without a game).
 The log tail shows the last DEV_LOG_TAIL events under the panels: `log on|off`, `log filter <kinds>`.
 """
 
@@ -22,12 +22,13 @@ class Panels:
         self.app = app
         self.funcs: dict[str, callable] = {}
         self.on: set[str] = set()
+        for name, fn in PANELS.items():
+            self.add(name, fn)
         self.all_on = True
         self.log_on = True
         self.log_kinds: set[str] | None = None            # None = every kind
         self.tail: deque[Event] = deque(maxlen=balance.DEV_LOG_TAIL)
         app.events.subscribe(self._on_event)
-        self.add("clock", _clock_panel)
 
     def add(self, name: str, fn) -> None:
         self.funcs[name] = fn
@@ -99,11 +100,29 @@ def _clock_panel(app) -> dict:
     return info
 
 
+def _match_panel(app) -> dict:
+    scene = app.scene
+    world = getattr(scene, "world", None)
+    if world is None:
+        return {"match": "none"}
+    sc = getattr(scene, "scenario_info", None)
+    info = {"scenario": sc.id if sc else "-", "seed": world.seed, "difficulty": world.difficulty,
+            "commands since load": len(app.commands_since_load)}
+    forced = world.rng.forced_list()
+    info["forced results"] = "; ".join(forced) if forced else "-"
+    info["save"] = "in memory" if app.save.in_memory else "save.json"
+    return info
+
+
+# name -> fn(app). The order here is the order on screen.
+PANELS = {"clock": _clock_panel, "match": _match_panel}
+
+
 # ---- commands ------------------------------------------------------------------------------------
 def register_commands(reg) -> None:
     def panel_names(ctx):
         dev = getattr(ctx, "dev", None)
-        return list(dev.panels.funcs) if dev is not None else []
+        return list(dev.panels.funcs) if dev is not None else list(PANELS)
 
     def panel(ctx, name, state=None):
         p = ctx.require_dev().panels

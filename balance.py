@@ -7,7 +7,7 @@ Rules (CLAUDE.md, doc 00 §3):
 - In the exe this file sits next to Mortui.exe as plain text, so it can be edited without rebuilding.
 - Keep it plain Python: builtins and `os` only (the exe has no extra modules for this file).
 
-Sections: VISUALS · CAMERA · MAP · ROUNDS · DEV · load checks.
+Sections: VISUALS · CAMERA · MAP · ROUNDS · DEV · SAVE · load checks.
 More sections (PLAYER, KNIFE, ARMOR, WEAPONS, ENEMIES, ...) arrive with their slices.
 """
 
@@ -93,6 +93,42 @@ COLOR_DEV_PANEL_TITLE = (0xC3, 0x9A, 0x4C)
 COLOR_DEV_LOG = (175, 170, 160)         # event log tail
 DEV_PANEL_WIDTH = 300                   # px, left side panels and the event log tail
 
+# Dev overlays (doc 13 §6.1): drawn in the world by the renderer, test mode only
+OVERLAY_FONT_SIZE = 11                  # tile letters and object labels
+OVERLAY_TILE_ALPHA = 90                 # 0-255, `tiles` overlay fill
+OVERLAY_TILE_COLORS = {                 # `tiles` overlay: one color per tile kind (world/mapstate.py)
+    "wall": (150, 150, 160),
+    "tall": (230, 70, 60),              # `O`: blocks walking and shots
+    "low": (90, 210, 110),              # `+`: blocks walking, shots pass over
+    "door_closed": (240, 160, 40),
+    "door_open": (250, 230, 120),
+    "plank": (240, 220, 60),
+    "closet": (170, 90, 220),
+}
+OVERLAY_OBJECT_COLORS = {               # `objects` overlay: footprint outline per map object type
+    "door": (240, 160, 40),
+    "gate": (200, 200, 220),
+    "barricade": (240, 220, 60),
+    "player_start": (90, 220, 255),
+    "perk_station": (255, 120, 200),
+    "armor_station": (150, 180, 255),
+    "power_switch": (255, 240, 90),
+    "lucky_chest": (255, 200, 60),
+    "upgrade_machine": (120, 255, 200),
+    "specialis_machine": (120, 255, 200),
+    "rota_fortunae": (255, 120, 90),
+    "clue": (200, 255, 120),
+    "boss_spot": (255, 70, 70),
+}
+OVERLAY_OBJECT_DEFAULT_COLOR = (255, 255, 255)   # a type missing from the list above
+OVERLAY_BARRICADE_FILL = {              # `objects` overlay: barricade parts (filled at OVERLAY_TILE_ALPHA)
+    "planks": (240, 220, 60),
+    "closet": (170, 90, 220),
+    "front": (90, 220, 255),
+}
+OVERLAY_LINE_PX = 2                     # outline width
+OVERLAY_LABEL_ALPHA = 170               # 0-255, dark box behind object labels
+
 # Look chain (render/assets.py): SVGs are rasterized at hitbox size x this
 SVG_SCALE = 1.0
 SHAPE_FALLBACK_COLOR = (200, 0, 200)    # labeled shape when a look has no PNG/SVG (loud on purpose)
@@ -146,6 +182,11 @@ DEV_BUG_LOG_LINES = 200
 DEV_SHOT_TRACE_TIME = 2.0       # s
 DEV_PERF_GRAPH_TIME = 5         # s
 DEV_SMOKE_TIME = 3              # s of game time per scenario in --smoke
+DEV_SMOKE_TIMESCALE = 4.0       # --smoke runs every scenario at this timescale
+DEV_AUTOMATION_STEP = 1 / 60    # automation (--run, --shots, --smoke): fixed real time per frame, no waiting
+DEV_TICK_BUDGET_MULT = 12       # automation tick budget: frames allowed = needed frames x this + EXTRA ...
+DEV_TICK_BUDGET_EXTRA = 120     # ... so a slow timescale (0.1x) still fits, but a stuck pause owner fails
+DEV_BUG_HASH_CHARS = 12         # length of the file hashes written in a bug record
 DEV_MESSAGE_TIME = 6.0          # s a dev message (e.g. the F5 result) stays on screen
 DEV_FPS_SMOOTHING = 0.1         # FPS counter: weight of the newest frame
 DEV_RELOAD_SHOW_NAMES = 6       # changed names listed in the F5 message
@@ -158,6 +199,17 @@ DEV_PANELS_DEFAULT = ("clock",) # panels shown at start (F4 hides / shows them a
 # The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
 # The console too, so typing a command never uses up task time.
 TASK_CLOCK_PAUSE_OWNERS = ("pause", "console")
+
+# ==================================================================================================
+# SAVE  (doc 12 D5) — what a fresh save holds. Test mode uses an in-memory save that starts from these
+# every launch (doc 13 §2): `save show|set|reset`. save.json itself arrives in slice 9, settings in 24.
+# ==================================================================================================
+SAVE_DEFAULTS = {
+    "best_round_easy": 0,
+    "best_round_hard": 0,
+    "power_hint_matches": 0,    # matches played with the power hint shown (doc 07 §2)
+    "hints_seen": [],           # first-time hints already shown (doc 12 C6)
+}
 
 
 # ==================================================================================================
@@ -251,6 +303,34 @@ def load_checks():
          f"TASK_CLOCK_PAUSE_OWNERS must be a tuple of pause owners ({', '.join(owners)})")
     need(isinstance(DEV_PANELS_DEFAULT, tuple) and all(isinstance(p, str) for p in DEV_PANELS_DEFAULT),
          "DEV_PANELS_DEFAULT must be a tuple of panel names")
+    # Automation and overlays (slice 2)
+    for name in ("DEV_SMOKE_TIMESCALE", "DEV_AUTOMATION_STEP"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(DEV_SMOKE_TIMESCALE) and DEV_TIMESCALE_MIN <= DEV_SMOKE_TIMESCALE <= DEV_TIMESCALE_MAX,
+         "DEV_SMOKE_TIMESCALE must be inside the timescale limits")
+    need(is_num(DEV_AUTOMATION_STEP) and DEV_AUTOMATION_STEP <= DT_CAP, "DEV_AUTOMATION_STEP must be <= DT_CAP")
+    need(is_num(DEV_TICK_BUDGET_MULT) and DEV_TICK_BUDGET_MULT >= 1, "DEV_TICK_BUDGET_MULT must be >= 1")
+    for name in ("DEV_TICK_BUDGET_EXTRA", "DEV_BUG_HASH_CHARS", "OVERLAY_FONT_SIZE", "OVERLAY_LINE_PX"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("OVERLAY_TILE_ALPHA", "OVERLAY_LABEL_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
+    tile_kinds = ("wall", "tall", "low", "door_closed", "door_open", "plank", "closet")
+    need(isinstance(OVERLAY_TILE_COLORS, dict) and set(OVERLAY_TILE_COLORS) == set(tile_kinds)
+         and all(is_rgb(c) for c in OVERLAY_TILE_COLORS.values()),
+         f"OVERLAY_TILE_COLORS needs an (r, g, b) for each of: {', '.join(tile_kinds)}")
+    need(isinstance(OVERLAY_OBJECT_COLORS, dict) and all(is_rgb(c) for c in OVERLAY_OBJECT_COLORS.values()),
+         "OVERLAY_OBJECT_COLORS values must be (r, g, b) tuples")
+    need(is_rgb(OVERLAY_OBJECT_DEFAULT_COLOR), "OVERLAY_OBJECT_DEFAULT_COLOR must be an (r, g, b) tuple")
+    need(isinstance(OVERLAY_BARRICADE_FILL, dict) and set(OVERLAY_BARRICADE_FILL) == {"planks", "closet", "front"}
+         and all(is_rgb(c) for c in OVERLAY_BARRICADE_FILL.values()),
+         "OVERLAY_BARRICADE_FILL needs an (r, g, b) for planks, closet and front")
+    # Save defaults: plain values the `save set` command can parse.
+    need(isinstance(SAVE_DEFAULTS, dict) and all(isinstance(k, str) and " " not in k for k in SAVE_DEFAULTS),
+         "SAVE_DEFAULTS must be a dict with one-word names")
+    for key, value in (SAVE_DEFAULTS.items() if isinstance(SAVE_DEFAULTS, dict) else ()):
+        need(isinstance(value, (bool, int, float, str)) or
+             (isinstance(value, list) and all(isinstance(v, str) for v in value)),
+             f"SAVE_DEFAULTS[{key!r}] must be a number, text, True/False or a list of texts")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
