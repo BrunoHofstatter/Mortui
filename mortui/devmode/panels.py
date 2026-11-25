@@ -114,8 +114,57 @@ def _match_panel(app) -> dict:
     return info
 
 
+def _player_panel(app) -> dict | list:
+    """Doc 13 §6.3 `player` + §13.1 mouse positions."""
+    from mortui.systems import combat
+    from mortui.systems import player as ps
+    scene = app.scene
+    world = getattr(scene, "world", None)
+    p = getattr(world, "player", None)
+    if p is None:
+        return ["no player"]
+    now = world.time
+    info = {"hp": f"{p.hp:.3f} / {p.max_hp:g}  ·  hearts {ps.display_hearts(p.hp):g}" + ("  ·  DEAD" if p.dead else "")}
+    if p.dead:
+        regen = "-"
+    elif p.hp >= p.max_hp:
+        regen = "full"
+    elif p.last_damage is not None and now < p.last_damage + balance.REGEN_DELAY - balance.TIME_EPSILON:
+        regen = f"starts in {p.last_damage + balance.REGEN_DELAY - now:.2f} s"
+    else:
+        regen = f"next pulse in {max(0.0, p.next_regen - now):.2f} s"
+    info["regen"] = regen + (f"  ·  last damage {now - p.last_damage:.2f} s ago" if p.last_damage is not None else "")
+    kb = (p.kbx ** 2 + p.kby ** 2) ** 0.5
+    info["hit"] = (f"invulnerable {p.invuln_until - now:.2f} s" if p.invulnerable(now) else "not invulnerable") + (
+        f"  ·  knockback {kb:.2f} t/s" if kb else "")
+    info["state"] = f"{p.state} {p.state_time:.2f} s  ·  speed {p.speed:.2f} t/s  ·  flags {ps.flags(p) or '-'}"
+    rooms = ", ".join(ps.room_names_at(world, p.x, p.y)) or "-"
+    info["position"] = f"{p.x:.2f}, {p.y:.2f}  ·  {rooms}"
+    m = ps.speed_multipliers(p)
+    bonus = ", ".join(f"{b[0]} +{b[1]:g}/+{b[2]:g}" for b in m["bonuses"]) or "no bonus"
+    info["speed x"] = (f"walk {m['walk']:g} / cap {balance.SPEED_CAP_WALK:g}  ·  sprint {m['sprint']:g} / cap "
+                       f"{balance.SPEED_CAP_SPRINT:g}  ·  {bonus}")
+    d = ps.defense(p)
+    info["defense"] = f"{d} ({combat.reduction(d) * 100:.0f}%)"
+    last = p.last_hit
+    if last:
+        info["last hit"] = (f"{last['source']} pierce {last['pierce']:g} -> {last['reduction'] * 100:.0f}% "
+                            f"blocked, final {last['final']:.2f}")
+    # statuses (poison, drain, slows: slices 15, 29-30) and the interact target (slice 6) join here
+    info["statuses · interact"] = "- · -"
+    if p.forced_move is not None or p.forced_aim is not None:
+        info["test"] = " ".join(x for x in ("walk" if p.forced_move else "", "aim" if p.forced_aim else "") if x)
+    (wx, wy), (ix, iy) = app.screen.mouse()
+    cam = getattr(scene, "camera", None)
+    if cam is not None:
+        mx, my = cam.screen_to_world(ix, iy)
+        px = balance.TILE_PX
+        info["mouse"] = f"win {wx:.0f},{wy:.0f} · screen {ix:.0f},{iy:.0f} · world {mx / px:.2f},{my / px:.2f}"
+    return info
+
+
 # name -> fn(app). The order here is the order on screen.
-PANELS = {"clock": _clock_panel, "match": _match_panel}
+PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

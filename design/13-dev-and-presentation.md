@@ -335,6 +335,10 @@ Each system's commands, what you can inspect, and its scenarios. **Day 1** = fro
 | `notarget` | Creatures ignore you |
 | `tp <room\|#id\|x y>` / Shift + middle click | Teleport (to the nearest free floor tile) |
 | `coins <n>` / `coins +<n>` | Set / add coins (logged as `dev`) |
+| `walk <dx> <dy> [sprint]` / `walk stop` | Test tool: hold a move direction (automation drives the player without keys) |
+| `aim <x> <y>` / `aim mouse` | Test tool: face a tile point instead of the mouse |
+| `room` | The room(s) under the player |
+| `restart` | Restart the match (test mode: the scenario again, like F9); the death screen's Restart calls the same |
 
 Inspect: the `player` panel (§6.3), plus the **mouse position** in window / internal surface / world coordinates (black-bar bugs).
 

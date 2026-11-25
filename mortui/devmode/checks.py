@@ -2,6 +2,7 @@
 
 - balance.py: its load checks (they already ran when it loaded; a failing file never gets this far).
 - the map: `check_map` (mortui/mapdata.py) errors and warnings, and the map state builds.
+- art: every look the game needs has a PNG or SVG (slice 3: the player's parts).
 - dev/scenarios.py: the file runs, every scenario is well formed, every setup line and overlay name
   passes the command registry's check, every dev key is valid.
 Errors are shown and the game still starts.
@@ -98,11 +99,30 @@ def check_scenarios(report: Report, registry, ctx, scenarios=None, keys=None) ->
     return scenarios
 
 
+def required_looks() -> list[str]:
+    """Look keys the game draws that must have real art (PNG or SVG), not the labeled-shape fallback."""
+    look = balance.PLAYER_LOOK
+    return [f"{look}_body", f"{look}_head", f"{look}_arm"]
+
+
+def check_art(report: Report) -> None:
+    """Every required look has assets/png/<key>.png or assets/svg/<key>.svg (else it shows as a magenta box)."""
+    import os
+    missing = [k for k in required_looks()
+               if not (os.path.exists(os.path.join(paths.PNG_DIR, k + ".png"))
+                       or os.path.exists(os.path.join(paths.SVG_DIR, k + ".svg")))]
+    if missing:
+        report.errors.append(f"art missing (no png / svg): {', '.join(missing)}")
+    else:
+        report.ok.append(f"art: {len(required_looks())} required looks found")
+
+
 def run_all(registry, ctx, scenarios=None) -> Report:
     """In the game: the scenarios were just read by the app (its problems are already shown)."""
     report = Report()
     check_balance(report)
     check_map(report)
+    check_art(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
     return report
 

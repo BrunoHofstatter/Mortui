@@ -4,3 +4,7 @@ Started early (slice 0) with the game title; grown by every slice that shows tex
 """
 
 GAME_TITLE = "Mortui"
+
+# Death (doc 12 D2 step 4). Slice 3 shows a plain screen with Restart; the stats screen comes in slice 9.
+DEATH_TITLE = "Mortuus es"
+DEATH_RESTART = "Restart"

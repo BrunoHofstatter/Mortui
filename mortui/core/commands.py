@@ -210,6 +210,10 @@ class Registry:
                 if i < len(positional):
                     values[arg.name] = " ".join(positional[i:])
                     i = len(positional)
+                    problem = arg.check(values[arg.name]) if arg.check is not None else None
+                    if problem:
+                        raise CommandError(f"Bad {arg.what or arg.name} '{values[arg.name]}' for "
+                                           f"'{cmd.name}': {problem}")
                 elif not arg.optional:
                     raise CommandError(f"'{cmd.name}' needs {arg.usage()}. Usage: {cmd.usage()}")
                 else:

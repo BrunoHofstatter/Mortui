@@ -62,6 +62,7 @@ class Clocks:
         self.last_dt = 0.0                     # capped real dt of the last frame
         self.last_steps: list[float] = []
         self.last_spike = 0.0
+        self._step_now: float | None = None     # game time at the end of the step being simulated
 
     # ---- pause owners ----------------------------------------------------------------------------
     def pause(self, owner: str) -> None:
@@ -74,6 +75,23 @@ class Clocks:
 
     def set_paused(self, owner: str, paused: bool) -> None:
         self.pause(owner) if paused else self.resume(owner)
+
+    @property
+    def now(self) -> float:
+        """Game time for gameplay: the end of the game step being simulated (so each sub-step of a 4x frame
+        sees its own time), else the latest game time. World.time and event times read this."""
+        return self._step_now if self._step_now is not None else self.game_time
+
+    def run_steps(self, steps: list[float], fn) -> None:
+        """Call fn(dt) for each step `advance` returned, with `now` at the end of that step."""
+        t = self.game_time - sum(steps)
+        try:
+            for i, dt in enumerate(steps):
+                t = self.game_time if i == len(steps) - 1 else t + dt
+                self._step_now = t
+                fn(dt)
+        finally:
+            self._step_now = None
 
     @property
     def paused(self) -> bool:

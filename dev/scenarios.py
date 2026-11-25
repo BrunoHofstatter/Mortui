@@ -15,7 +15,7 @@ Rounds never run on their own: nothing spawns until a `round <n>` line (slice 7)
 DEV_KEYS: key name -> command line (any console command line, `;` allowed).
 Key names are pygame / SDL key names ("F5", "Page Up", "K"); add "shift+" / "ctrl+" / "alt+" in front
 for a modifier. `~` and F1 always open the console and can't be rebound.
-Keys of later slices (added with their features): F2 performance (slice 5), F3 hitboxes (slice 3).
+Keys of later slices (added with their features): F2 performance (slice 5).
 """
 
 SCENARIOS = {
@@ -25,8 +25,54 @@ SCENARIOS = {
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
-            # The player starts in the Music Room (slice 3). 200 coins arrive with the wallet (slice 4):
-            # "coins 200".
+            # The player starts in the Music Room. 200 coins arrive with the wallet (slice 4): "coins 200".
+        ],
+    },
+    "player": {
+        "name": "Player",
+        "about": "Slice 3: walk and sprint round the Music Room furniture; collision circles on (F3).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player on",
+        ],
+        "overlays": ["hitboxes"],
+    },
+    "player_slide": {
+        "name": "Player slide",
+        "about": "Sprints diagonally into the Music Room wall at 4x after a 2 s frame spike: must slide, never "
+                 "stick or pass through ('player inside a wall' is an error).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "tp 284 96",              # against the Music Room's top wall
+            "timescale 4",
+            "aim 300 95",
+            "walk 1 -1 sprint",       # into the wall at an angle: slides right into the corner
+            "spike 2",                # the first frame takes 2 s (capped): must not pass the wall
+        ],
+        "overlays": ["hitboxes"],
+    },
+    "player_hits": {
+        "name": "Player hits",
+        "about": "damage 6 (14 HP, 3.5 hearts), a second hit inside the invulnerability (blocked); regen at 10 s.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "damage 6 from=e",
+            "damage 6",
+        ],
+        "overlays": ["hitboxes"],
+    },
+    "player_armor": {
+        "name": "Player armor",
+        "about": "Full strong armor: damage 10 -> 4 (60% blocked). Then try 'damage 10 pierce=0.5' (30%).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "armor strong",
+            "damage 10",
+            "timescale 4",
         ],
     },
     "map_check": {
@@ -42,6 +88,7 @@ SCENARIOS = {
 }
 
 DEV_KEYS = {
+    "F3": "overlay hitboxes",       # collision circles, interact radius
     "F4": "panels",                 # panels on / off
     "F5": "reload balance",
     "F6": "timescale next",         # 1x -> 0.25x -> 0.1x -> 1x

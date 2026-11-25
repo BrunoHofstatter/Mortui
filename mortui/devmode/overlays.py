@@ -4,6 +4,7 @@ Each overlay is on or off by itself: `overlay <name> [on|off]`, `overlay list`, 
 F10 (`hideall`) hides them all. They are drawn into the world view by the renderer (so they follow the
 camera and zoom), plus an optional legend in screen space.
 
+Slice 3: `hitboxes` (F3): the player's collision circle, interact radius and aim line.
 Slice 2: `tiles` (what every tile IS right now, from world/mapstate.py) and `objects` (map objects with
 their #id, footprint, barricade plank row / closet / front tiles). Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
@@ -11,6 +12,8 @@ without a running game.
 """
 
 from __future__ import annotations
+
+import math
 
 import pygame
 
@@ -22,6 +25,7 @@ from mortui.world import mapstate as ms
 OVERLAYS = {
     "tiles": "every tile's kind right now: # wall, O tall, + low, doors, plank rows, closets",
     "objects": "map objects with their #id and footprint; barricade planks / closet / front tiles",
+    "hitboxes": "real collision circles (the player), the interact radius and the aim line (F3)",
 }
 
 # Tile kind -> (balance.OVERLAY_TILE_COLORS key, letter drawn on the tile)
@@ -69,6 +73,8 @@ class Overlays:
             self._draw_tiles(target, cam, state)
         if "objects" in self.on:
             self._draw_objects(target, cam, state)
+        if "hitboxes" in self.on:
+            self._draw_hitboxes(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -159,6 +165,20 @@ class Overlays:
             labels.append((self._label(obj, color), rect))
         for surf, rect in labels:                     # labels last, so outlines never cover them
             target.blit(surf, surf.get_rect(midbottom=(rect.centerx, rect.top - 1)))
+
+    # `hitboxes`: the real circles (from the objects' own hitbox values, not the drawing).
+    def _draw_hitboxes(self, target, cam, world) -> None:
+        p = getattr(world, "player", None)
+        if p is None:
+            return
+        px = balance.TILE_PX
+        lw = balance.OVERLAY_LINE_PX
+        center = cam.world_to_screen(p.x * px, p.y * px)
+        pygame.draw.circle(target, balance.OVERLAY_INTERACT_COLOR, center, round(balance.INTERACT_RADIUS * px), 1)
+        pygame.draw.circle(target, balance.OVERLAY_HITBOX_COLOR, center, round(p.hitbox * px), lw)
+        reach = (balance.INTERACT_RADIUS * px)
+        end = (center[0] + math.cos(p.facing) * reach, center[1] + math.sin(p.facing) * reach)
+        pygame.draw.line(target, balance.OVERLAY_FACING_COLOR, center, end, 1)
 
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)

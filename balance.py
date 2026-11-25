@@ -7,8 +7,8 @@ Rules (CLAUDE.md, doc 00 §3):
 - In the exe this file sits next to Mortui.exe as plain text, so it can be edited without rebuilding.
 - Keep it plain Python: builtins and `os` only (the exe has no extra modules for this file).
 
-Sections: VISUALS · CAMERA · MAP · ROUNDS · DEV · SAVE · load checks.
-More sections (PLAYER, KNIFE, ARMOR, WEAPONS, ENEMIES, ...) arrive with their slices.
+Sections: VISUALS · CAMERA · PLAYER · ARMOR · MAP · ROUNDS · DEV · SAVE · load checks.
+More sections (KNIFE, WEAPONS, ENEMIES, ...) arrive with their slices.
 """
 
 import os
@@ -127,25 +127,98 @@ OVERLAY_BARRICADE_FILL = {              # `objects` overlay: barricade parts (fi
     "front": (90, 220, 255),
 }
 OVERLAY_LINE_PX = 2                     # outline width
+OVERLAY_HITBOX_COLOR = (90, 230, 255)   # `hitboxes` (F3): the player's collision circle
+OVERLAY_INTERACT_COLOR = (255, 230, 120)    # `hitboxes`: interact radius
+OVERLAY_FACING_COLOR = (255, 255, 255)  # `hitboxes`: the aim line
 OVERLAY_LABEL_ALPHA = 170               # 0-255, dark box behind object labels
+
+# Death screen (slice 3 stand-in for doc 12 D2 step 4; slow motion, fade and stats arrive in slices 9-10)
+COLOR_DEATH_TEXT = (0xA8, 0x32, 0x3C)   # "Mortuus es" (title font)
+DEATH_OVERLAY_ALPHA = 200               # 0-255, darkness over the world
+FONT_SIZE_DEATH = 96
+COLOR_BUTTON = (0x2A, 0x20, 0x22)
+COLOR_BUTTON_HOVER = (0x45, 0x33, 0x2C)
+COLOR_BUTTON_TEXT = (0xEF, 0xE4, 0xCC)
+COLOR_BUTTON_BORDER = (0xC3, 0x9A, 0x4C)
+BUTTON_SIZE = (220, 56)                 # px
+BUTTON_GAP = 40                         # px between the title and the button
 
 # Look chain (render/assets.py): SVGs are rasterized at hitbox size x this
 SVG_SCALE = 1.0
 SHAPE_FALLBACK_COLOR = (200, 0, 200)    # labeled shape when a look has no PNG/SVG (loud on purpose)
 
-# Slice 0 test marker: the test SVG drawn at the player start
-TEST_MARKER_LOOK = "test_marker"
-TEST_MARKER_TILES = 2
+# Player look (doc 12 B1): SVG parts (assets/svg/player_*.svg, drawn facing right = +x) moved by code
+# (render/rigs.py). Sizes and points are in TILES, in the player's own frame: +x forward, +y to its right.
+PLAYER_LOOK = "player"                  # parts: <look>_body, <look>_head, <look>_arm
+PLAYER_BODY_SIZE = (0.8, 1.5)           # shoulders oval: depth (forward), width (side to side)
+PLAYER_HEAD_SIZE = 0.82                 # head circle diameter
+PLAYER_ARM_SIZE = (0.78, 0.32)          # sleeve + hand: length, thickness
+PLAYER_SHOULDER = (0.0, 0.56)           # right shoulder (the left one is mirrored)
+PLAYER_HANDS = (0.9, 0.14)              # where the right hand holds the weapon (left mirrored)
+PLAYER_HANDS_SPRINT = (0.55, 0.42)      # sprint: weapon lowered, hands back at the sides
+PLAYER_HEAD_FORWARD = 0.06              # head center ahead of the shoulders
+RIG_ANGLE_STEP = 5                      # degrees: rotations are cached in these steps (CLAUDE.md)
+RIG_SCALE_STEPS = (0.97, 0.985, 1.0, 1.015, 1.03)   # body scales cached for breathing
+PLAYER_BREATH_SCALE = 0.03              # idle: body scale 1 +/- this
+PLAYER_BREATH_PERIOD = 2.6              # s per breath
+PLAYER_SWAY_WALK = 6.0                  # walk: shoulder sway, degrees each side
+PLAYER_SWAY_SPRINT = 12.0               # sprint: bigger sway
+PLAYER_STRIDE_TILES = 1.8               # tiles walked per full sway (left + right)
+PLAYER_ARM_SWING = 0.12                 # tiles the hands move forward / back with the sway
+PLAYER_HURT_FLASH = 0.12                # s the player is drawn white after a hit
+PLAYER_HURT_SHOVE = 0.25                # tiles: visual shove along the push, shrinking over the flash
+COLOR_PLAYER_DEAD_TINT = (120, 110, 110)    # multiplied into the rig once dead
 
 # ==================================================================================================
 # CAMERA  (doc 01 §9)
 # ==================================================================================================
 CAMERA_FREE_SPEED = 40.0        # tiles / s, free camera in the sandbox (WASD / arrows)
 CAMERA_FREE_FAST_MULT = 3.0     # x speed while Shift is held
-CAMERA_LOOKAHEAD = 0.15         # TBD (slice 3): lean toward the mouse, fraction of its offset from center
-CAMERA_SMOOTHING = 8.0          # TBD (slice 3): follow speed, 1/s (frame-rate independent)
+CAMERA_LOOKAHEAD = 0.18         # lean toward the mouse: fraction of its offset from the screen center
+CAMERA_SMOOTHING = 10.0         # follow speed, 1/s (frame-rate independent: 1 - e^(-k dt) per frame)
 CAMERA_ZOOM_MIN = 0.25          # `cam zoom` limits (test mode: zoom out to see a whole flow field)
 CAMERA_ZOOM_MAX = 2.0
+
+# ==================================================================================================
+# PLAYER  (doc 01 §1-§5, §10) — distances in tiles, speeds in tiles / s, times in s
+# ==================================================================================================
+PLAYER_MAX_HP = 20              # 5 hearts x 4 pieces
+DEATH_EPSILON = 0.001           # HP below this counts as 0
+REGEN_DELAY = 10.0              # s without damage before the first pulse (the first pulse is right then)
+REGEN_AMOUNT = 4                # HP per pulse (1 heart)
+REGEN_INTERVAL = 1.5            # s between pulses
+PLAYER_SPEED = 8.0              # base walk speed (doc 05 §5.2 assumes ~8)
+PLAYER_ACCEL_TIME = 0.05        # s from standing to full speed (snappy)
+PLAYER_DECEL_TIME = 0.06        # s from full speed to standing
+WALK_MULTIPLIER = 1.0           # speed multipliers; bonuses (perks, upgrades) are ADDED to these (doc 05 §2)
+SPRINT_MULTIPLIER = 1.5
+SPEED_CAP_WALK = 1.8            # safety caps on the multipliers with every bonus (doc 05 §2)
+SPEED_CAP_SPRINT = 2.2
+PLAYER_HITBOX_RADIUS = 0.6      # collision circle (diameter 1.2: fits the map's 2-wide gaps)
+INVULN_TIME = 0.2               # s after a hit: blocks damage and knockback (not body blocking)
+HIT_KNOCKBACK = 6.0             # start speed of a hit's push (push distance = speed / decay = 0.5 tiles)
+KNOCKBACK_DECAY = 12.0          # 1/s: the push speed shrinks by e^(-decay x dt)
+HIT_KNOCKBACK_MAX = 9.0         # cap on the push speed when a new push adds to a running one
+KNOCKBACK_STOP = 0.05           # pushes slower than this stop
+INTERACT_RADIUS = 1.5           # how close interactables must be (used from slice 6; shown by `hitboxes`)
+TELEPORT_SEARCH = 40            # tiles: `tp` looks this far for a free spot
+DEV_HIT_DISTANCE = 1.0          # `damage ... from=<side>`: the fake attacker stands this far away
+
+# ==================================================================================================
+# PHYSICS  (world/physics.py: circles vs tiles)
+# ==================================================================================================
+PHYSICS_MAX_STEP = 0.25         # tiles: moves are split into steps no longer than this (no tunneling)
+PHYSICS_PUSH_PASSES = 6         # push-out passes per step, deepest overlap first (corners need 2)
+TIME_EPSILON = 1e-6             # s: timers count as reached this early (float sums like 9.9999999)
+
+# ==================================================================================================
+# ARMOR  (doc 01 §4)
+# ==================================================================================================
+ARMOR_PIECES = ("helmet", "chestplate", "leggings", "boots")
+ARMOR_WEAK = {"helmet": 2, "chestplate": 4, "leggings": 4, "boots": 2}       # full set 12
+ARMOR_STRONG = {"helmet": 4, "chestplate": 6, "leggings": 6, "boots": 4}     # full set 20
+DEFENSE_PER_POINT = 0.03        # damage blocked per defense point
+MAX_DAMAGE_REDUCTION = 0.60     # safety cap (applied after armor pierce)
 
 # ==================================================================================================
 # MAP
@@ -195,7 +268,7 @@ DEV_LOG_FILES_KEEP = 40         # older dev/logs/*.log files are deleted
 DEV_CONSOLE_HISTORY_MAX = 300   # command lines kept in dev/console_history.txt
 DEV_CONSOLE_LINES_MAX = 600     # console scrollback lines
 DEV_CONSOLE_FREEZE = True       # the console pauses the game while open (`console_freeze off`)
-DEV_PANELS_DEFAULT = ("clock",) # panels shown at start (F4 hides / shows them all)
+DEV_PANELS_DEFAULT = ("player",)    # panels shown at start (F4 hides / shows them all)
 # The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
 # The console too, so typing a command never uses up task time.
 TASK_CLOCK_PAUSE_OWNERS = ("pause", "console")
@@ -251,7 +324,7 @@ def load_checks():
     # Whole numbers > 0 (pixel sizes, counts).
     for name in ("SCREEN_W", "SCREEN_H", "WINDOW_MIN_W", "WINDOW_MIN_H", "TILE_PX", "CHUNK_TILES",
                  "FONT_SIZE_TITLE", "FONT_SIZE_MESSAGE", "FONT_SIZE_UI", "FONT_SIZE_DEV", "TEXT_CACHE_MAX",
-                 "TEST_MARKER_TILES", "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES",
+                 "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES",
                  "FONT_SIZE_CONSOLE", "CONSOLE_SCROLL_LINES", "DEV_PANEL_WIDTH", "DEV_LOG_FILES_KEEP",
                  "DEV_CONSOLE_HISTORY_MAX", "DEV_CONSOLE_LINES_MAX"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
@@ -279,7 +352,7 @@ def load_checks():
     need(is_num(OBSTACLE_LOW_LIGHTEN) and 0 <= OBSTACLE_LOW_LIGHTEN <= 1, "OBSTACLE_LOW_LIGHTEN must be 0..1")
     need(is_int(DEV_PANEL_ALPHA) and 0 <= DEV_PANEL_ALPHA <= 255, "DEV_PANEL_ALPHA must be a whole number 0-255")
     need(is_num(DEV_FPS_SMOOTHING) and 0 < DEV_FPS_SMOOTHING <= 1, "DEV_FPS_SMOOTHING must be in (0, 1]")
-    need(isinstance(TEST_MARKER_LOOK, str) and TEST_MARKER_LOOK, "TEST_MARKER_LOOK must be a look key")
+    need(isinstance(PLAYER_LOOK, str) and PLAYER_LOOK, "PLAYER_LOOK must be a look key")
     need(isinstance(MAP_NAME, str) and MAP_NAME, "MAP_NAME must be a map name")
     need(is_num(CAMERA_FREE_FAST_MULT) and CAMERA_FREE_FAST_MULT >= 1, "CAMERA_FREE_FAST_MULT must be >= 1")
     need(is_num(CAMERA_LOOKAHEAD) and 0 <= CAMERA_LOOKAHEAD <= 1, "CAMERA_LOOKAHEAD must be 0..1")
@@ -331,6 +404,53 @@ def load_checks():
         need(isinstance(value, (bool, int, float, str)) or
              (isinstance(value, list) and all(isinstance(v, str) for v in value)),
              f"SAVE_DEFAULTS[{key!r}] must be a number, text, True/False or a list of texts")
+    # Player, physics, armor (slice 3)
+    for name in ("PLAYER_MAX_HP", "REGEN_AMOUNT"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("DEATH_EPSILON", "REGEN_DELAY", "REGEN_INTERVAL", "PLAYER_SPEED", "PLAYER_ACCEL_TIME",
+                 "PLAYER_DECEL_TIME", "WALK_MULTIPLIER", "SPRINT_MULTIPLIER", "SPEED_CAP_WALK", "SPEED_CAP_SPRINT",
+                 "PLAYER_HITBOX_RADIUS", "INVULN_TIME", "KNOCKBACK_DECAY", "HIT_KNOCKBACK_MAX", "KNOCKBACK_STOP",
+                 "INTERACT_RADIUS", "PHYSICS_MAX_STEP", "TIME_EPSILON", "DEV_HIT_DISTANCE", "PLAYER_HEAD_SIZE",
+                 "PLAYER_BREATH_PERIOD", "PLAYER_STRIDE_TILES", "PLAYER_HURT_FLASH", "FONT_SIZE_DEATH"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("HIT_KNOCKBACK", "PLAYER_BREATH_SCALE", "PLAYER_SWAY_WALK", "PLAYER_SWAY_SPRINT",
+                 "PLAYER_ARM_SWING", "PLAYER_HURT_SHOVE", "PLAYER_HEAD_FORWARD"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("PHYSICS_PUSH_PASSES", "TELEPORT_SEARCH", "RIG_ANGLE_STEP", "BUTTON_GAP"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_num(PHYSICS_MAX_STEP) and PHYSICS_MAX_STEP < PLAYER_HITBOX_RADIUS,
+         "PHYSICS_MAX_STEP must be smaller than PLAYER_HITBOX_RADIUS (or moves could tunnel)")
+    need(is_num(PLAYER_HITBOX_RADIUS) and PLAYER_HITBOX_RADIUS < 1.0,
+         "PLAYER_HITBOX_RADIUS must be under 1 tile (the map's narrowest gaps are 2 tiles)")
+    need(is_num(DEATH_EPSILON) and DEATH_EPSILON < 0.25, "DEATH_EPSILON must be under a quarter heart (0.25 HP)")
+    need(is_num(WALK_MULTIPLIER) and is_num(SPEED_CAP_WALK) and WALK_MULTIPLIER <= SPEED_CAP_WALK,
+         "SPEED_CAP_WALK must be >= WALK_MULTIPLIER")
+    need(is_num(SPRINT_MULTIPLIER) and is_num(SPEED_CAP_SPRINT) and SPRINT_MULTIPLIER <= SPEED_CAP_SPRINT,
+         "SPEED_CAP_SPRINT must be >= SPRINT_MULTIPLIER")
+    need(is_num(HIT_KNOCKBACK) and is_num(HIT_KNOCKBACK_MAX) and HIT_KNOCKBACK <= HIT_KNOCKBACK_MAX,
+         "HIT_KNOCKBACK_MAX must be >= HIT_KNOCKBACK")
+    need(is_num(DEFENSE_PER_POINT) and 0 <= DEFENSE_PER_POINT <= 1, "DEFENSE_PER_POINT must be 0..1")
+    need(is_num(MAX_DAMAGE_REDUCTION) and 0 <= MAX_DAMAGE_REDUCTION < 1, "MAX_DAMAGE_REDUCTION must be 0..1 (not 1)")
+    need(isinstance(ARMOR_PIECES, tuple) and len(ARMOR_PIECES) > 0 and all(isinstance(p, str) for p in ARMOR_PIECES),
+         "ARMOR_PIECES must be a tuple of piece names")
+    for name in ("ARMOR_WEAK", "ARMOR_STRONG"):
+        table = g.get(name)
+        need(isinstance(table, dict) and set(table) == set(ARMOR_PIECES)
+             and all(is_int(v) and v >= 0 for v in table.values()),
+             f"{name} needs a whole number >= 0 for each of: {', '.join(ARMOR_PIECES)}")
+    for name in ("PLAYER_BODY_SIZE", "PLAYER_ARM_SIZE", "PLAYER_SHOULDER", "PLAYER_HANDS", "PLAYER_HANDS_SPRINT"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (x, y) in tiles")
+    for name in ("PLAYER_BODY_SIZE", "PLAYER_ARM_SIZE"):
+        need(isinstance(g.get(name), tuple) and all(is_num(c) and c > 0 for c in g[name]), f"{name} must be > 0")
+    need(isinstance(RIG_SCALE_STEPS, tuple) and len(RIG_SCALE_STEPS) > 0
+         and all(is_num(v) and v > 0 for v in RIG_SCALE_STEPS), "RIG_SCALE_STEPS must be a tuple of numbers > 0")
+    need(is_int(RIG_ANGLE_STEP) and 360 % RIG_ANGLE_STEP == 0, "RIG_ANGLE_STEP must divide 360")
+    need(is_int(DEATH_OVERLAY_ALPHA) and 0 <= DEATH_OVERLAY_ALPHA <= 255, "DEATH_OVERLAY_ALPHA must be 0-255")
+    need(isinstance(BUTTON_SIZE, tuple) and len(BUTTON_SIZE) == 2 and all(is_int(v) and v > 0 for v in BUTTON_SIZE),
+         "BUTTON_SIZE must be (w, h) in px")
+    for name in ("OVERLAY_HITBOX_COLOR", "OVERLAY_INTERACT_COLOR", "OVERLAY_FACING_COLOR"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

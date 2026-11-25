@@ -2,11 +2,13 @@
 
 Zoom (test mode, `cam zoom`): the view covers SCREEN / zoom world px; the renderer draws it 1:1 into a
 view surface of that size and scales it onto the screen, so nothing else needs to know about zoom.
-Modes: "free" (WASD / arrows fly it) and "follow" (it centers on a target every frame; the player is
-the target from slice 3). Pure module: no pygame.
+Modes: "free" (WASD / arrows fly it) and "follow" (it eases toward the player every frame, leaning
+toward the mouse: doc 01 §9). Pure module: no pygame.
 """
 
 from __future__ import annotations
+
+import math
 
 import balance
 
@@ -61,3 +63,18 @@ class Camera:
     def screen_to_world(self, sx: float, sy: float) -> tuple[float, float]:
         """Internal 1280x720 screen px (e.g. the mouse) -> world px, at any zoom."""
         return sx / self.zoom + self.x, sy / self.zoom + self.y
+
+    # ---- follow (doc 01 §9) ----------------------------------------------------------------------
+    def lean(self, mouse_x: float, mouse_y: float) -> tuple[float, float]:
+        """World px to lean toward the mouse: its offset from the SCREEN center (not its world position,
+        so the lean never feeds back on itself) x CAMERA_LOOKAHEAD, in world px at this zoom."""
+        k = balance.CAMERA_LOOKAHEAD / self.zoom
+        return (mouse_x - balance.SCREEN_W / 2) * k, (mouse_y - balance.SCREEN_H / 2) * k
+
+    def follow(self, wx: float, wy: float, lean: tuple[float, float], dt: float) -> None:
+        """Ease the view center toward (wx, wy) + lean, world px. Frame-rate independent: the same
+        fraction of the gap closes per second at any frame rate (1 - e^(-k dt) per frame)."""
+        gx, gy = wx + lean[0], wy + lean[1]
+        a = 1.0 - math.exp(-balance.CAMERA_SMOOTHING * max(dt, 0.0))
+        cx, cy = self.center
+        self.center_on(cx + (gx - cx) * a, cy + (gy - cy) * a)

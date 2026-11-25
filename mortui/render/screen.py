@@ -153,6 +153,16 @@ class Screen:
         d = letterbox(size, self.size)                    # current window size, same math as present()
         return ((pos[0] - d.x) * self.size[0] / d.w, (pos[1] - d.y) * self.size[1] / d.h)
 
+    def mouse(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """The mouse as (window px, internal 1280x720 px). The `player` panel shows both (black-bar bugs)."""
+        pos = pygame.mouse.get_pos()
+        if self.mode == "sdl":                            # SDL already gives logical (internal) px
+            internal = (float(pos[0]), float(pos[1]))
+            d = letterbox(self.window_size(), self.size)
+            window = (d.x + internal[0] * d.w / self.size[0], d.y + internal[1] * d.h / self.size[1])
+            return window, internal
+        return (float(pos[0]), float(pos[1])), self.to_internal(pos)
+
     def set_window_size(self, w: int, h: int) -> None:
         """Resize the real window. Never call set_mode again in sdl mode: it would change the logical size."""
         if self.mode == "sdl":

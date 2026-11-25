@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="82" height="82" viewBox="0 0 82 82">
+  <!-- Player head from above (doc 12 B1): brown hair, a sliver of face at the front. Facing right (+x). -->
+  <defs>
+    <radialGradient id="hair" cx="0.4" cy="0.4" r="0.7">
+      <stop offset="0" stop-color="#7a5235"/>
+      <stop offset="1" stop-color="#4a2f1d"/>
+    </radialGradient>
+  </defs>
+  <circle cx="43" cy="41" r="36" fill="#d8a47f" stroke="#1b1216" stroke-width="4"/>
+  <circle cx="37" cy="41" r="34" fill="url(#hair)"/>
+  <circle cx="43" cy="41" r="36" fill="none" stroke="#1b1216" stroke-width="4"/>
+</svg>

@@ -130,3 +130,15 @@ def test_reset_times_keeps_pause_owners():
     c.pause("console")
     c.reset_times()
     assert c.game_time == 0 and c.task_time == 0 and c.owner_list() == ["console"]
+
+
+def test_each_sub_step_sees_its_own_game_time():
+    """Slice 3: at 4x a frame is several steps; timers inside step k must see the time at the end of step k."""
+    c = Clocks()
+    c.set_timescale(4.0)
+    steps = c.advance(balance.DT_CAP)
+    seen = []
+    c.run_steps(steps, lambda dt: seen.append(c.now))
+    assert len(seen) == 4
+    assert seen == pytest.approx([balance.DT_CAP * k for k in (1, 2, 3, 4)])
+    assert seen[-1] == c.game_time and c.now == c.game_time

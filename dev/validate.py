@@ -2,6 +2,7 @@
 
 - balance.py load checks (and where its ROUNDS came from),
 - the map: check_map errors / warnings, the map state builds, every barricade has a room,
+- art: every required look (the player's parts) has a PNG or SVG,
 - dev/scenarios.py: every scenario well formed, every setup line and overlay passes the command check,
   every dev key valid,
 - the exe's copy of the rounds file (dist/Mortui/rounds_list.py) equals design/04-rounds-list.py.
@@ -40,6 +41,7 @@ def main() -> int:
     report = checks.Report()
     checks.check_balance(report)
     checks.check_map(report)
+    checks.check_art(report)
     checks.check_scenarios(report, build_registry(), None)
     _check_rounds_copy(report, paths)
 

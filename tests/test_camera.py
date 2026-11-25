@@ -33,3 +33,17 @@ def test_letterbox_keeps_16_9_and_centers():
     wide = letterbox((1600, 600), logical)                  # bars left and right
     assert wide.h == 600 and abs(wide.w - 1067) <= 1 and abs(wide.centerx - 800) <= 1
     assert tuple(letterbox((800, 450), logical)) == (0, 0, 800, 450)
+
+
+def test_follow_is_frame_rate_independent_and_leans_from_the_screen_center():
+    def run(dt, frames):
+        cam = Camera(10_000, 10_000)
+        cam.center_on(5000, 5000)
+        for _ in range(frames):
+            cam.follow(5400, 5000, (0.0, 0.0), dt)
+        return cam.center[0]
+    assert abs(run(1 / 30, 15) - run(1 / 120, 60)) < 1e-6        # same half second, same place
+    cam = Camera(10_000, 10_000)
+    assert cam.lean(balance.SCREEN_W / 2, balance.SCREEN_H / 2) == (0.0, 0.0)
+    lx, ly = cam.lean(balance.SCREEN_W, balance.SCREEN_H / 2)
+    assert lx == balance.SCREEN_W / 2 * balance.CAMERA_LOOKAHEAD and ly == 0

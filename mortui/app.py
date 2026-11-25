@@ -71,6 +71,7 @@ def build_registry() -> Registry:
     """Every command of the game, with no window needed (the App and dev/validate.py both use this)."""
     from mortui.devmode import console, devlayer, overlays, panels
     from mortui.scenes import match
+    from mortui.systems import player
     reg = Registry()
     clock_mod.register_commands(reg)
     rng_mod.register_commands(reg)
@@ -82,6 +83,7 @@ def build_registry() -> Registry:
     devlayer.register_commands(reg)
     bugrecord.register_commands(reg)
     match.register_commands(reg)
+    player.register_commands(reg)
     register_app_commands(reg)
     return reg
 
@@ -98,7 +100,7 @@ class App:
         self.assets = Assets()
         self.frame_clock = pygame.time.Clock()
         self.clock = Clocks()
-        self.events = EventBus(lambda: self.clock.game_time)
+        self.events = EventBus(lambda: self.clock.now)
         self.input = InputRouter()
         self.save = save_mod.Save()            # in memory; save.json arrives in slice 9 (never in test mode)
         self.scenes: list = []
@@ -221,6 +223,29 @@ class App:
         if self.dev is not None and view is None:      # `reload map` (keeps the view) keeps the overlays too
             self.dev.overlays.on.clear()
         self.start_log(sc)
+
+    def restart_match(self) -> list[str]:
+        """Death screen Restart / the `restart` command: test mode loads the scenario again (F9); normal
+        play starts a fresh match with the same difficulty and a new seed."""
+        if self.test_mode:
+            try:
+                return self.reset_scenario()
+            except CommandError as e:
+                if self.dev is not None:
+                    self.dev.problem(str(e))
+                raise
+        world = getattr(self.scene, "world", None)
+        difficulty = world.difficulty if world is not None else (self.difficulty_override or sc_mod.DIFFICULTIES[0])
+        self.start_match(Scenario("play", "Play", "Normal play.", difficulty, self.match_seed()))
+        return ["New match."]
+
+    def add_menu_layer(self, layer) -> None:
+        """An input layer above the game (and below the console and dev keys)."""
+        for i, existing in enumerate(self.input.layers):
+            if isinstance(existing, SceneLayer):
+                self.input.add_layer(layer, i)
+                return
+        self.input.add_layer(layer)
 
     def start_log(self, sc: Scenario) -> None:
         """A new match: a new log file (test mode). The clocks were just reset."""
@@ -360,8 +385,7 @@ class App:
         scene = self.scene
         steps = self.clock.advance(real_dt)
         if scene is not None:
-            for dt in steps:
-                scene.update(dt)
+            self.clock.run_steps(steps, scene.update)
             scene.update_view(self.clock.last_dt)
             scene.draw(self.screen.surface)
         work = time.perf_counter() - t0
@@ -590,5 +614,9 @@ def register_app_commands(reg) -> None:
     reg.add("shot", shot, args=[Arg("name", REST, optional=True, help="file name in dev/screens (default: scenario + game time)")],
             help="save a screenshot of the 1280x720 picture (F12)", example="shot")
     reg.add("crash", crash, help="crash the game on purpose next frame (tests the bug record)")
+    def restart(ctx):
+        return ctx.restart_match()
+
     reg.add("quit", quit_, help="close the game")
+    reg.add("restart", restart, help="restart the match (test mode: the scenario again, like F9)")
     reg.add("audio", audio_show, help="sound system state (a silent stub until slice 10)")

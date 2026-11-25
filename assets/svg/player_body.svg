@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="150" viewBox="0 0 80 150">
+  <!-- Player shoulders from above (doc 12 B1): dark navy coat. Facing right (+x). -->
+  <defs>
+    <radialGradient id="coat" cx="0.6" cy="0.5" r="0.6">
+      <stop offset="0" stop-color="#3d4c75"/>
+      <stop offset="1" stop-color="#232c47"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="40" cy="75" rx="35" ry="71" fill="url(#coat)" stroke="#1b1216" stroke-width="4"/>
+  <path d="M30 22 C38 50 38 100 30 128" fill="none" stroke="#1b1216" stroke-width="3" stroke-opacity="0.45"/>
+</svg>

@@ -1,7 +1,7 @@
 """Renderer: reads the world, draws it. Never changes state.
 
-Slice 0: baked map chunks, placeholder doors / gates / plank rows on top, and the test marker (the test
-SVG through the look chain) at the player start. Slice 1: camera zoom (view surface, scaled once).
+Slice 0: baked map chunks, placeholder doors / gates / plank rows on top. Slice 1: camera zoom (view
+surface, scaled once). Slice 3: the player through its part rig (render/rigs.py).
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
@@ -14,31 +14,30 @@ import balance
 from mortui.render.assets import Assets
 from mortui.render.camera import Camera
 from mortui.render.mapbake import MapChunks
-from mortui.world.mapstate import MapState
+from mortui.render.rigs import PlayerRig
+from mortui.world.world import World
 
 
 class Renderer:
-    def __init__(self, state: MapState, assets: Assets):
-        self.state = state
+    def __init__(self, world: World, assets: Assets):
+        self.world = world
+        self.state = world.map
         self.assets = assets
-        self.chunks = MapChunks(state)
+        self.chunks = MapChunks(self.state)
         self.chunks_drawn = 0
         self._view: pygame.Surface | None = None       # zoomed view (test mode `cam zoom`)
-        self.marker = self._load_marker()
+        self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
 
     # Values that change how already-loaded images look: F5 clears the asset caches for them.
     _ASSET_NAMES = ("SVG_SCALE", "SHAPE_FALLBACK_COLOR", "FONT_FILES", "COLOR_OUTLINE")
-
-    def _load_marker(self):
-        size = balance.TEST_MARKER_TILES * balance.TILE_PX
-        return self.assets.image(balance.TEST_MARKER_LOOK, (size, size))   # loaded now, not during play
 
     def refresh(self, changed: list[str]) -> None:
         """After F5: reload what was copied at creation. (Baked map values need a map reload.)"""
         if any(name in changed for name in self._ASSET_NAMES):
             self.assets.clear()
-        if any(name.startswith("TEST_MARKER_") for name in changed) or any(n in changed for n in self._ASSET_NAMES):
-            self.marker = self._load_marker()
+            self.player_rig.load()
+        else:
+            self.player_rig.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -60,12 +59,9 @@ class Renderer:
         target.fill(balance.COLOR_BACKGROUND)
         self.chunks_drawn = self.chunks.draw(target, cam.x, cam.y)
         self._draw_map_objects(target, cam)
-        start = self.state.player_start()
-        if start is not None:
-            cx, cy = start.center
-            px = balance.TILE_PX
-            pos = cam.world_to_screen(cx * px, cy * px)
-            target.blit(self.marker, self.marker.get_rect(center=pos))
+        p = self.world.player
+        if p is not None:
+            self.player_rig.draw(target, cam, p, self.world.time)
 
     def _draw_map_objects(self, target: pygame.Surface, cam: Camera) -> None:
         """Doors, gates and plank rows: drawn on top of the baked floor (they change during play)."""

@@ -5,14 +5,19 @@ Slice 1: the World with its seed and rng streams; game steps from the clock; the
 time so it keeps working while the game is frozen; `cam` and `reload map` commands.
 Slice 2: built from a Scenario (id, difficulty, seed) by App.start_match, the one way a match starts.
 Building a scene has no side effects: the app swaps it in, then opens the log and resets the clocks.
-Later slices add the player, creatures, rounds, the HUD and the camera follow.
+Slice 3: the player. Keys (WASD, Shift) and the mouse become the player's Intent before every game step;
+the camera follows the player and leans toward the mouse (`cam free` flies it again, the player then
+stands still); Shift + middle click teleports (test mode); the death screen; player sound hooks.
 """
 
 from __future__ import annotations
 
+import math
+
 import pygame
 
 import balance
+from mortui import audio
 from mortui.core import loader, paths
 from mortui.core.commands import AMOUNT, Arg, CommandError
 from mortui.core.scenarios import Scenario
@@ -21,6 +26,8 @@ from mortui.mapdata import MapData
 from mortui.render.camera import Camera
 from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
+from mortui.systems import player as player_sys
+from mortui.ui.death import DeathScreen
 from mortui.world.mapstate import MapState
 from mortui.world.world import World
 
@@ -29,6 +36,10 @@ _RIGHT = (pygame.K_d, pygame.K_RIGHT)
 _UP = (pygame.K_w, pygame.K_UP)
 _DOWN = (pygame.K_s, pygame.K_DOWN)
 _FAST = (pygame.K_LSHIFT, pygame.K_RSHIFT)
+
+# Player sounds (placeholders arrive in slice 10). Played from events, never by the systems.
+SOUNDS = ("player_hurt", "player_death", "player_regen")
+audio.register(*SOUNDS)
 
 
 class MatchScene(Scene):
@@ -40,20 +51,23 @@ class MatchScene(Scene):
         self.world = World(MapState(self.map_data), scenario.seed, app.clock, app.events, scenario.id,
                            scenario.difficulty)
         self.state = self.world.map
-        self.renderer = Renderer(self.state, app.assets)
+        self.renderer = Renderer(self.world, app.assets)
         px = balance.TILE_PX
         self.camera = Camera(self.state.width * px, self.state.height * px)
+        p = self.world.player
         if view is not None:                         # `reload map` keeps the view
             (cx, cy), zoom = view
             self.camera.zoom = zoom
             self.camera.center_on(cx, cy)
         else:
-            start = self.state.player_start()
-            if start is not None:
-                cx, cy = start.center
-                self.camera.center_on(cx * px, cy * px)
+            self.camera.center_on(p.x * px, p.y * px)
+        self.camera.mode = "follow"
         app.assets.font("title", balance.FONT_SIZE_TITLE)   # load now, not on the first frame
+        app.assets.font("title", balance.FONT_SIZE_DEATH)
+        self.death = DeathScreen(app)
+        app.add_menu_layer(self.death)
         loader.add_refresh_hook(self._on_reload)
+        app.events.subscribe(self._on_event, kinds=("hurt", "player"))
 
     def _on_reload(self, changed: list[str]) -> None:
         """F5: values this scene copied at creation."""
@@ -61,22 +75,69 @@ class MatchScene(Scene):
         if any(n in changed for n in ("CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX")):
             self.camera.set_zoom(self.camera.zoom)
 
+    def _on_event(self, ev) -> None:
+        """Sound hooks (doc 13 §1: every feature has audio.play hooks). Events are one-way."""
+        if ev.kind == "hurt" and "final" in ev.data and not ev.data.get("blocked"):
+            audio.play("player_hurt")
+        elif ev.kind == "player" and ev.data.get("what") == "death":
+            audio.play("player_death")
+        elif ev.kind == "player" and ev.data.get("what") == "regen":
+            audio.play("player_regen")
+
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
         self.app.assets.font("title", balance.FONT_SIZE_TITLE)
+        self.app.assets.font("title", balance.FONT_SIZE_DEATH)
 
     def close(self) -> None:
         loader.remove_refresh_hook(self._on_reload)
+        self.app.events.unsubscribe(self._on_event)
+        self.death.close()
+
+    # ---- input -----------------------------------------------------------------------------------
+    def handle_event(self, event) -> bool:
+        if (event.type == pygame.MOUSEBUTTONDOWN and event.button == 2 and self.app.dev is not None
+                and pygame.key.get_mods() & pygame.KMOD_SHIFT):
+            x, y = self.mouse_tile()
+            ok, out = self.app.run_command(f"tp {x:.2f} {y:.2f}", source="shift+middle click")
+            for line in out:
+                self.app.dev.message(line, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
+            return True
+        return False
+
+    def mouse_tile(self) -> tuple[float, float]:
+        """The mouse in world tiles (window -> internal surface -> world)."""
+        _window, (ix, iy) = self.app.screen.mouse()
+        wx, wy = self.camera.screen_to_world(ix, iy)
+        return wx / balance.TILE_PX, wy / balance.TILE_PX
+
+    def read_intent(self) -> player_sys.Intent:
+        """WASD (opposite keys cancel), Shift, the mouse. Free camera: the keys fly the camera instead."""
+        inp = self.app.input
+        aim = self.mouse_tile()
+        if self.camera.mode == "free":
+            return player_sys.Intent(aim=aim)
+        mx = inp.key_held(pygame.K_d) - inp.key_held(pygame.K_a)
+        my = inp.key_held(pygame.K_s) - inp.key_held(pygame.K_w)
+        return player_sys.Intent(mx, my, inp.any_key_held(_FAST), aim)
 
     # ---- per frame -------------------------------------------------------------------------------
     def update(self, dt: float) -> None:
         """One game step (only while the game clock runs)."""
+        player_sys.set_intent(self.world.player, self.read_intent())
         self.world.update(dt)
+        if self.world.player.dead and not self.death.open:
+            self.death.show()
 
     def update_view(self, dt: float) -> None:
         """Every frame on real (capped) time, also while frozen: the camera."""
         inp = self.app.input
-        if self.camera.mode != "free":
+        if self.camera.mode == "follow":
+            p = self.world.player
+            _window, (mx, my) = self.app.screen.mouse()
+            lean = (0.0, 0.0) if p.dead else self.camera.lean(mx, my)
+            px = balance.TILE_PX
+            self.camera.follow(p.x * px, p.y * px, lean, dt)
             return
         dx = inp.any_key_held(_RIGHT) - inp.any_key_held(_LEFT)
         dy = inp.any_key_held(_DOWN) - inp.any_key_held(_UP)
@@ -85,7 +146,7 @@ class MatchScene(Scene):
             if inp.any_key_held(_FAST):
                 speed *= balance.CAMERA_FREE_FAST_MULT
             if dx and dy:
-                speed *= 0.7071067811865476   # same speed on diagonals
+                speed *= math.sqrt(0.5)       # same speed on diagonals
             self.camera.move(dx * speed * dt, dy * speed * dt)
 
     def draw(self, target: pygame.Surface) -> None:
@@ -95,6 +156,7 @@ class MatchScene(Scene):
         # Placeholder title until the HUD / start screen exist (slice 9). Shows the title font works.
         title = self.app.assets.text("title", balance.FONT_SIZE_TITLE, texts.GAME_TITLE, balance.COLOR_TITLE_TEXT)
         target.blit(title, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN))
+        self.death.draw(target)
 
     def debug_info(self) -> dict:
         cx, cy = self.camera.center
@@ -103,7 +165,7 @@ class MatchScene(Scene):
         rooms = self.state.rooms_at(tx, ty)
         info = {
             "scenario": self.scenario,
-            "camera tile": f"{tx},{ty}",
+            "camera": f"{self.camera.mode} · tile {tx},{ty}",
             "tile": self.state.kind_name(tx, ty),
             "room": ",".join(self.map_data.room_name(r) for r in rooms) or "-",
             "chunks": f"{self.renderer.chunks_drawn}/{len(self.renderer.chunks.chunks)}",
@@ -123,10 +185,11 @@ def register_commands(reg) -> None:
 
     def cam_free(ctx):
         ctx.require_match().camera.mode = "free"
-        return "Free camera: WASD / arrows fly it (Shift = faster)."
+        return "Free camera: WASD / arrows fly it (Shift = faster). The player stands still until 'cam follow'."
 
     def cam_follow(ctx):
-        raise CommandError("Nothing to follow yet: the camera follows the player once it exists (slice 3).")
+        ctx.require_match().camera.mode = "follow"
+        return "The camera follows the player (leaning toward the mouse)."
 
     def cam_zoom(ctx, x):
         cam = ctx.require_match().camera
@@ -145,8 +208,8 @@ def register_commands(reg) -> None:
         return [f"Map reloaded and chunks re-baked ({len(new.renderer.chunks.chunks)} chunks)."] + out
 
     reg.add("cam", cam_show, help="camera mode, zoom and position")
-    reg.add("cam free", cam_free, help="free camera (WASD / arrows)")
-    reg.add("cam follow", cam_follow, help="camera follows the player")
+    reg.add("cam free", cam_free, help="free camera (WASD / arrows); the player stands still")
+    reg.add("cam follow", cam_follow, help="camera follows the player (the default)")
     reg.add("cam zoom", cam_zoom, args=[Arg("x", AMOUNT, help="1 = normal, 0.5 = see twice as far; +n / -n add")],
             help="zoom out / in (test view)", example="cam zoom 0.5")
     reg.add("reload map", reload_map, help="map files again, re-bake chunks, restart the scenario")

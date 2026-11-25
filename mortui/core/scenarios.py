@@ -114,7 +114,7 @@ def check(sc: Scenario, registry, ctx, overlay_names) -> list[str]:
             errors.append(f"setup line {i} '{line}': {e}")
             continue
         for call in calls:
-            if call.command.name in ("scenario load", "scenario reset", "reload map"):
+            if call.command.name in ("scenario load", "scenario reset", "reload map", "restart"):
                 errors.append(f"setup line {i} '{line}': a scenario's setup can't load or reset a scenario")
     names = list(overlay_names)
     for name in sc.overlays:
