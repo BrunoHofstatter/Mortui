@@ -14,7 +14,9 @@ Slice 8: doors (systems/doors.py: bought with E, `unlocked` rooms), armor statio
 key's shared state (systems/interact.py: closest target, press-only doors / armor, refusals) and room
 visibility (world/visibility.py: visible / tease / dark rooms and their fading light, "seen" map icons),
 updated every step after the E key (a door bought this step shows at once).
-Later slices add perks, power...
+Slice 12: the light sources (world/lights.py, from the map's `light` objects) and the power state
+(systems/power.py: the look only until slice 18). The renderer reads both; nothing in the world changes with them.
+Later slices add perks, the real power...
 """
 
 from __future__ import annotations
@@ -26,10 +28,10 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import armor, barricades, doors, economy, interact, rounds, spawner
+from mortui.systems import armor, barricades, doors, economy, interact, power, rounds, spawner
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
-from mortui.world import flowfield
+from mortui.world import flowfield, lights
 from mortui.world.mapstate import MapState
 from mortui.world.spatial import SpatialHash
 from mortui.world.visibility import Visibility
@@ -62,6 +64,8 @@ class World:
         self.unlocked: set[str] = doors.start_rooms(mapstate)    # rooms reached through bought doors
         self.armor_stations = armor.stations(mapstate)
         self.visibility = Visibility(mapstate)
+        self.lights = lights.build(mapstate)     # light sources (doc 12 A6), sorted by id
+        self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
         self.rounds = rounds.Director(difficulty)     # off until `round <n>` (test mode) or normal play starts it
         self.spawn_env = spawner.WorldEnv(self)
         self.autokill = False                   # test tool: creatures that leave their closet die at once

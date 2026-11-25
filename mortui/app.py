@@ -75,7 +75,7 @@ def build_registry() -> Registry:
     from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
     from mortui.creatures import dummy, registry as creatures
     from mortui.scenes import match
-    from mortui.systems import barricades, doors, economy, interact, player, spawner
+    from mortui.systems import barricades, doors, economy, interact, player, power, spawner
     from mortui.ui import messages, minimap
     from mortui.world import visibility
     from mortui.weapons import base as weapons
@@ -96,6 +96,7 @@ def build_registry() -> Registry:
     dummy.register_commands(reg)
     creatures.register_commands(reg)
     doors.register_commands(reg)
+    power.register_commands(reg)
     visibility.register_commands(reg)
     interact.register_commands(reg)
     barricades.register_commands(reg)
@@ -121,6 +122,9 @@ class App:
         self.assets = Assets()
         self.fx_shake = True
         self.fx_particles = True
+        self.fx_lights = True                  # slice 12: ambient, pools, halos, circuits (off = room darkness only)
+        self.fx_vignette = True
+        self.fx_mood = True                    # dust motes, fireflies, flicker, circuit pulse
         self.show_labels = False
         self.frame_clock = pygame.time.Clock()
         self.clock = Clocks()
@@ -718,15 +722,15 @@ def register_app_commands(reg) -> None:
             scene.sync_fx()
         return f"Creature labels {'on' if on else 'off'}."
 
+    _FX = {"shake": "fx_shake", "particles": "fx_particles", "lights": "fx_lights", "vignette": "fx_vignette",
+           "mood": "fx_mood"}
+
     def fx_cmd(ctx, what=None, state=None):
         if what is None:
-            return f"FX: shake {'on' if ctx.fx_shake else 'off'}, particles {'on' if ctx.fx_particles else 'off'}."
-        if what == "shake":
-            ctx.fx_shake = (not ctx.fx_shake) if state is None else state == "on"
-            val = ctx.fx_shake
-        else:
-            ctx.fx_particles = (not ctx.fx_particles) if state is None else state == "on"
-            val = ctx.fx_particles
+            return "FX: " + ", ".join(f"{k} {'on' if getattr(ctx, a) else 'off'}" for k, a in _FX.items()) + "."
+        attr = _FX[what]
+        val = (not getattr(ctx, attr)) if state is None else state == "on"
+        setattr(ctx, attr, val)
         scene = ctx.scene
         if scene is not None and hasattr(scene, "sync_fx"):
             scene.sync_fx()
@@ -774,6 +778,7 @@ def register_app_commands(reg) -> None:
             help="list looks drawn with a fallback and sounds asked for that don't exist")
     reg.add("labels", labels_cmd, args=[Arg("state", ONOFF, optional=True)],
             help="show / hide creature names above creatures", example="labels on")
-    reg.add("fx", fx_cmd, args=[Arg("what", CHOICE, optional=True, choices=["shake", "particles"], what="effect"),
+    reg.add("fx", fx_cmd, args=[Arg("what", CHOICE, optional=True, choices=list(_FX), what="effect"),
                                 Arg("state", ONOFF, optional=True)],
-            help="turn game-feel effects (shake, particles) on or off", example="fx shake off")
+            help="turn effects on or off: shake, particles, lights (ambient, pools, halos), vignette, mood "
+                 "(dust, fireflies, flicker)", example="fx vignette off")

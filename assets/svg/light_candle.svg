@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" width="28" height="28">
+  <!-- Candle seen from above (slice 12): brass dish, wax candle, wick. The flame is the glow drawn in code. -->
+  <circle cx="7" cy="7" r="6.2" fill="#c39a4c" stroke="#1b1216" stroke-width="0.7"/>
+  <circle cx="7" cy="7" r="3.4" fill="#f4ecdc" stroke="#8a7a5a" stroke-width="0.5"/>
+  <circle cx="7" cy="7" r="0.9" fill="#3a2a1a"/>
+</svg>

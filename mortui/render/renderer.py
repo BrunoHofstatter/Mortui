@@ -13,6 +13,9 @@ Slice 8: doors, gates and armor stands (render/objects.py: swing / slide animati
 glow on what E would use), room darkness (render/lighting.py, multiplied over everything but the player and
 the shot effects) and hidden creatures: a creature is drawn only while its tile's rooms are lit
 (world.visibility.shows; a closet's creatures go with their barricade's room).
+Slice 12: lighting (render/lighting.py): the light image (room darkness x ambient by power + light pools) replaces
+the slice 8 darkness; the Alchemy Lab's amber channels under the creatures; halos, dust and fireflies (additive)
+after the light image; the vignette last (before the dev overlays). Floors and light fixtures are in the chunks.
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
@@ -28,7 +31,7 @@ from mortui.render.assets import Assets
 from mortui.render.barricades import BarricadeLook
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
-from mortui.render.lighting import Darkness
+from mortui.render.lighting import Lighting
 from mortui.render.mapbake import MapChunks
 from mortui.render.objects import ObjectLook
 from mortui.render.rigs import CreatureRig, PlayerRig
@@ -48,7 +51,7 @@ class Renderer:
         self.effects = Effects()
         self.barricades = BarricadeLook(world, assets)
         self.objects = ObjectLook(world, assets)
-        self.darkness = Darkness(world.map)
+        self.lighting = Lighting(world)
         self.creatures_hidden = 0
         self.creature_imgs: dict[str, tuple] = {}
         self.rigs: dict[str, CreatureRig] = {}
@@ -140,7 +143,7 @@ class Renderer:
         self.effects.refresh(changed)
         self.barricades.refresh(changed)
         self.objects.refresh(changed)
-        self.darkness.refresh(changed)
+        self.lighting.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -169,17 +172,21 @@ class Renderer:
     def _draw_world(self, target: pygame.Surface, cam: Camera) -> None:
         target.fill(balance.COLOR_BACKGROUND)
         self.chunks_drawn = self.chunks.draw(target, cam.x, cam.y)
+        self.lighting.draw_circuits(target, cam)
         self._draw_map_objects(target, cam)
         now = self.world.time
         self.effects.draw_decals(target, cam, now)
         self.barricades.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
         self.barricades.draw_planks(target, cam, now)
-        self.darkness.draw(target, cam, self.world.visibility)
+        vis = self.world.visibility
+        self.lighting.draw(target, cam, vis)
+        self.lighting.draw_glows(target, cam, vis)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
         self.effects.draw(target, cam, self.world.time)
+        self.lighting.draw_vignette(target)
         if self.show_labels:
             self._draw_labels(target, cam)
 

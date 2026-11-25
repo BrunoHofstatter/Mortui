@@ -21,6 +21,8 @@ under the player, map icons outlined as seen or not yet seen).
 Slice 11: `tiles` also shows the prop tags: every tagged obstacle group outlined with its kind at the middle and
 its tag tile boxed; untagged groups (plain blocks) and groups with 2+ tags in red. `objects` labels a prop
 tag with its kind.
+Slice 12: `lights`: every light's pool radius (its kind's color), #id, kind, room and how lit it is now; the
+Alchemy Lab's channels outlined with their power level; each room's ambient light.
 Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
 without a running game.
@@ -48,6 +50,7 @@ OVERLAYS = {
     "ai": "per creature: state, steering, where it walks, wind-up timer and the attack range + leniency ring",
     "spawns": "per barricade: walking distance, eligible / far / unreachable, the last wave's picks, queue sizes",
     "rooms": "each room: visible / tease / dark + its light, the room(s) under you, map icons seen or not",
+    "lights": "every light: pool radius, #id, kind, room, how lit; the Alchemy Lab's channels; room ambient light",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -146,6 +149,8 @@ class Overlays:
             self._draw_spawns(target, cam, getattr(scene, "world", None))
         if "rooms" in self.on:
             self._draw_rooms(target, cam, getattr(scene, "world", None))
+        if "lights" in self.on:
+            self._draw_lights(target, cam, getattr(scene, "world", None), getattr(scene, "renderer", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -242,6 +247,8 @@ class Overlays:
         key = (text, tuple(color))
         surf = self._labels.get(key)
         if surf is None:
+            if len(self._labels) >= balance.TEXT_CACHE_MAX:     # live values (`lights`) make new texts
+                self._labels.clear()
             t = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, color)
             surf = pygame.Surface((t.get_width() + 4, t.get_height()), pygame.SRCALPHA)
             surf.fill((0, 0, 0, balance.OVERLAY_LABEL_ALPHA))
@@ -546,6 +553,44 @@ class Overlays:
             surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, "seen" if seen else "not seen", color)
             target.blit(surf, surf.get_rect(midtop=(r.centerx, r.bottom + 3)))
 
+    def _draw_lights(self, target, cam, world, renderer) -> None:
+        lighting = getattr(renderer, "lighting", None)
+        if world is None or lighting is None:
+            return
+        px = balance.TILE_PX
+        view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
+        now = world.time
+        data = world.map.data
+        for li in world.lights:
+            rad = li.stats()["radius"] * px
+            cx, cy = li.x * px, li.y * px
+            if not view.inflate(2 * rad, 2 * rad).collidepoint(cx, cy):
+                continue
+            color = balance.OVERLAY_LIGHT_COLORS.get(li.kind, balance.OVERLAY_OBJECT_DEFAULT_COLOR)
+            sx, sy = round(cx - view.x), round(cy - view.y)
+            pygame.draw.circle(target, color, (sx, sy), round(rad), 1)
+            pygame.draw.circle(target, color, (sx, sy), 3)
+            lit = lighting.light_power(li, now)
+            text = f"#{li.id} {li.kind} · {data.room_name(li.room) if li.room else 'NO ROOM'} · lit {lit:.2f}"
+            surf = self._label_text(text, color if li.room else balance.OVERLAY_PROP_UNTAGGED_COLOR)
+            target.blit(surf, surf.get_rect(midbottom=(sx, sy - 5)))
+        for room, core, glow in lighting.circuit_rects:
+            if not glow.colliderect(view):
+                continue
+            pygame.draw.rect(target, balance.OVERLAY_LIGHT_COLORS["circuit"], glow.move(-view.x, -view.y), 1)
+        if not hasattr(self, "_room_points") or self._room_points[0] is not data:
+            self._room_points = (data, data.room_label_points())
+        w, h = target.get_size()
+        for letter, (x, y) in sorted(self._room_points[1].items()):
+            sx, sy = cam.world_to_screen(x * px, y * px + 2 * balance.FONT_SIZE_DEV)
+            if not (-200 < sx < w + 200 and -40 < sy < h + 40):
+                continue
+            amb = lighting.ambient(letter, now)
+            text = (f"{data.room_name(letter)}: ambient {amb[0]:.2f} {amb[1]:.2f} {amb[2]:.2f}"
+                    f"{' (moon)' if lighting.outdoor.get(letter) else f' · power {lighting.room_power(letter, now):.2f}'}")
+            surf = self._label_text(text, balance.OVERLAY_LIGHT_COLORS["ambient"])
+            target.blit(surf, surf.get_rect(center=(sx, sy)))
+
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)
         surf = self._fills.get(key)
@@ -564,7 +609,7 @@ class Overlays:
             text += f" {obj.props.get('opens')}"
         elif obj.type == "barricade":
             text += f" w{obj.barricade_width}"
-        elif obj.type == "prop":
+        elif obj.type in ("prop", "light"):
             text += f" {obj.props.get('kind') or '(no kind)'}"
         return self._label_text(text, color)
 

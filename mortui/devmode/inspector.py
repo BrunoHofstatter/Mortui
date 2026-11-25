@@ -133,6 +133,14 @@ class Inspector:
             info["points"] = economy.armor_points(piece, tier)
             info["player has"] = (f"{p.armor[piece]}" + (" (better or same)" if armor.owns_better(p, piece, tier)
                                                           else "")) if p is not None else "-"
+        li = next((x for x in getattr(world, "lights", ()) if x.id == obj.id), None)
+        if li is not None:                              # slice 12: a light's room (tile -> rooms) and how lit it is
+            from mortui.systems import power
+            from mortui.world import lights
+            row = li.stats()
+            lit = lights.lit(li, power.room_level(world.power, li.room, world.time))
+            info.update(li.debug_info())
+            info["lit"] = f"{lit:.2f} (pool {row['pool']}, radius {row['radius']} tiles)"
         vis = getattr(world, "visibility", None)
         if vis is not None and any(o.id == obj.id for o in vis.seen_objects):
             info["seen"] = obj.id in vis.seen

@@ -275,13 +275,36 @@ def _room_panel(app) -> dict | list:
     rend = getattr(scene, "renderer", None)
     if rend is not None:
         info["creatures"] = f"{rend.creatures_drawn} drawn, {rend.creatures_hidden} hidden (dark rooms)"
-        info["darkness"] = f"{rend.darkness.rebuilds} image rebuilds"
+        info["light image"] = f"{rend.lighting.rebuilds} rebuilds"
+    return info
+
+
+def _power_panel(app) -> dict | list:
+    """Slice 12 `power`: the power look (on / off, the last wave), each room's power level while the wave runs,
+    the lights (how many, drawn halos / motes / fireflies / channels), the light image rebuilds, `fx` parts."""
+    scene = app.scene
+    world = getattr(scene, "world", None)
+    if world is None:
+        return ["no match"]
+    from mortui.systems import power as power_sys
+    ps = world.power
+    name = world.map.data.room_name
+    info = {"power": ("on" if ps.on else "off") + " (look only until slice 18)"}
+    if ps.since is not None:
+        info["wave"] = (f"from {name(ps.origin)} at {ps.since:.2f} s, "
+                        + ("done" if power_sys.wave_done(ps, world.time) else "running"))
+        if not power_sys.wave_done(ps, world.time):
+            info["rooms"] = ", ".join(f"{name(r)[:8]} {power_sys.room_level(ps, r, world.time):.1f}"
+                                      for r in sorted(ps.hops, key=lambda r: (ps.hops[r], r)))
+    rend = getattr(scene, "renderer", None)
+    if rend is not None:
+        info.update({k: v for k, v in rend.lighting.debug_info().items() if k != "power"})
     return info
 
 
 # name -> fn(app). The order here is the order on screen.
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
-          "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel}
+          "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

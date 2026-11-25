@@ -207,17 +207,36 @@ SCENARIOS = {
     },
     "tour": {
         "name": "Room tour",
-        "about": "Slice 11: every door and gate open, no creatures; the player is teleported through all 11 rooms, "
-                 "3 s each, so every room's props can be looked at (tall O: dark, strong outline, big shadow; low +: "
-                 "light, thin outline, small shadow). Try 'tour props' (every prop group), 'overlay tiles' (tags, "
-                 "untagged groups), 'cam zoom 0.6', 'art circle' (plain blocks).",
+        "about": "Slices 11-12: every door and gate open, no creatures, power on; the player is teleported through all "
+                 "11 rooms, 3 s each: floors and tints, lighting, Garden moonlight, Alchemy circuits, O / + props "
+                 "(tall O: dark, strong outline, big shadow; low +: light, thin outline, small shadow). Try 'power off' "
+                 "/ 'power on', 'cam zoom 0.6', 'tour props', 'overlay lights', 'overlay tiles', 'art circle'.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
             "door all open",
             "gate all open",
             "god on",
+            "power on",
             "tour all every=3",
+        ],
+    },
+    "power_look": {
+        "name": "Power look",
+        "about": "Slice 12: standing in the open Dining Room / Garden doorway (both rooms visible). Power off, then at "
+                 "2 s the lights flicker on room by room from the Dining Room (1.5 s), off again at 6 s, on at 7 s. "
+                 "The Dining Room gets a little brighter and warmer, its chandeliers and candles light up; the Garden's "
+                 "moonlight never changes. Try 'panel power', 'overlay lights', 'power flicker', 'fx vignette off'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "door #5 open",
+            "god on",
+            "tp #5",
+            "cam zoom 0.7",
+            "after 2 power on",
+            "after 6 power off",
+            "after 7 power on",
         ],
     },
     "lineup": {

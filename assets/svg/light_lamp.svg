@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="40" height="40">
+  <!-- Lamp seen from above (slice 12): a pleated cream shade around a brass finial. -->
+  <defs><radialGradient id="shade" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#f2e2bc"/><stop offset="1" stop-color="#b89868"/></radialGradient></defs>
+  <circle cx="10" cy="10" r="8.6" fill="url(#shade)" stroke="#1b1216" stroke-width="0.8"/>
+  <g stroke="#a08458" stroke-width="0.5">
+    <line x1="10" y1="2" x2="10" y2="18"/><line x1="2" y1="10" x2="18" y2="10"/>
+    <line x1="4.3" y1="4.3" x2="15.7" y2="15.7"/><line x1="15.7" y1="4.3" x2="4.3" y2="15.7"/>
+  </g>
+  <circle cx="10" cy="10" r="2.6" fill="#c39a4c" stroke="#1b1216" stroke-width="0.6"/>
+</svg>

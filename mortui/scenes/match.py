@@ -54,6 +54,7 @@ SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack"
 SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
 SOUNDS += ("round_start", "wave_start", "round_end", "victory", "match_start")
 SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
+SOUNDS += ("power_on", "power_off")
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
@@ -101,7 +102,7 @@ class MatchScene(Scene):
         self.sync_fx()
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
-                                                    "refusal", "round", "map", "buy", "coins"))
+                                                    "refusal", "round", "map", "buy", "coins", "power"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -114,6 +115,9 @@ class MatchScene(Scene):
         self.renderer.effects.shake_enabled = self.app.fx_shake
         self.renderer.effects.particles_enabled = self.app.fx_particles
         self.renderer.barricades.particles_enabled = self.app.fx_particles
+        self.renderer.lighting.lights_on = self.app.fx_lights
+        self.renderer.lighting.vignette_on = self.app.fx_vignette
+        self.renderer.lighting.mood_on = self.app.fx_mood
 
     def _on_reload(self, changed: list[str]) -> None:
         """F5: values this scene copied at creation."""
@@ -171,6 +175,9 @@ class MatchScene(Scene):
                 audio.play("door_open")
         elif ev.kind == "map" and ev.data.get("what") == "unlock":
             audio.play("room_unlock")
+        elif ev.kind == "power" and ev.data.get("what") in ("on", "off"):
+            if ev.data["what"] == "off" or ev.data.get("wave"):
+                audio.play(f"power_{ev.data['what']}")
         elif ev.kind == "buy" and ev.data.get("what") == "armor":
             audio.play("armor_buy")
         elif ev.kind == "coins" and ev.data.get("amount", 0) > 0 and ev.data.get("reason") != "dev":

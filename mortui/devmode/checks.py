@@ -232,6 +232,51 @@ def check_props(report: Report) -> None:
                      f"{len(needed) - len(missing)} of {len(needed)} drawings found")
 
 
+def check_lights(report: Report) -> None:
+    """Slice 12: every light has a known kind and sits in exactly one room (tile -> rooms table), each kind has its
+    fixture drawing (light_<kind>), every room of the map has a floor material, the circuit rooms have channels."""
+    import os
+    from mortui.mapdata import LIGHT_KINDS, MapData
+    from mortui.world import lights as lights_mod
+    from mortui.world.mapstate import MapState
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+        state = MapState(data)
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    lights = lights_mod.build(state)
+    for li in lights:
+        if li.kind not in LIGHT_KINDS or li.kind not in balance.LIGHT_KINDS:
+            report.errors.append(f"lights: #{li.id} has an unknown kind {li.kind!r}")
+        if li.room is None:
+            report.errors.append(f"lights: #{li.id} ({li.kind}) at {li.tx},{li.ty} is not in exactly one room")
+    kinds = sorted({li.kind for li in lights if li.kind in LIGHT_KINDS})
+    missing = [k for k in kinds if not (os.path.exists(os.path.join(paths.PNG_DIR, f"light_{k}.png"))
+                                        or os.path.exists(os.path.join(paths.SVG_DIR, f"light_{k}.svg")))]
+    if missing:
+        report.errors.append(f"lights: fixture art missing (drawn as brass dots): {', '.join('light_' + k for k in missing)}")
+    names = [data.room_name(r) for r in sorted(data.rooms)]
+    no_floor = [n for n in names if n not in balance.FLOOR_MATERIALS]
+    if no_floor:
+        report.warnings.append(f"floors: no FLOOR_MATERIALS entry (default {balance.FLOOR_DEFAULT_MATERIAL}): "
+                               f"{', '.join(no_floor)}")
+    per_room = {}
+    for li in lights:
+        if li.room:
+            per_room[data.room_name(li.room)] = per_room.get(data.room_name(li.room), 0) + 1
+    dark = [n for n in names if n not in per_room and n not in balance.LIGHT_OUTDOOR_ROOMS]
+    if dark:
+        report.warnings.append(f"lights: indoor rooms without a light: {', '.join(dark)}")
+    circuit_rooms = [n for n, spec in balance.FLOOR_MATERIALS.items() if spec.get("circuits") and n in names]
+    segs = lights_mod.circuits(state)
+    if circuit_rooms and not segs:
+        report.errors.append(f"floors: {', '.join(circuit_rooms)} should have circuits but no props of "
+                             f"those kinds were found")
+    report.ok.append(f"lights: {len(lights)} in {len(per_room)} rooms ("
+                     + ", ".join(f"{k} {sum(1 for li in lights if li.kind == k)}" for k in kinds)
+                     + f"); floors for {len(names) - len(no_floor)}/{len(names)} rooms; {len(segs)} circuit channels")
+
+
 def check_creatures(report: Report) -> None:
     """Every creature key a round uses exists in ENEMIES (so the stand-in can play it)."""
     from mortui.creatures import registry

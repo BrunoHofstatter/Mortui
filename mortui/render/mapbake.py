@@ -7,6 +7,10 @@ them needs `reload map` (doc 13 §9).
 
 Slice 11: props. Every obstacle group is drawn once (render/props.py: shadow, base block, its kind's art,
 tint, outline) and blitted into each chunk it overlaps, on top of the tiles. `reload assets` / `art` re-bake.
+
+Slice 12: floor materials (render/floors.py: one tinted pattern texture per room and material, a tile-sized piece
+copied per floor tile, carpet borders, oval rugs, the Alchemy Lab's carved channels), then the props, then the
+light fixtures (SVG light_<kind>, world/lights.py) on top. Layer order: tiles, rugs, channels, props, fixtures.
 """
 
 from __future__ import annotations
@@ -16,7 +20,9 @@ import pygame
 import time
 
 import balance
+from mortui.render.floors import FLOORISH, FloorBake
 from mortui.render.props import PropBake
+from mortui.world import lights as lights_mod
 from mortui.world import mapstate as ms
 
 
@@ -80,6 +86,8 @@ class MapChunks:
         self.state = state
         self.assets = assets
         self.props: PropBake | None = None
+        self.floors: FloorBake | None = None
+        self.fixtures: list[tuple[pygame.Surface, pygame.Rect]] = []
         self.bake_ms = 0.0                                  # last bake's wall time (test panels / log)
         self.chunk_tiles = balance.CHUNK_TILES
         self.tile_px = balance.TILE_PX
@@ -92,22 +100,29 @@ class MapChunks:
     def bake(self) -> None:
         t0 = time.perf_counter()
         colors = TileColors(self.state)
+        self.floors = FloorBake(self.state)
         self.props = PropBake(self.state, self.assets)
         props = self.props.build()
+        self.fixtures = self._fixtures()
         cp = self.chunk_px
         per_chunk: dict[tuple[int, int], list] = {}
-        for surf, rect in props:
+        for surf, rect in self.floors.rugs + props + self.fixtures:
             for cy in range(max(0, rect.top // cp), min(self.rows - 1, (rect.bottom - 1) // cp) + 1):
                 for cx in range(max(0, rect.left // cp), min(self.cols - 1, (rect.right - 1) // cp) + 1):
                     per_chunk.setdefault((cx, cy), []).append((surf, (rect.x - cx * cp, rect.y - cy * cp)))
+        rug_ids = {id(s) for s, _ in self.floors.rugs}
         self.chunks.clear()
         for cy in range(self.rows):
             for cx in range(self.cols):
                 surf = self._bake_chunk(cx, cy, colors)
                 if surf is not None:
-                    blits = per_chunk.get((cx, cy))
-                    if blits:
-                        surf.blits(blits, doreturn=False)
+                    blits = per_chunk.get((cx, cy)) or []
+                    n_rugs = sum(1 for s, _ in blits if id(s) in rug_ids)          # rugs come first
+                    if n_rugs:
+                        surf.blits(blits[:n_rugs], doreturn=False)
+                    self.floors.draw_circuits(surf, cx * cp, cy * cp)
+                    if blits[n_rugs:]:
+                        surf.blits(blits[n_rugs:], doreturn=False)
                     self.chunks[(cx, cy)] = surf
         self.bake_ms = (time.perf_counter() - t0) * 1000
 
@@ -121,14 +136,24 @@ class MapChunks:
         surf.fill(balance.COLOR_BACKGROUND)
         outline = balance.COLOR_OUTLINE
         lw = balance.OBSTACLE_OUTLINE_PX
+        floors = self.floors
+        pieces = []
+        edged = []
         for y in range(y0, y1):
             for x in range(x0, x1):
                 i = y * st.width + x
                 kind = st.kinds[i]
+                rx, ry = (x - x0) * px, (y - y0) * px
+                if kind in FLOORISH:
+                    piece = floors.tile_blit(i, x, y, (rx, ry))
+                    if piece is not None:
+                        pieces.append(piece)
+                        if floors.edges[i]:
+                            edged.append((i, rx, ry))
+                        continue
                 c = colors.color(kind, st.rooms[i], (x + y) & 1)
                 if c is None:
                     continue
-                rx, ry = (x - x0) * px, (y - y0) * px
                 surf.fill(c, (rx, ry, px, px))
                 if kind in (ms.TALL, ms.LOW) and lw > 0:
                     # Outline where the obstacle group ends.
@@ -140,7 +165,26 @@ class MapChunks:
                         surf.fill(outline, (rx, ry, lw, px))
                     if st.kind(x + 1, y) != kind:
                         surf.fill(outline, (rx + px - lw, ry, lw, px))
+        if pieces:
+            surf.blits(pieces, doreturn=False)
+        for i, rx, ry in edged:
+            floors.draw_edges(surf, i, rx, ry)
         return surf
+
+    def _fixtures(self) -> list[tuple[pygame.Surface, pygame.Rect]]:
+        """Light fixtures (doc 12 A6): the unlit drawing of every light, centered on its tile. The glow is drawn
+        on top during play (render/lighting.py)."""
+        px = balance.TILE_PX
+        out = []
+        for li in lights_mod.build(self.state):
+            d = max(2, round(li.stats()["size"] * px))
+            img = self.assets.art(li.look, (d, d)) if self.assets is not None else None
+            if img is None:
+                img = pygame.Surface((d, d), pygame.SRCALPHA)
+                pygame.draw.circle(img, balance.COLOR_LIGHT_FIXTURE_FALLBACK, (d // 2, d // 2), d // 2)
+                pygame.draw.circle(img, balance.COLOR_OUTLINE, (d // 2, d // 2), d // 2, 1)
+            out.append((img, img.get_rect(center=(round(li.x * px), round(li.y * px)))))
+        return out
 
     def draw(self, target: pygame.Surface, cam_x: float, cam_y: float) -> int:
         """Blit the chunks on screen. Returns how many were drawn."""

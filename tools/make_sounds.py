@@ -340,6 +340,26 @@ def _match_start() -> list[float]:
                                        + math.sin(2 * math.pi * 392.0 * t) * 0.18) * _env(t, d, 0.015, 1.8))
 
 
+def _power_on() -> list[float]:
+    """A heavy switch clack, then a rising electric hum with a few flicker buzzes (the lights coming on)."""
+    r = _rng("power_on")
+    clack = _render(0.08, lambda t, d: (math.sin(2 * math.pi * 140 * t) * 0.6 + r.uniform(-0.4, 0.4)) * _env(t, d, 0.001, 2.6))
+    hum = _render(1.5, lambda t, d: (math.sin(2 * math.pi * (60 + 60 * min(1.0, t / 0.9)) * t) * 0.32
+                                     + math.sin(2 * math.pi * (120 + 120 * min(1.0, t / 0.9)) * t) * 0.16)
+                  * min(1.0, t / 0.25) * _env(t, d, 0.01, 0.8))
+    buzz = _lowpass(_render(1.2, lambda t, d: r.uniform(-0.5, 0.5) * (1.0 if int(t * 13) % 3 == 0 else 0.0)
+                            * _env(t, d, 0.005, 1.0)), 0.5)
+    return _mix(clack, _shift(hum, 0.05), _shift(buzz, 0.1))
+
+
+def _power_off() -> list[float]:
+    """A switch clack and a falling hum (test tool: the lights go off)."""
+    r = _rng("power_off")
+    clack = _render(0.08, lambda t, d: (math.sin(2 * math.pi * 120 * t) * 0.6 + r.uniform(-0.4, 0.4)) * _env(t, d, 0.001, 2.6))
+    hum = _render(0.6, lambda t, d: (math.sin(2 * math.pi * (120 - 70 * t / d) * t) * 0.3) * _env(t, d, 0.005, 1.6))
+    return _mix(clack, _shift(hum, 0.03))
+
+
 def _ui_hover() -> list[float]:
     return _render(0.032, lambda t, d: math.sin(2 * math.pi * 1250 * t) * _env(t, d, 0.002, 2.8) * 0.45)
 
@@ -476,6 +496,8 @@ def build_all() -> list[str]:
         "round_end": _round_end(),
         "victory": _victory(),
         "match_start": _match_start(),
+        "power_on": _power_on(),
+        "power_off": _power_off(),
         "ui_hover": _ui_hover(),
         "ui_click": _ui_click(),
         "pause_open": _pause_open(),

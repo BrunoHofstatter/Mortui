@@ -82,6 +82,77 @@ ROOM_TINTS = {
 ROOM_TINT_STRENGTH = 0.10
 ROOM_TINT_STRENGTH_OVERRIDE = {"Garden": 0.30}   # the Garden's moonlight is stronger
 
+# Floors (doc 12 B6 room table; slice 12). Every room has a base floor MATERIAL; zones lay other materials over
+# part of it. All of it is drawn ONCE into the map chunks (render/floors.py) from small world-aligned pattern
+# textures, then the room tint goes on top as before. Changing these needs `reload map`.
+#   "carpet": [(material, inset)]                 tiles at least `inset` tiles in from the room's edge (walls)
+#   "runner": [(material, axis, width, offset)]   a strip through the room's middle along "x" or "y" (tiles)
+#   "around": [(material, [prop kinds], reach)]   tiles within `reach` tiles of those props (paths, plinths)
+#   "rugs":   [(material, [(fx, fy, w, h), ...])] smooth oval rugs at fractions (0-1) of the room's box, w x h tiles
+#   "circuits": [prop kinds]                      carved channels linking those props (Alchemy Lab; amber with power)
+# Zones go on in that order (a later one covers an earlier one).
+FLOOR_MATERIALS = {
+    "Music Room":     {"base": "wood_dark", "carpet": [("carpet_red", 3)]},
+    "Ballroom":       {"base": "parquet"},
+    "Dining Room":    {"base": "wood", "runner": [("carpet_red", "x", 11, 0)]},
+    "Kitchen":        {"base": "stone_tiles"},
+    "Trophy Room":    {"base": "wood_dark", "rugs": [("hide", [(0.36, 0.5, 9, 6), (0.64, 0.5, 9, 6)])]},
+    "Reception Hall": {"base": "diamond_tiles", "runner": [("carpet_red", "y", 7, 0)]},
+    "Library":        {"base": "wood_dark", "carpet": [("rug_brown", 7)]},
+    "Garden":         {"base": "grass", "runner": [("gravel", "x", 4, 0)],
+                       "around": [("gravel", ["fountain", "hedge"], 2), ("flagstone", ["gazebo_column"], 2)]},
+    "Taxidermy Room": {"base": "wood_dark", "carpet": [("carpet_greengray", 4)]},
+    "Master Bedroom": {"base": "wood_dark", "carpet": [("carpet_wine", 1)]},
+    "Alchemy Lab":    {"base": "stone_slabs", "circuits": ["copper_column", "potion_bench"]},
+}
+FLOOR_DEFAULT_MATERIAL = "wood"         # a room missing above, door / gate footprints with no room
+# Material -> pattern + colors (doc 12 A4 palette, a little darker than the props so furniture reads on top).
+#   pattern: boards · parquet · carpet · tiles · diamonds · grass · gravel · hide · slabs
+#   color = main, accent = second color (inlay, checker, motif, spots), line = seams / grout / carpet border,
+#   vary = +- brightness per board / slab / tile
+FLOOR_TEXTURES = {
+    "wood":             {"pattern": "boards", "color": (0x5C, 0x3A, 0x24), "accent": (0x66, 0x42, 0x29),
+                         "line": (0x40, 0x28, 0x19), "vary": 7},
+    "wood_dark":        {"pattern": "boards", "color": (0x48, 0x2E, 0x1D), "accent": (0x52, 0x35, 0x22),
+                         "line": (0x30, 0x1E, 0x13), "vary": 6},
+    "parquet":          {"pattern": "parquet", "color": (0x8E, 0x68, 0x42), "accent": (0xB8, 0x92, 0x4C),
+                         "line": (0x7C, 0x5A, 0x38), "vary": 6},
+    "carpet_red":       {"pattern": "carpet", "color": (0x82, 0x22, 0x2F), "accent": (0x74, 0x1D, 0x29),
+                         "line": (0xA8, 0x80, 0x48), "vary": 3},
+    "carpet_wine":      {"pattern": "carpet", "color": (0x6A, 0x24, 0x34), "accent": (0x5E, 0x1F, 0x2E),
+                         "line": (0x98, 0x70, 0x50), "vary": 3},
+    "carpet_greengray": {"pattern": "carpet", "color": (0x50, 0x58, 0x4C), "accent": (0x48, 0x4F, 0x44),
+                         "line": (0x7A, 0x74, 0x5C), "vary": 3},
+    "rug_brown":        {"pattern": "carpet", "color": (0x6A, 0x4A, 0x32), "accent": (0x60, 0x43, 0x2D),
+                         "line": (0x8C, 0x6C, 0x44), "vary": 4},
+    "stone_tiles":      {"pattern": "tiles", "color": (0x98, 0x91, 0x80), "accent": (0x84, 0x85, 0x82),
+                         "line": (0x5C, 0x58, 0x50), "vary": 4},
+    "diamond_tiles":    {"pattern": "diamonds", "color": (0xA8, 0x9C, 0x82), "accent": (0x9A, 0x8E, 0x76),
+                         "line": (0x84, 0x78, 0x62), "vary": 3},
+    "grass":            {"pattern": "grass", "color": (0x40, 0x5C, 0x2C), "accent": (0x56, 0x72, 0x38),
+                         "line": (0x2E, 0x44, 0x20), "vary": 6},
+    "gravel":           {"pattern": "gravel", "color": (0x6E, 0x66, 0x56), "accent": (0x84, 0x7C, 0x6A),
+                         "line": (0x52, 0x4B, 0x40), "vary": 6},
+    "flagstone":        {"pattern": "slabs", "color": (0x76, 0x72, 0x6A), "accent": (0x84, 0x80, 0x76),
+                         "line": (0x4A, 0x46, 0x42), "vary": 8},
+    "hide":             {"pattern": "hide", "color": (0x9A, 0x7A, 0x52), "accent": (0x5E, 0x44, 0x2C),
+                         "line": (0x3A, 0x28, 0x1A), "vary": 0},
+    "stone_slabs":      {"pattern": "slabs", "color": (0x4C, 0x46, 0x44), "accent": (0x56, 0x50, 0x4C),
+                         "line": (0x2C, 0x28, 0x28), "vary": 7},
+}
+FLOOR_TEXTURE_TILES = 8                 # every pattern repeats after this many tiles (world-aligned, seamless)
+FLOOR_BOARD_TILES = (4, 0.5)            # boards: length, width (tiles)
+FLOOR_TILE_TILES = 2                    # tiles / diamonds / slabs / carpet motif: one cell is this many tiles
+FLOOR_PARQUET_INLAY_TILES = 4           # parquet: a gold inlay line every this many tiles
+FLOOR_DETAIL_PER_TILE = 6               # grass blades / gravel stones / hide spots per tile
+FLOOR_CARPET_BORDER = (3, 2)            # carpet edge stripe: px in from the edge, px wide (in the "line" color)
+FLOOR_RUG_OUTLINE_PX = 2                # oval rugs: outline width (in the "line" color)
+COLOR_CIRCUIT_GROOVE = (0x1E, 0x1A, 0x1A)   # Alchemy Lab: carved channels (power off)
+CIRCUIT_GROOVE_PX = 3                   # channel width (px)
+CIRCUIT_NODE_PX = 5                     # node radius at bends and stub ends (px)
+CIRCUIT_STUB_EVERY = 5                  # a short side stub every this many tiles along a channel
+CIRCUIT_STUB_LENGTH = 2                 # tiles
+
 # Fonts (doc 12 A8): files in assets/fonts/, sizes per role
 FONT_FILES = {
     "title": "IMFellEnglishSC-Regular.ttf",
@@ -143,6 +214,14 @@ OVERLAY_OBJECT_COLORS = {               # `objects` overlay: footprint outline p
     "clue": (200, 255, 120),
     "boss_spot": (255, 70, 70),
     "prop": (120, 255, 160),
+    "light": (255, 214, 120),
+}
+OVERLAY_LIGHT_COLORS = {                # `lights`: pool radius per kind, Alchemy channels, room ambient text
+    "chandelier": (255, 214, 120),
+    "lamp": (255, 170, 90),
+    "candle": (255, 120, 80),
+    "circuit": (255, 168, 48),
+    "ambient": (200, 210, 255),
 }
 OVERLAY_PROP_TAG_COLOR = (120, 255, 160)        # `tiles`: a tagged prop group's outline, its tag tile and kind
 OVERLAY_PROP_UNTAGGED_COLOR = (255, 90, 90)     # `tiles`: an untagged group (or one with 2+ tags) and its note
@@ -533,6 +612,59 @@ ROOM_LIGHT_DARK = 0.08                  # every other room and the empty space b
 ROOM_LIGHT_CREATURE_MIN = 0.5           # creatures are drawn only while their room's light is at least this
 LIGHT_CACHE_TILES = 8                   # the darkness image is cached on a grid this many tiles wide (rebuilt
                                         # when the camera crosses it or a room's light changes)
+
+# Lighting (doc 12 A6, B7; slice 12). Every visible room's light = its visibility level (above) x an AMBIENT
+# color (power off: a little darker and cooler; on: brighter and warmer, about 80 % vs 100 %), plus soft POOLS
+# around its light sources, clipped to the room. All of it is one 32-bit image multiplied over the world
+# (render/lighting.py). Outdoor rooms (moonlight) ignore the power. On top, additive HALOS on each light
+# (flickering), the Alchemy Lab's amber circuits (power on), mood details and the vignette.
+LIGHT_AMBIENT_OFF = (0.62, 0.64, 0.72)  # r, g, b multipliers 0-1: power off (dim, cool)
+LIGHT_AMBIENT_ON = (0.80, 0.76, 0.70)   # power on (warmer, a bit brighter); pools add up to LIGHT_KINDS "pool"
+LIGHT_AMBIENT_MOON = (0.66, 0.74, 0.88) # outdoor rooms: moonlight, the same with or without power
+LIGHT_OUTDOOR_ROOMS = ("Garden",)
+LIGHT_POOL_COLOR = (1.0, 0.86, 0.62)    # pool tint (warm lamplight), x a kind's "pool" strength
+LIGHT_POOL_LEVELS = 16                  # pre-rendered pool / halo brightness steps
+# kind -> pool: light added at its center (0-1) · radius: pool radius (tiles) · halo: additive glow on the light
+# itself (0-255 at its center) · halo_radius (tiles) · flicker: depth 0-1 of its steady flicker · off: how lit it
+# is with the power off (0 = dark; candles aren't electric) · size: the fixture drawing (tiles, SVG light_<kind>) ·
+# dust: motes floating in its light (power on)
+LIGHT_KINDS = {
+    "chandelier": {"pool": 0.30, "radius": 11.0, "halo": 70, "halo_radius": 3.0, "flicker": 0.06, "off": 0.0,
+                   "size": 2.2, "dust": 7},
+    "lamp":       {"pool": 0.24, "radius": 6.0, "halo": 60, "halo_radius": 1.8, "flicker": 0.08, "off": 0.0,
+                   "size": 1.1, "dust": 4},
+    "candle":     {"pool": 0.14, "radius": 3.5, "halo": 75, "halo_radius": 1.1, "flicker": 0.30, "off": 0.45,
+                   "size": 0.7, "dust": 0},
+}
+COLOR_LIGHT_HALO = (255, 196, 120)      # additive glow on a light (x its halo level)
+COLOR_LIGHT_FIXTURE_FALLBACK = (0xC3, 0x9A, 0x4C)   # a light whose SVG is missing: a plain brass dot
+LIGHT_FLICKER_SPEED = 9.0               # radians / s of the fastest flicker wave (candles, lamps)
+# Power-on moment (doc 12 A6, B7): the lights flicker on room by room, spreading from the switch room through the
+# door graph; the whole wave takes POWER_ON_FLICKER_TIME, each room flickers for POWER_ON_ROOM_FLICKER.
+POWER_ON_FLICKER_TIME = 1.5
+POWER_ON_ROOM_FLICKER = 0.5
+POWER_ON_FLICKER_STEPS = ((0.0, 0.7), (0.12, 0.0), (0.24, 0.9), (0.36, 0.15), (0.5, 1.0))   # (fraction, level)
+# Alchemy Lab circuits with power (doc 12 B6: amber = power, doc 12 A5)
+COLOR_CIRCUIT_ON = (230, 140, 40)       # additive core color at full power
+CIRCUIT_GLOW_PX = 13                    # glow width around a channel (px)
+CIRCUIT_GLOW_ALPHA = 0.28               # glow strength vs the core
+CIRCUIT_PULSE = (0.75, 1.0, 0.6)        # min level, max level, pulses per second
+# Vignette (doc 12 A6): slightly darker screen edges, always on
+VIGNETTE_EDGE = 0.72                    # light multiplier in the far corners (1 = no vignette)
+VIGNETTE_START = 0.45                   # fraction of the half-diagonal where the darkening starts
+VIGNETTE_GRID = (32, 18)                # the vignette is computed on this grid, then smooth-scaled to the screen
+# Mood details (doc 12 B7): dust in lamp light, flickering candles (LIGHT_KINDS flicker), Garden fireflies
+COLOR_DUST = (90, 78, 60)               # additive mote color at full strength
+DUST_SPREAD = 0.55                      # motes drift within this fraction of a light's pool radius
+DUST_SPEED = 0.25                       # radians / s of a mote's drift
+DUST_SIZE_PX = 2
+FIREFLY_ROOMS = ("Garden",)
+FIREFLY_COUNT = 36                      # per room
+FIREFLY_WANDER = 2.5                    # tiles around its home spot
+FIREFLY_SPEED = 0.35                    # radians / s of its wander
+FIREFLY_BLINK = 2.2                     # s per blink cycle
+COLOR_FIREFLY = (190, 240, 90)          # additive at full blink
+FIREFLY_GLOW_PX = 9                     # glow radius (px)
 
 # Doors, gates, armor stands (doc 12 B5). SVGs door_half / gate / armor_stand / armor_<piece>_<tier>
 DOOR_OPEN_TIME = 0.4                    # s for both halves to swing open into the room
@@ -946,7 +1078,11 @@ NEEDS_MAP_RELOAD = ("MAP_NAME", "COLOR_BACKGROUND", "COLOR_FLOOR", "COLOR_WALL",
                     "COLOR_PROP_SHADOW", "PROP_OUTLINE_TALL_PX", "PROP_OUTLINE_LOW_PX", "PROP_SHADOW_TALL_OFFSET",
                     "PROP_SHADOW_LOW_OFFSET", "PROP_SHADOW_TALL_ALPHA", "PROP_SHADOW_LOW_ALPHA", "PROP_SHADOW_SOFTEN",
                     "PROP_TALL_SHADE", "PROP_LOW_LIGHTEN", "PROP_ART_INSET_PX", "PROP_ART_TURN_FILL",
-                    "BARRICADE_PLANKS_PER_TILE")   # planks are counted into the map state when it loads
+                    "FLOOR_MATERIALS", "FLOOR_DEFAULT_MATERIAL", "FLOOR_TEXTURES", "FLOOR_TEXTURE_TILES",
+                    "FLOOR_BOARD_TILES", "FLOOR_TILE_TILES", "FLOOR_PARQUET_INLAY_TILES", "FLOOR_DETAIL_PER_TILE",
+                    "FLOOR_CARPET_BORDER", "FLOOR_RUG_OUTLINE_PX", "COLOR_CIRCUIT_GROOVE", "CIRCUIT_GROOVE_PX",
+                    "CIRCUIT_NODE_PX", "CIRCUIT_STUB_EVERY", "CIRCUIT_STUB_LENGTH",
+                    "COLOR_LIGHT_FIXTURE_FALLBACK", "BARRICADE_PLANKS_PER_TILE")   # planks are counted into the map state when it loads
 
 
 # ==================================================================================================
@@ -1178,10 +1314,99 @@ def load_checks():
     need(is_rgb(COLOR_INTERACT_GLOW), "COLOR_INTERACT_GLOW must be an (r, g, b) tuple")
     need(isinstance(INTERACT_GLOW_ALPHA, tuple) and len(INTERACT_GLOW_ALPHA) == 2
          and all(is_int(a) and 0 <= a <= 255 for a in INTERACT_GLOW_ALPHA), "INTERACT_GLOW_ALPHA must be (low, high) 0-255")
+    need(isinstance(OVERLAY_LIGHT_COLORS, dict)
+         and set(OVERLAY_LIGHT_COLORS) == {"chandelier", "lamp", "candle", "circuit", "ambient"}
+         and all(is_rgb(c) for c in OVERLAY_LIGHT_COLORS.values()),
+         "OVERLAY_LIGHT_COLORS needs an (r, g, b) for chandelier, lamp, candle, circuit, ambient")
     need(isinstance(OVERLAY_ROOM_COLORS, dict)
          and set(OVERLAY_ROOM_COLORS) == {"here", "visible", "tease", "dark", "seen", "unseen"}
          and all(is_rgb(c) for c in OVERLAY_ROOM_COLORS.values()),
          "OVERLAY_ROOM_COLORS needs an (r, g, b) for here, visible, tease, dark, seen, unseen")
+    # Floors & lighting (slice 12)
+    patterns = ("boards", "parquet", "carpet", "tiles", "diamonds", "grass", "gravel", "hide", "slabs")
+    for mat, tex in FLOOR_TEXTURES.items():
+        ok = (isinstance(tex, dict) and tex.get("pattern") in patterns
+              and all(is_rgb(tex.get(k)) for k in ("color", "accent", "line")) and is_int(tex.get("vary"))
+              and tex["vary"] >= 0)
+        need(ok, f"FLOOR_TEXTURES[{mat!r}] needs pattern ({'/'.join(patterns)}), color, accent, line (r, g, b) "
+                 "and vary (whole number >= 0)")
+    need(FLOOR_DEFAULT_MATERIAL in FLOOR_TEXTURES, "FLOOR_DEFAULT_MATERIAL must be a FLOOR_TEXTURES key")
+    zone_names = ("base", "carpet", "runner", "around", "rugs", "circuits")
+    for room, spec in FLOOR_MATERIALS.items():
+        where = f"FLOOR_MATERIALS[{room!r}]"
+        if not isinstance(spec, dict):
+            need(False, f"{where} must be a dict")
+            continue
+        need(room in ROOM_TINTS, f"{where}: unknown room (not in ROOM_TINTS)")
+        need(set(spec) <= set(zone_names), f"{where}: keys must be among {', '.join(zone_names)}")
+        need(spec.get("base") in FLOOR_TEXTURES, f"{where}: base must be a FLOOR_TEXTURES key")
+        for z in spec.get("carpet", []):
+            need(isinstance(z, tuple) and len(z) == 2 and z[0] in FLOOR_TEXTURES and is_int(z[1]) and z[1] >= 0,
+                 f"{where} carpet: (material, inset >= 0)")
+        for z in spec.get("runner", []):
+            need(isinstance(z, tuple) and len(z) == 4 and z[0] in FLOOR_TEXTURES and z[1] in ("x", "y")
+                 and is_int(z[2]) and z[2] > 0 and is_int(z[3]), f"{where} runner: (material, 'x'|'y', width > 0, offset)")
+        for z in spec.get("around", []):
+            need(isinstance(z, tuple) and len(z) == 3 and z[0] in FLOOR_TEXTURES and isinstance(z[1], list)
+                 and is_int(z[2]) and z[2] > 0, f"{where} around: (material, [prop kinds], reach > 0)")
+        for z in spec.get("rugs", []):
+            need(isinstance(z, tuple) and len(z) == 2 and z[0] in FLOOR_TEXTURES and isinstance(z[1], list)
+                 and all(isinstance(r, tuple) and len(r) == 4 and all(is_num(v) for v in r) and 0 <= r[0] <= 1
+                         and 0 <= r[1] <= 1 and r[2] > 0 and r[3] > 0 for r in z[1]),
+                 f"{where} rugs: (material, [(fx 0-1, fy 0-1, w > 0, h > 0), ...])")
+        need(isinstance(spec.get("circuits", []), list), f"{where} circuits: a list of prop kinds")
+    for name in ("FLOOR_TEXTURE_TILES", "FLOOR_TILE_TILES", "FLOOR_PARQUET_INLAY_TILES", "FLOOR_DETAIL_PER_TILE",
+                 "CIRCUIT_GROOVE_PX", "CIRCUIT_NODE_PX", "CIRCUIT_STUB_EVERY", "CIRCUIT_STUB_LENGTH", "LIGHT_POOL_LEVELS",
+                 "CIRCUIT_GLOW_PX", "DUST_SIZE_PX", "FIREFLY_COUNT", "FIREFLY_GLOW_PX"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(FLOOR_TEXTURE_TILES % FLOOR_TILE_TILES == 0 and FLOOR_TEXTURE_TILES % FLOOR_PARQUET_INLAY_TILES == 0,
+         "FLOOR_TEXTURE_TILES must be a multiple of FLOOR_TILE_TILES and FLOOR_PARQUET_INLAY_TILES (seamless)")
+    need(isinstance(FLOOR_BOARD_TILES, tuple) and len(FLOOR_BOARD_TILES) == 2 and is_int(FLOOR_BOARD_TILES[0])
+         and FLOOR_BOARD_TILES[0] > 0 and FLOOR_TEXTURE_TILES % FLOOR_BOARD_TILES[0] == 0
+         and is_num(FLOOR_BOARD_TILES[1]) and 0 < FLOOR_BOARD_TILES[1] <= 1,
+         "FLOOR_BOARD_TILES must be (length dividing FLOOR_TEXTURE_TILES, width 0-1 tiles)")
+    need(isinstance(FLOOR_CARPET_BORDER, tuple) and len(FLOOR_CARPET_BORDER) == 2
+         and all(is_int(v) and v >= 0 for v in FLOOR_CARPET_BORDER), "FLOOR_CARPET_BORDER must be (px in, px wide)")
+    need(is_int(FLOOR_RUG_OUTLINE_PX) and FLOOR_RUG_OUTLINE_PX >= 0, "FLOOR_RUG_OUTLINE_PX must be a whole number >= 0")
+
+    def is_mult(v):
+        return isinstance(v, tuple) and len(v) == 3 and all(is_num(c) and 0 <= c <= 1 for c in v)
+
+    for name in ("LIGHT_AMBIENT_OFF", "LIGHT_AMBIENT_ON", "LIGHT_AMBIENT_MOON", "LIGHT_POOL_COLOR"):
+        need(is_mult(g.get(name)), f"{name} must be (r, g, b) multipliers 0-1")
+    need(isinstance(LIGHT_OUTDOOR_ROOMS, tuple) and all(r in ROOM_TINTS for r in LIGHT_OUTDOOR_ROOMS),
+         "LIGHT_OUTDOOR_ROOMS must be a tuple of room names")
+    need(isinstance(FIREFLY_ROOMS, tuple) and all(r in ROOM_TINTS for r in FIREFLY_ROOMS),
+         "FIREFLY_ROOMS must be a tuple of room names")
+    light_keys = {"pool", "radius", "halo", "halo_radius", "flicker", "off", "size", "dust"}
+    need(isinstance(LIGHT_KINDS, dict) and set(LIGHT_KINDS) == {"chandelier", "lamp", "candle"},
+         "LIGHT_KINDS needs chandelier, lamp and candle (mortui/mapdata.py LIGHT_KINDS)")
+    for kind, row in (LIGHT_KINDS.items() if isinstance(LIGHT_KINDS, dict) else ()):
+        ok = (isinstance(row, dict) and set(row) == light_keys and is_num(row["pool"]) and 0 <= row["pool"] <= 1
+              and is_num(row["radius"]) and row["radius"] > 0 and is_int(row["halo"]) and 0 <= row["halo"] <= 255
+              and is_num(row["halo_radius"]) and row["halo_radius"] > 0 and is_num(row["flicker"])
+              and 0 <= row["flicker"] <= 1 and is_num(row["off"]) and 0 <= row["off"] <= 1
+              and is_num(row["size"]) and row["size"] > 0 and is_int(row["dust"]) and row["dust"] >= 0)
+        need(ok, f"LIGHT_KINDS[{kind!r}] needs pool 0-1, radius > 0, halo 0-255, halo_radius > 0, flicker 0-1, "
+                 "off 0-1, size > 0, dust >= 0")
+    for name in ("LIGHT_FLICKER_SPEED", "POWER_ON_FLICKER_TIME", "POWER_ON_ROOM_FLICKER", "DUST_SPREAD", "DUST_SPEED",
+                 "FIREFLY_WANDER", "FIREFLY_SPEED", "FIREFLY_BLINK"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(POWER_ON_ROOM_FLICKER <= POWER_ON_FLICKER_TIME, "POWER_ON_ROOM_FLICKER must not be longer than POWER_ON_FLICKER_TIME")
+    steps = POWER_ON_FLICKER_STEPS
+    need(isinstance(steps, tuple) and steps and all(isinstance(st, tuple) and len(st) == 2 and is_num(st[0])
+                                                    and 0 <= st[0] < 1 and is_num(st[1]) and 0 <= st[1] <= 1
+                                                    for st in steps)
+         and steps[0][0] == 0 and all(a[0] < b[0] for a, b in zip(steps, steps[1:])),
+         "POWER_ON_FLICKER_STEPS must be ((fraction 0-1 rising from 0, level 0-1), ...)")
+    need(is_num(CIRCUIT_GLOW_ALPHA) and 0 <= CIRCUIT_GLOW_ALPHA <= 1, "CIRCUIT_GLOW_ALPHA must be 0..1")
+    need(isinstance(CIRCUIT_PULSE, tuple) and len(CIRCUIT_PULSE) == 3 and all(is_num(v) for v in CIRCUIT_PULSE)
+         and 0 <= CIRCUIT_PULSE[0] <= CIRCUIT_PULSE[1] <= 1 and CIRCUIT_PULSE[2] >= 0,
+         "CIRCUIT_PULSE must be (min, max level 0-1, pulses per second >= 0)")
+    need(is_num(VIGNETTE_EDGE) and 0 <= VIGNETTE_EDGE <= 1, "VIGNETTE_EDGE must be 0..1")
+    need(is_num(VIGNETTE_START) and 0 <= VIGNETTE_START < 1, "VIGNETTE_START must be 0..1 (below 1)")
+    need(isinstance(VIGNETTE_GRID, tuple) and len(VIGNETTE_GRID) == 2 and all(is_int(v) and v >= 2 for v in VIGNETTE_GRID),
+         "VIGNETTE_GRID must be (w, h) whole numbers >= 2")
     # Barricades, planks, the interaction prompt (slice 6)
     need(is_int(BARRICADE_PLANKS_PER_TILE) and 1 <= BARRICADE_PLANKS_PER_TILE <= 9,
          "BARRICADE_PLANKS_PER_TILE must be a whole number 1-9")
