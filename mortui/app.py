@@ -72,7 +72,7 @@ def build_registry() -> Registry:
     from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
     from mortui.creatures import dummy, registry as creatures
     from mortui.scenes import match
-    from mortui.systems import barricades, doors, economy, player
+    from mortui.systems import barricades, doors, economy, player, spawner
     from mortui.weapons import base as weapons
     reg = Registry()
     clock_mod.register_commands(reg)
@@ -92,6 +92,7 @@ def build_registry() -> Registry:
     creatures.register_commands(reg)
     doors.register_commands(reg)
     barricades.register_commands(reg)
+    spawner.register_commands(reg)
     inspector.register_commands(reg)
     perf.register_commands(reg)
     register_app_commands(reg)
@@ -146,8 +147,7 @@ class App:
             self.startup_checks()
             self._first_load(scenario or sc_mod.DEFAULT_ID)
         else:
-            self.start_match(Scenario("play", "Play", "Normal play.", difficulty or sc_mod.DIFFICULTIES[0],
-                                      self.match_seed()))
+            self.start_play(difficulty or sc_mod.DIFFICULTIES[0])
 
     def match_seed(self) -> int:
         """--seed, else a fresh one (normal play; no global random)."""
@@ -248,8 +248,14 @@ class App:
                 raise
         world = getattr(self.scene, "world", None)
         difficulty = world.difficulty if world is not None else (self.difficulty_override or sc_mod.DIFFICULTIES[0])
-        self.start_match(Scenario("play", "Play", "Normal play.", difficulty, self.match_seed()))
+        self.start_play(difficulty)
         return ["New match."]
+
+    def start_play(self, difficulty: str) -> None:
+        """Normal play: a fresh match, then the round director starts Round 1 after the grace (doc 04 §1)."""
+        self.start_match(Scenario("play", "Play", "Normal play.", difficulty, self.match_seed()))
+        world = self.scene.world
+        world.rounds.start_game(world.spawn_env)
 
     def add_menu_layer(self, layer) -> None:
         """An input layer above the game (and below the console and dev keys)."""

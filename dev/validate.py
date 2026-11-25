@@ -8,7 +8,9 @@
 - dev/scenarios.py: every scenario well formed, every setup line and overlay passes the command check,
   every dev key valid,
 - the exe's copy of the rounds file (dist/Mortui/rounds_list.py) equals design/04-rounds-list.py.
-Later slices add: the round report (slice 7), clue ids (slice 19), task generators (slices 18+).
+- the round report (slice 7): every round expanded into waves per difficulty, shield / Max Ammo candidates,
+  kill coins against doc 11 §2. `py -m dev.validate --rounds` also prints every wave.
+Later slices add: clue ids (slice 19), task generators (slices 18+).
 
 Exit code 0 = no error (warnings are listed but don't fail).
 """
@@ -46,9 +48,12 @@ def main() -> int:
     checks.check_art(report)
     checks.check_creatures(report)
     checks.check_barricades(report)
+    round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])
     checks.check_scenarios(report, build_registry(), None)
     _check_rounds_copy(report, paths)
 
+    for line in round_lines:
+        print(f"ROUND  {line}")
     for line in report.ok:
         print(f"OK     {line}")
     for line in report.warnings:

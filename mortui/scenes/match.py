@@ -13,6 +13,8 @@ weapons/base.py; the crosshair + ammo HUD; shot effects and weapon / hit sound h
 Gameplay presses are ignored while the game clock is paused (frozen), like movement.
 Slice 6: E held -> Intent.use (hold-E repair through systems/interact.py), the interaction prompt
 (ui/prompts.py), barricade events -> the plank look and sound hooks.
+Slice 7: round sound hooks from `round` events; F5 refreshes the round director (spawner.refresh); the
+round number under the title (slice 9 makes the real HUD).
 Slice 5: middle click (test mode) inspects what is under the mouse (`inspect at x y`); creature sound
 hooks (wind-up, attack, death) from events; F5 refreshes the creatures' copied HP.
 """
@@ -35,6 +37,7 @@ from mortui.render.camera import Camera
 from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
 from mortui.systems import player as player_sys
+from mortui.systems import spawner
 from mortui.ui.death import DeathScreen
 from mortui.ui.hud import Hud
 from mortui.ui.prompts import Prompts
@@ -55,6 +58,8 @@ SOUNDS = ("player_hurt", "player_death", "player_regen", "weapon_switch", "gun_e
                                    for s in (("shot", "reload", "reloaded") if w["type"] == "gun" else ("swing", "hit")))
 SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
 SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
+SOUNDS += ("round_start", "wave_start", "round_end", "victory")
+_ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
 _SLOT_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}
@@ -89,7 +94,7 @@ class MatchScene(Scene):
         self.timers: list[tuple[float, int, str]] = []    # `after`: (game time, order, command line)
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
-                                                    "refusal"))
+                                                    "refusal", "round"))
         app.events.subscribe(self.renderer.effects.on_event, kinds=("weapon",))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
 
@@ -101,6 +106,7 @@ class MatchScene(Scene):
         if any(n in changed for n in ("CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX")):
             self.camera.set_zoom(self.camera.zoom)
         creature_base.refresh(self.world, changed)
+        spawner.refresh(self.world, changed)
         if "DUMMY_HITBOX_RADIUS" in changed:
             self.world.max_creature_radius = creature_base.max_radius()
         if "SPATIAL_CELL" in changed:
@@ -137,6 +143,10 @@ class MatchScene(Scene):
                 audio.play(sound)
         elif ev.kind == "refusal":
             audio.play("refusal")
+        elif ev.kind == "round":
+            sound = _ROUND_SOUNDS.get(ev.data.get("what"))
+            if sound and not (sound == "wave_start" and ev.data.get("wave") == 1):   # wave 1 = the round start
+                audio.play(sound)
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
@@ -257,7 +267,22 @@ class MatchScene(Scene):
         # Placeholder title until the HUD / start screen exist (slice 9). Shows the title font works.
         title = self.app.assets.text("title", balance.FONT_SIZE_TITLE, texts.GAME_TITLE, balance.COLOR_TITLE_TEXT)
         target.blit(title, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN))
+        label = self.round_label()
+        if label:
+            surf = self.app.assets.text("ui", balance.FONT_SIZE_UI, label, balance.COLOR_TITLE_TEXT)
+            target.blit(surf, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN + title.get_height()))
         self.death.draw(target)
+
+    def round_label(self) -> str:
+        """Placeholder round text until the HUD's round counter (slice 9)."""
+        d = self.world.rounds
+        if d.phase == "off":
+            return ""
+        if d.phase == "won":
+            return texts.ROUND_TEXTS["won"]
+        if d.phase in ("grace", "break"):
+            return texts.ROUND_TEXTS["next"].format(r=texts.roman(d.round), s=math.ceil(d.time_left()))
+        return texts.ROUND_TEXTS["round"].format(r=texts.roman(d.round))
 
     def debug_info(self) -> dict:
         cx, cy = self.camera.center

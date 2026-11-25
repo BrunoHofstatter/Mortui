@@ -220,9 +220,43 @@ def _dummy_panel(app) -> dict | list:
     return info
 
 
+def _round_panel(app) -> dict | list:
+    """Doc 13 §13.3 `round`: round, phase + timers, creatures by status, the alive cap, the barricade queues,
+    every planned creature (planned -> queued -> in closet -> alive -> dead), this round's kill coins."""
+    from mortui.systems import rounds
+    world = getattr(app.scene, "world", None)
+    if world is None:
+        return ["no match"]
+    d = world.rounds
+    if d.phase == "off":
+        return ["off: 'round <n>' starts one (normal play starts round 1)"] + (
+            ["autokill on"] if world.autokill else [])
+    info = d.debug_info()
+    alive = world.spawn_env.alive_count()
+    info["cap"] = f"{alive} alive / {info['cap']}" + (f" · {len(d.held)} held back" if d.held else "")
+    queues = []
+    for bid in sorted(d.queues):
+        q = d.queues[bid]
+        why = f" ({q[0].why})" if q and q[0].why else ""
+        queues.append(f"#{bid} {len(q)}{why}")
+    info["queues"] = " · ".join(queues) or "-"
+    if d.last_choice:
+        info["last deal"] = ", ".join(f"#{b} {dist}t" for b, dist in d.last_choice) + (
+            " (fallback)" if d.last_fallback else "")
+    if d.phase in ("waves",):
+        info["kill coins"] = f"{world.spawn_env.kill_coins() - d.coins_at_begin:g} this round"
+    if d.history:
+        h = d.history[-1]
+        info["last round"] = f"{h['round']}: {h['time']:.1f} s, {h['killed']} dead, kill coins {h['kill_coins']:g}"
+    if world.autokill:
+        info["test"] = "autokill on"
+    lines = [f"{k}: {v}" for k, v in info.items()]
+    return lines + rounds.live_lines(d, balance.DEV_ROUND_PANEL_ENTRIES)
+
+
 # name -> fn(app). The order here is the order on screen.
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
-          "dummy": _dummy_panel}
+          "dummy": _dummy_panel, "round": _round_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

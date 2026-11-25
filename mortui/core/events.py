@@ -6,7 +6,9 @@ log, the coin ledger and the stats subscribe. Events are one-way: subscribers ne
 Kinds used across the game: hit, hurt, kill, coins, buy, spawn, round, rng, cmd, error, dev, player
 (player: regen pulses, death, teleports, armor and HP changes; `hurt` = hits on the player;
 weapon: shots, swings, reloads, switches; `hit` = hits on creatures, `coins` = the coin ledger;
-creature: wind-ups, attacks landed / dodged, cancelled wind-ups; map: doors and gates opened / closed).
+creature: wind-ups, attacks landed / dodged, cancelled wind-ups; map: doors and gates opened / closed;
+round: the round director (round start / begin / end, waves, dealing, victory); plan: every planned
+creature's status change, planned -> queued -> in closet -> out -> dead).
 
 The log FILE (test mode): every event goes to dev/logs/<date>_<time>_<scenario>.log, one line each,
 flushed at once so a crash never loses the last lines. Events from before the file opens are kept and
@@ -24,7 +26,7 @@ from typing import Callable
 import balance
 
 KINDS = ("hit", "hurt", "kill", "coins", "buy", "spawn", "round", "rng", "cmd", "error", "dev", "player", "weapon",
-         "creature", "map", "barricade", "refusal")
+         "creature", "map", "barricade", "refusal", "plan")
 
 
 @dataclass

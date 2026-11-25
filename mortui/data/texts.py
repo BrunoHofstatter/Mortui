@@ -25,3 +25,22 @@ PROMPTS = {
 REFUSALS = {
     "cant_repair": "Can't repair now",
 }
+
+# Round counter placeholder (slice 7; the real HUD round counter is slice 9, doc 12 C1). Rounds are written
+# in Roman numerals (doc 12 C1, doc 12b "Round VII"): {r} = roman(n), {s} = seconds left.
+ROUND_TEXTS = {
+    "round": "Round {r}",
+    "next": "Round {r} in {s}",
+    "won": "Victory",
+}
+
+
+def roman(n: int) -> str:
+    """1 -> I, 7 -> VII, 20 -> XX."""
+    out = ""
+    for value, letters in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"),
+                           (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= value:
+            out += letters
+            n -= value
+    return out

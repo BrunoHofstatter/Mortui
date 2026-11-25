@@ -10,7 +10,7 @@ SCENARIOS: id -> a short header + an ordered list of console command lines (no s
     setup            console command lines, run in order. Every line is checked first: one bad line and
                      nothing runs. Use room names and map object ids (#49), not raw tile coordinates.
     overlays         (optional) overlays turned on after loading
-Rounds never run on their own: nothing spawns until a `round <n>` line (slice 7).
+Rounds never run on their own in test mode: nothing spawns until a `round <n>` line (slice 7).
 
 DEV_KEYS: key name -> command line (any console command line, `;` allowed).
 Key names are pygame / SDL key names ("F5", "Page Up", "K"); add "shift+" / "ctrl+" / "alt+" in front
@@ -168,17 +168,24 @@ SCENARIOS = {
     },
     "cap26": {
         "name": "Cap 26",
-        "about": "26 Zombies alive (the normal cap) crowding you in the Music Room, god on, F2 on, `perf log` "
-                 "writing frame times to the log file: frame time at the normal cap (doc 13 §14). F10 to measure "
-                 "with every diagnostic hidden (the log keeps the numbers).",
+        "about": "A real round at the normal alive cap (26): Easy round 14 (60 creatures, stand-ins) with its waves "
+                 "rushed, so the cap holds the rest back (round panel: held back). God on, F2 on, `perf log` writes "
+                 "frame times to the log file (doc 13 §14). F10 to measure with every diagnostic hidden.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
             "god on",
-            "spawn zombie 26 at=ring:14",
+            "panel player off",
+            "panel round on",
+            "round 14",
+            "skipbreak",
+            "after 4 nextwave",
+            "after 8 nextwave",
+            "after 12 nextwave",
             "perf on",
             "perf log on",
         ],
+        "overlays": ["spawns"],
     },
     "perf_fullmap": {
         "name": "Perf full map",
@@ -323,6 +330,45 @@ SCENARIOS = {
             "cam zoom 0.6",
         ],
         "overlays": ["objects", "ai"],
+    },
+    "r1_basic": {
+        "name": "Round 1 basic",
+        "about": "Slice 7, the first acceptance test (doc 13 §5.4): Easy round 1 starts after the 3 s grace. The "
+                 "wave-1 Zombie in the east closet #15 breaks 4 planks (closest to you first) and steps out into your "
+                 "Pistol fire: 4 hits x 12.5 = 50 coins. The round panel follows it planned -> queued -> in closet -> "
+                 "out -> dead. God on, infinite ammo; the round goes on (waves 2-3) afterwards.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "tp 302 110",
+            "aim 312 110",
+            "panel player off",
+            "panel round on",
+            "round 1",
+            "trigger on",
+        ],
+        "overlays": ["spawns", "ai"],
+    },
+    "rounds_sim": {
+        "name": "Rounds sim",
+        "about": "All 20 rounds (stand-ins + stand-in bosses) with god on and autokill: every creature that leaves "
+                 "its closet dies through the real damage path. Ends in the stand-in victory after round 20 (about "
+                 "480 s of game time; checked at 540 s). Run it hidden: "
+                 "py main.py --test --scenario rounds_sim --run 541 --quit --hidden",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "autokill on",
+            "panel player off",
+            "panel round on",
+            "timescale 4",
+            "round 1",
+            "after 540 rounds expect won",
+        ],
+        "overlays": ["spawns"],
     },
     "map_check": {
         "name": "Map check",

@@ -5,6 +5,7 @@
 - art: every look the game needs has a PNG or SVG (player parts, weapons, rigged creatures' parts).
 - creatures: every creature a round names exists in balance.ENEMIES; which keys are still stand-ins.
 - barricades (slice 6): widths, plank rows, closets, floor front tiles, closet slots.
+- the round report (slice 7): every round expanded per difficulty, kill coins vs doc 11 §2.
 - dev/scenarios.py: the file runs, every scenario is well formed, every setup line and overlay name
   passes the command registry's check, every dev key is valid.
 Errors are shown and the game still starts.
@@ -176,6 +177,52 @@ def check_creatures(report: Report) -> None:
                      f"{len(standins)} still stand-ins")
 
 
+def check_rounds_report(report: Report, full: bool = False) -> list[str]:
+    """The round report (doc 13 §12): every round expanded into waves per difficulty, the creatures that can
+    carry a shield / the Max Ammo, kill coins against doc 11 §2 (balance.EXPECTED_KILL_COINS). Boss rounds
+    lack their boss's coins until the bosses exist (slices 22, 41): shown, not an error. Returns the lines
+    (one per round; with full=True every wave too)."""
+    from mortui.systems import roundplan as rp
+    from mortui.systems import rounds as rounds_mod
+    lines: list[str] = []
+    bad = []
+    rounds = balance.ROUNDS if isinstance(balance.ROUNDS, dict) else {}
+    for n in sorted(rounds):
+        rd = rounds[n]
+        parts = []
+        for i, d in enumerate(rp.DIFFICULTIES):
+            waves = rp.round_waves(rd, d)
+            coins = rp.kill_coins(rd, d, balance.ENEMIES, balance.SCALING_TIERS, balance.COINS_PER_HP,
+                                  balance.CARRIER_BABIES)["total"]
+            want = balance.EXPECTED_KILL_COINS.get(n, (None, None))[i]
+            shields = sum(c for w in waves for k, c in w.items() if k not in balance.SHIELD_NEVER)
+            later = waves[1:] if len(waves) > 1 else waves
+            carriers = sum(c for w in later for k, c in w.items() if k not in balance.MAX_AMMO_NEVER)
+            mark = ""
+            if want is None:
+                mark = " (no doc value)"
+            elif rd.get("boss"):
+                mark = f" (doc {want:g}: boss share {want - coins:g} comes with {rd['boss']})"
+            elif abs(coins - want) > balance.EXPECTED_KILL_COINS_SLACK:
+                mark = f" != doc 11 {want:g}"
+                bad.append(f"round {n} {d}: kill coins {coins:g}, doc 11 says {want:g}")
+            else:
+                mark = " = doc 11"
+            parts.append(f"{d} {'/'.join(str(sum(w.values())) for w in waves)}, kill coins {coins:g}{mark}, "
+                         f"shield-able {shields} (needs {rd['shield_count'][d]})"
+                         + (f", Max Ammo carriers {carriers}" if rd["max_ammo"] else ""))
+        lines.append(f"round {n} (tier {rd['tier']}): " + " · ".join(parts))
+        if full:
+            for d in rp.DIFFICULTIES:
+                lines += ["    " + line for line in rounds_mod.plan_lines(n, d)]
+    if bad:
+        report.errors += [f"round report: {b}" for b in bad]
+    else:
+        report.ok.append(f"round report: {len(rounds)} rounds x 2 difficulties expanded, kill coins match doc 11 §2 "
+                         "(boss shares pending)")
+    return lines
+
+
 def check_art(report: Report) -> None:
     """Every required look has assets/png/<key>.png or assets/svg/<key>.svg (else it shows as a magenta box)."""
     import os
@@ -196,6 +243,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_art(report)
     check_creatures(report)
     check_barricades(report)
+    check_rounds_report(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
     return report
 

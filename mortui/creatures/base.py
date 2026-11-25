@@ -37,6 +37,7 @@ import math
 
 import balance
 from mortui.systems import barricades as bar
+from mortui.systems import roundplan as rp
 from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.world import flowfield, physics
@@ -53,9 +54,9 @@ class Creature:
         self.key = key
         self.x, self.y = x, y
         self.origin = origin                 # where it came from: "spawn command", "wave 2 #12" (slice 7)
-        self.tier_hp = 1.0                   # hidden round scaling (slice 7)
+        self.tier_hp = 1.0                   # hidden round scaling (slice 7, set_tier)
         self.tier_dmg = 1.0
-        self.max_hp = float(self.stats["hp"]) * self.tier_hp
+        self.max_hp = rp.scaled_hp(self.stats["hp"], self.tier_hp)
         self.hp = self.max_hp
         self.vx = self.vy = 0.0              # walking velocity (tiles / s)
         self.kbx = self.kby = 0.0            # knockback velocity
@@ -177,6 +178,14 @@ class Creature:
         if self.dead:
             info["dead"] = f"by {self.death_cause}"
         return info
+
+    def set_tier(self, hp_mult: float, dmg_mult: float) -> None:
+        """The round's hidden scaling (doc 04 §4): max HP = round(base x hp), every hit x dmg. Keeps the HP
+        fraction (a fresh creature: full HP)."""
+        frac = self.hp / self.max_hp if self.max_hp else 1.0
+        self.tier_hp, self.tier_dmg = float(hp_mult), float(dmg_mult)
+        self.max_hp = rp.scaled_hp(self.stats["hp"], self.tier_hp)
+        self.hp = self.max_hp * frac
 
     # ---- hits (systems/combat.hit_creature calls these) ------------------------------------------
     def on_hit(self, world, hit, removed: float) -> None:
@@ -466,7 +475,7 @@ def refresh(world, changed: list[str]) -> None:
     for c in world.creatures:
         if getattr(c, "family", "") == "dummy" or c.dead or c.key not in balance.ENEMIES:
             continue
-        new_max = float(balance.ENEMIES[c.key]["hp"]) * c.tier_hp
+        new_max = rp.scaled_hp(balance.ENEMIES[c.key]["hp"], c.tier_hp)
         if new_max != c.max_hp:
             c.hp = c.hp / c.max_hp * new_max if c.max_hp else new_max
             c.max_hp = new_max

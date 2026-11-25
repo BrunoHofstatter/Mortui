@@ -13,7 +13,10 @@ steers, the line to where it walks, wind-up timer and the attack_range + MELEE_H
 Slice 2: `tiles` (what every tile IS right now, from world/mapstate.py) and `objects` (map objects with
 their #id, footprint, barricade plank row / closet / front tiles).
 Slice 6: `objects` writes the planks left on every plank tile and the closet slots used per barricade;
-`ai` shows a creature inside a barricade with its opening (break / exit / closet steering). Later slices add their own overlays
+`ai` shows a creature inside a barricade with its opening (break / exit / closet steering).
+Slice 7: `spawns` (every barricade's walking distance from the finished field, eligible / far / unreachable,
+which ones the last wave or release used (core or extra), queue sizes and the held-back count).
+Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
 without a running game.
 """
@@ -38,6 +41,7 @@ OVERLAYS = {
     "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
     "flow": "ground flow field: an arrow per tile toward the player, walking distances (zoom in), its root",
     "ai": "per creature: state, steering, where it walks, wind-up timer and the attack range + leniency ring",
+    "spawns": "per barricade: walking distance, eligible / far / unreachable, the last wave's picks, queue sizes",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -129,6 +133,8 @@ class Overlays:
             self._draw_flow(target, cam, getattr(scene, "world", None))
         if "ai" in self.on:
             self._draw_ai(target, cam, getattr(scene, "world", None))
+        if "spawns" in self.on:
+            self._draw_spawns(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -408,6 +414,50 @@ class Overlays:
         if p is not None and any(c.state == "windup" for c in world.creatures if not c.dead):
             center = cam.world_to_screen(p.x * px, p.y * px)
             pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, center, round(p.hitbox * px), 1)
+
+    # `spawns`: the round director's view of the barricades (doc 04 §3.1-§3.4).
+    def _draw_spawns(self, target, cam, world) -> None:
+        if world is None:
+            return
+        from mortui.systems import spawner
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_SPAWN_COLORS
+        d = world.rounds
+        dists = dict(spawner.barricade_dists(world))
+        core = {b for b, _ in d.last_choice[:balance.SPAWN_CORE_COUNT]}
+        picked = {b for b, _ in d.last_choice}
+        w, h = target.get_size()
+        lw = balance.OVERLAY_LINE_PX
+        for bid, b in world.barricades.items():
+            cx, cy = b.center
+            sx, sy = cam.world_to_screen(cx * px, cy * px)
+            if not (-px * 8 < sx < w + px * 8 and -px * 8 < sy < h + px * 8):
+                continue
+            dist = dists.get(bid)
+            if bid in picked:
+                kind = "core" if bid in core else "extra"
+            elif dist is None:
+                kind = "unreachable"
+            elif dist <= balance.SPAWN_PATH_RADIUS:
+                kind = "eligible"
+            else:
+                kind = "far"
+            color = colors[kind]
+            (x0, y0), (x1, y1) = b.point(0, -3.0), b.point(b.width, 1.0)
+            r = pygame.Rect(min(x0, x1) * px, min(y0, y1) * px, abs(x1 - x0) * px, abs(y1 - y0) * px)
+            r.topleft = cam.world_to_screen(r.x, r.y)
+            pygame.draw.rect(target, color, r, lw * (2 if kind in ("core", "extra") else 1))
+            q = len(d.queues.get(bid, ()))
+            text = f"#{bid} {'-' if dist is None else str(dist) + 't'} {kind}" + (f" q{q}" if q else "")
+            surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, color)
+            tx, ty = b.point(b.width / 2, 1.6)
+            target.blit(surf, surf.get_rect(center=cam.world_to_screen(tx * px, ty * px)))
+        if d.held:
+            p = world.player
+            surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, f"{len(d.held)} held back (cap {d.cap()})",
+                                        colors["core"])
+            sx, sy = cam.world_to_screen(p.x * px, p.y * px)
+            target.blit(surf, surf.get_rect(midtop=(sx, sy + 2 * px)))
 
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)

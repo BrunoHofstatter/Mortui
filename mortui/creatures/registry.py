@@ -45,9 +45,11 @@ def create(world, key: str, x: float, y: float, origin: str = "dev") -> Creature
     return cls(world.next_id(), key, x, y, origin)
 
 
-def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: int | None = None) -> Creature:
+def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: int | None = None,
+          tier: tuple[float, float] | None = None) -> Creature:
     """One creature at (x, y) tiles or the nearest free spot. A spot on a closet tile (or `barricade` given:
-    the caller picked the spot inside) puts it INSIDE that barricade, if its closet has room. Raises ValueError
+    the caller picked the spot inside) puts it INSIDE that barricade, if its closet has room. `tier` = the
+    round's hidden scaling (hp, dmg multipliers, doc 04 §4); None = round 1 Easy (x1). Raises ValueError
     (unknown key, no spot, cap, closet full)."""
     if key not in balance.ENEMIES:
         raise ValueError(f"unknown creature {key!r}")
@@ -66,6 +68,8 @@ def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: i
     if b is not None and barricades.free_slots(world, b) < barricades.need_of(key):
         raise ValueError(f"closet #{b.id} is full ({barricades.slots_used(world, b)}/{b.slots()} slots)")
     c = create(world, key, spot[0], spot[1], origin)
+    if tier is not None:
+        c.set_tier(*tier)
     p = world.player
     if p is not None:
         c.facing = math.atan2(p.y - c.y, p.x - c.x)

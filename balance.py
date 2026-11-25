@@ -144,6 +144,13 @@ OVERLAY_FLOW_DIST_ZOOM = 1.25           # walking distances are written on tiles
 OVERLAY_AI_COLOR = (255, 200, 90)       # `ai`: state tags and target lines
 OVERLAY_AI_RANGE_COLOR = (255, 120, 60) # `ai`: attack range + MELEE_HIT_LENIENCY ring during wind-ups
 OVERLAY_AI_DIRECT_COLOR = (120, 255, 150)   # `ai`: steering straight at the player (close range)
+OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility for the next wave (doc 04 §3)
+    "core": (255, 120, 90),             #   used by the last wave / release: one of the closest (core)
+    "extra": (255, 200, 90),            #   used by the last wave / release: a drawn extra
+    "eligible": (140, 220, 140),        #   within SPAWN_PATH_RADIUS walking tiles
+    "far": (150, 150, 150),             #   reachable, further than that
+    "unreachable": (90, 90, 120),       #   not reachable (locked room)
+}
 INSPECT_PICK_SLACK = 0.5                # tiles: middle click picks a creature this far outside its hitbox
 COLOR_INSPECT = (255, 230, 120)         # inspector box border and the line to its target
 INSPECT_OFFSET = (24, -12)              # px from the target's screen position to the inspector box
@@ -534,6 +541,54 @@ def _load_rounds():
 
 ROUNDS, ROUNDS_FILE = _load_rounds()
 
+# Round flow (doc 04 §1, §2, §11)
+ROUND_START_DELAY = 3.0         # s of grace before Round 1's first wave
+ROUND_BREAK_TIME = 10.0         # s between rounds (also before `round <n>` once a round has run)
+WAVE_EARLY_THRESHOLD = 1        # next wave starts early when alive <= this (and nothing left to spawn)
+WAVE_EARLY_DELAY = 1.5          # s pause before that early start
+MAX_ALIVE = 26                  # normal creatures alive at once, closets included (a round's max_alive overrides)
+STANDIN_BOSS_WAVE_INTERVAL = 20.0   # s between waves of a boss round whose boss isn't built yet (plan §2.6)
+ROUND_BOSSES = ("spider_queen", "bloblous_blob")   # boss keys a round may name (doc 04 §9)
+ROUND_TIERS = (1, 2, 3, 4)      # rows of SCALING_TIERS
+
+# Spawning (doc 04 §3)
+SPAWN_PATH_RADIUS = 60          # walking tiles (flow-field distance) for a barricade to be eligible
+SPAWN_FALLBACK_COUNT = 3        # closest reachable barricades used if none is eligible
+SPAWN_CORE_COUNT = 3            # closest barricades that always spawn
+SPAWN_MAX_BARRICADES = 6        # barricades used per wave at most
+SPAWN_CLOSE_BONUS = 0.5         # closest barricade is up to 1.5x as likely for the extra slots
+SPAWN_FIELD_ROOT_SLACK = 3      # tiles: a wave start / release waits for a finished field of the current map
+                                # whose root is this close to the player's tile (a sprint across a big map
+                                # changes tile faster than a full field builds)
+BAT_PACK_SIZE = 10              # bats per pack (doc 04 §3.3; packs arrive with the Bats, slice 14)
+BAT_PACK_GAP = 0.15             # s between bats of a pack at their barricade
+SHIELD_NEVER = ("bat", "zigzag_bat", "bomb_skeleton", "volatile_bomber", "hound", "baby_zombie")   # doc 04 §6
+MAX_AMMO_NEVER = ("bat", "zigzag_bat", "bomb_skeleton", "volatile_bomber")    # doc 04 §7 (+ dropped Babies, bosses)
+
+# Max Ammo (doc 04 §7; the drop itself arrives in slice 13)
+MAX_AMMO_DURATION = 30.0
+MAX_AMMO_BLINK_TIME = 5.0
+
+# Hidden scaling (doc 04 §4): HP = round(base x hp), damage = base x dmg. Steps at rounds 6, 11 and 16.
+SCALING_TIERS = {
+    1: {"easy": {"hp": 1.00, "dmg": 1.00}, "hard": {"hp": 1.20, "dmg": 1.25}},  # R1-5
+    2: {"easy": {"hp": 1.34, "dmg": 1.15}, "hard": {"hp": 1.60, "dmg": 1.40}},  # R6-10
+    3: {"easy": {"hp": 1.67, "dmg": 1.30}, "hard": {"hp": 2.00, "dmg": 1.60}},  # R11-15
+    4: {"easy": {"hp": 2.00, "dmg": 1.50}, "hard": {"hp": 2.50, "dmg": 1.80}},  # R16-20
+}
+
+# Round report (dev/validate.py): kill coins per round from doc 11 §2 (easy, hard), checked against the
+# rounds file. Carriers drop CARRIER_BABIES Baby Zombie each (counted, as in doc 11). Boss HP arrives with
+# the bosses (slices 22, 41): until then rounds 10 and 20 show the boss share as missing, not as an error.
+CARRIER_BABIES = 1
+EXPECTED_KILL_COINS = {
+    1: (450, 720), 2: (600, 900), 3: (698, 1056), 4: (585, 927), 5: (990, 1464),
+    6: (1446, 2224), 7: (1279, 2084), 8: (1268, 2000), 9: (1890, 2948), 10: (4766, 6732),
+    11: (2904, 4350), 12: (2850, 4110), 13: (2676, 3960), 14: (4138, 5900), 15: (4840, 6960),
+    16: (4580, 7525), 17: (4785, 7378), 18: (7575, 11526), 19: (7600, 11371), 20: (10835, 14354),
+}
+EXPECTED_KILL_COINS_SLACK = 1.0     # coins: doc 11 rounds its numbers
+
 # ==================================================================================================
 # DEV  (doc 13 §17)
 # ==================================================================================================
@@ -562,7 +617,8 @@ DEV_CONSOLE_HISTORY_MAX = 300   # command lines kept in dev/console_history.txt
 DEV_CONSOLE_LINES_MAX = 600     # console scrollback lines
 DEV_CONSOLE_FREEZE = True       # the console pauses the game while open (`console_freeze off`)
 DEV_PANELS_DEFAULT = ("player",)    # panels shown at start (F4 hides / shows them all)
-DEV_LOG_TAIL_QUIET = ("weapon", "coins", "creature")   # kinds the on-screen log tail skips (shots, ledger) unless
+DEV_ROUND_PANEL_ENTRIES = 9     # planned creatures listed in the `round` panel (round 1 Easy has 9)
+DEV_LOG_TAIL_QUIET = ("weapon", "coins", "creature", "plan")   # kinds the on-screen log tail skips (shots, ledger) unless
                                            # `log filter` names them; the log file always has everything
 # The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
 # The console too, so typing a command never uses up task time.
@@ -620,7 +676,7 @@ def load_checks():
     # Whole numbers > 0 (pixel sizes, counts).
     for name in ("SCREEN_W", "SCREEN_H", "WINDOW_MIN_W", "WINDOW_MIN_H", "TILE_PX", "CHUNK_TILES",
                  "FONT_SIZE_TITLE", "FONT_SIZE_MESSAGE", "FONT_SIZE_UI", "FONT_SIZE_DEV", "TEXT_CACHE_MAX",
-                 "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES",
+                 "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES", "DEV_ROUND_PANEL_ENTRIES",
                  "FONT_SIZE_CONSOLE", "CONSOLE_SCROLL_LINES", "DEV_PANEL_WIDTH", "DEV_LOG_FILES_KEEP",
                  "DEV_CONSOLE_HISTORY_MAX", "DEV_CONSOLE_LINES_MAX"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
@@ -856,6 +912,10 @@ def load_checks():
              f"CREATURE_RIGS[{key!r}]: head and stride must be > 0")
         need(all(is_num(c) and c > 0 for c in rig["body"] + rig["arm"]),
              f"CREATURE_RIGS[{key!r}]: body and arm sizes must be > 0")
+    need(isinstance(OVERLAY_SPAWN_COLORS, dict)
+         and set(OVERLAY_SPAWN_COLORS) == {"core", "extra", "eligible", "far", "unreachable"}
+         and all(is_rgb(c) for c in OVERLAY_SPAWN_COLORS.values()),
+         "OVERLAY_SPAWN_COLORS needs an (r, g, b) for core, extra, eligible, far and unreachable")
     for name in ("OVERLAY_FLOW_COLOR", "OVERLAY_FLOW_ROOT_COLOR", "OVERLAY_FLOW_TEXT_COLOR", "OVERLAY_AI_COLOR",
                  "OVERLAY_AI_RANGE_COLOR", "OVERLAY_AI_DIRECT_COLOR", "STANDIN_COLOR", "STANDIN_LABEL_COLOR",
                  "STANDIN_FACING_COLOR"):

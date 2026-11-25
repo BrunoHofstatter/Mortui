@@ -68,6 +68,11 @@ def _run(code: types.CodeType, namespace: dict, path: str) -> None:
         raise BalanceError("balance.py has no load_checks() function")
     try:
         errors = list(checks())
+        if not errors:
+            # The round template (doc 04 §8) needs the wave rules, which live in the game code (pure, no
+            # balance import): the same functions the round director plays with.
+            from mortui.systems import roundplan
+            errors = roundplan.check_rounds(namespace)
     except Exception as e:  # noqa: BLE001
         raise BalanceError(f"balance.py load_checks() crashed: {_line_of(e, path)}{type(e).__name__}: {e}") from None
     if errors:

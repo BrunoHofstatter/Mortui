@@ -8,7 +8,9 @@ Slice 5: the ground flow field (budgeted, double-buffered, rebuilt when the play
 map changes), the spatial hash (rebuilt every step), real creatures (creatures/registry.py), `ai off`.
 Slice 6: the barricades (systems/barricades.py: planks in the map state, occupants, who hits which plank)
 and the player's hold-E repair (systems/interact.py), right after the weapons each step.
-Later slices add round state, doors, perks, power...
+Slice 7: the round director (systems/rounds.py, `rounds`) and its window onto this World
+(systems/spawner.py, `spawn_env`); it acts after the creatures each step (`autokill` first).
+Later slices add doors, perks, power...
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import barricades, economy, interact
+from mortui.systems import barricades, economy, interact, rounds, spawner
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.world import flowfield
@@ -51,6 +53,9 @@ class World:
         self.perf = {"flow_ms": 0.0, "flow_nodes": 0, "ai_ms": 0.0, "steps": 0}
         self.barricades = barricades.build(self)     # id -> Barricade
         self.repair = barricades.RepairState()
+        self.rounds = rounds.Director(difficulty)     # off until `round <n>` (test mode) or normal play starts it
+        self.spawn_env = spawner.WorldEnv(self)
+        self.autokill = False                   # test tool: creatures that leave their closet die at once
         self.player = player_sys.create(self)
         self.player.weapons = weapons.create()
         self.request_flow()
@@ -92,6 +97,7 @@ class World:
         for c in list(self.creatures):
             c.update(self, dt)
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
+        spawner.update(self, dt)
         self.perf["steps"] += 1
         player_sys.resolve_hits(self, p)
         if any(getattr(c, "gone", False) for c in self.creatures):
@@ -120,4 +126,5 @@ class World:
     def debug_info(self) -> dict:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
                 "map revision": self.map.revision, "creatures": len(self.creatures), "ai": self.ai_on,
+                "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}
