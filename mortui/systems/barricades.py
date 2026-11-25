@@ -121,7 +121,18 @@ class Barricade:
                 "occupants": ", ".join(f"#{cid}" for cid in self.occupants) or "-",
                 "breaking": hitting,
                 "repair lock": lock,
+                "round queue": _round_queue(world, self.id),
                 "totals": f"{self.broken} broken, {self.repaired} repaired, {self.exits} out"}
+
+
+def _round_queue(world, bid: int) -> str:
+    """The round director's creatures waiting for this closet (slice 7)."""
+    d = getattr(world, "rounds", None)
+    q = d.queues.get(bid) if d is not None else None
+    if not q:
+        return "-"
+    why = f" (next: {q[0].why})" if q[0].why else ""
+    return f"{len(q)}: " + ", ".join(e.label for e in list(q)[:4]) + (" ..." if len(q) > 4 else "") + why
 
 
 def build(world) -> dict[int, Barricade]:

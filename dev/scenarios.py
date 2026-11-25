@@ -370,6 +370,24 @@ SCENARIOS = {
         ],
         "overlays": ["spawns"],
     },
+    "spawn_pick": {
+        "name": "Spawn pick",
+        "about": "Every door open, you in the Music Room, Hard round 9 (54 creatures): each wave picks the 3 closest "
+                 "barricades by WALKING distance plus up to 3 drawn extras within 60 tiles (spawns overlay: core red, "
+                 "extra orange, eligible green, far gray). Walk to another room between waves and watch the picks move.",
+        "difficulty": "hard",
+        "seed": 1042,
+        "setup": [
+            "door all open",
+            "god on",
+            "panel player off",
+            "panel round on",
+            "cam zoom 0.6",
+            "round 9",
+            "skipbreak",
+        ],
+        "overlays": ["spawns"],
+    },
     "map_check": {
         "name": "Map check",
         "about": "Tile kinds and map objects with their #id, zoomed out over the Music Room.",
