@@ -48,8 +48,8 @@ def is_room_floor(ch: str) -> bool:
 # props = default properties a new object gets.
 OBJECT_TYPES: dict[str, dict] = {
     "player_start":      {"label": "Player start",        "size": (2, 2), "rotations": 1, "props": {}},
-    "door":              {"label": "Door",                "size": (5, 1), "rotations": 2, "props": {"price": 750}},
-    "gate":              {"label": "Gate (opens round N)", "size": (7, 1), "rotations": 2, "props": {"open_round": 10}},
+    "door":              {"label": "Door",                "size": (5, 1), "rotations": 2, "props": {"tier": 1}},
+    "gate":              {"label": "Ballroom gate",       "size": (7, 1), "rotations": 2, "props": {"opens": "round_10"}},
     "barricade":         {"label": "Barricade",           "size": (3, 3), "rotations": 4, "props": {"width": 3}},
     "perk_station":      {"label": "Perk station",        "size": (2, 2), "rotations": 1, "props": {"perk": ""}},
     "power_switch":      {"label": "Power switch option", "size": (2, 2), "rotations": 1, "props": {}},
@@ -61,6 +61,18 @@ OBJECT_TYPES: dict[str, dict] = {
     "boss_spot":         {"label": "Boss spot (R20 blob)", "size": (3, 3), "rotations": 1, "props": {}},
     "rota_fortunae":     {"label": "Rota Fortunae",       "size": (3, 3), "rotations": 1, "props": {}},
 }
+
+# Doors store a price TIER; the real prices live in balance.py
+# (DOOR_PRICE_TIER_0..3, 02-map-and-rooms.md §3).
+DOOR_TIERS = [0, 1, 2, 3]
+# Old maps stored a price instead of a tier.
+_LEGACY_DOOR_PRICE_TIER = {500: 0, 675: 1, 750: 1, 875: 2, 1175: 3}
+
+# When a Ballroom gate opens (04-rounds-and-difficulty.md §9.1):
+#   round_10    opens at the start of round 10 (Music Room gate)
+#   after_boss  opens once the round 10 boss is dead AND both rooms it
+#               connects are unlocked (Library gate: no free room)
+GATE_OPENS = ["round_10", "after_boss"]
 
 ARMOR_PIECES = ["helmet", "chestplate", "leggings", "boots"]
 ARMOR_TIERS = ["weak", "strong"]
@@ -166,7 +178,14 @@ class MapObject:
     def from_json(d: dict) -> "MapObject":
         t = d["type"]
         props = dict(OBJECT_TYPES.get(t, {}).get("props", {}))
-        props.update(d.get("props", {}))
+        saved = dict(d.get("props", {}))
+        # Upgrade old maps: door price -> tier, gate open_round -> opens.
+        if t == "door" and "price" in saved:
+            price = saved.pop("price")
+            saved.setdefault("tier", _LEGACY_DOOR_PRICE_TIER.get(price, 1))
+        if t == "gate":
+            saved.pop("open_round", None)
+        props.update(saved)
         return MapObject(int(d["id"]), t, int(d["x"]), int(d["y"]), int(d.get("rot", 0)), props)
 
 
@@ -249,6 +268,19 @@ class MapData:
     def room_at(self, x: float, y: float) -> str | None:
         ch = self.get(int(x), int(y))
         return ch if is_room_floor(ch) else None
+
+    def rooms_at(self, x: float, y: float) -> set[str]:
+        """Rooms of the tile at (x, y). Door and gate tiles are wall tiles, so
+        a tile inside a door/gate counts as BOTH rooms it connects (the game
+        decides separately whether that door is open)."""
+        letter = self.room_at(x, y)
+        if letter:
+            return {letter}
+        tx, ty = int(x), int(y)
+        for obj in self.objects:
+            if obj.type in ("door", "gate") and obj.contains(tx, ty):
+                return set(self.door_rooms(obj)) - {None}
+        return set()
 
     def room_name(self, letter: str | None) -> str:
         if letter is None:
@@ -438,6 +470,10 @@ def check_map(m: MapData) -> list[Issue]:
                 err(f"{label} doesn't have one room on each side", pos)
             elif a == b:
                 err(f"{label} has the same room ({m.room_name(a)}) on both sides", pos)
+            if obj.type == "door" and obj.props.get("tier") not in DOOR_TIERS:
+                err(f"Door has an invalid price tier ({obj.props.get('tier')!r}, must be 0-3)", pos)
+            if obj.type == "gate" and obj.props.get("opens") not in GATE_OPENS:
+                err(f"Gate has an invalid 'opens' rule ({obj.props.get('opens')!r})", pos)
         elif obj.type == "barricade":
             planks, closet, front = obj.barricade_parts()
             if any(m.get(*t) != WALL for t in planks):

@@ -77,7 +77,8 @@ Rooms are separated by empty space (outside), but some are close: from the top o
 - **Locked rooms** connected to your room by a closed door: **very dark**, furniture faintly visible (a tease), no creatures shown. Clear once the door opens.
 - **Everything else** (other rooms, the empty space `.` between rooms): **dark**. Creatures there are not drawn.
 - **Changing rooms:** a room that becomes visible fades in quickly (`ROOM_FADE_TIME` ~0.25 s *(default)*); one that stops being visible fades out the same way.
-- "The room you're in" = the room of the tile under the player's center. Doorways count as both rooms *(default)*, so standing in a door shows both sides.
+- "The room you're in" = the room of the tile under the player's center. Doorways count as both rooms *(default)*, so standing in a door shows both sides. Door and gate tiles are wall tiles in the map file, so the game uses `MapData.rooms_at()`, which returns both rooms for a tile inside a door or gate.
+- **Map icons follow this too:** an object only counts as **seen** (minimap / Tab icon, `02-map-and-rooms.md` §8) when it is on screen **and** in a visible room. Dark rooms never reveal icons.
 - No line of sight inside a room: furniture never hides creatures.
 - **Cheap to draw:** the darkness is pre-made per room (one mask per room, built at load), so each frame just blends a few masks.
 - The **Tab map and minimap** are not affected (they follow `02-map-and-rooms.md` §8).
@@ -341,7 +342,7 @@ Weapon shots (B2), creature states (B3), bosses (B4) and objects (B5) are covere
 - **Buying a perk:** the player **drinks the tonic** (short animation, arms to the head, bottle in the perk's color); a glow pulse in that color when done.
 - **Heaven's TP:** a **quick sparkle fade** out, sparkle fade in at the Music Room.
 - **Energy Shield perk** (on the player): a cyan bubble; it **shatters into cyan shards** when it absorbs a hit, then fades back in when it recharges.
-- **Golden Bullets lucky kill:** gold flash + "+100" (`09-perks.md` §3.5).
+- **Golden Bullets lucky kill:** gold flash + the real bonus, "+100" ("+40" on a Bat) (`09-perks.md` §3.5).
 
 **Mood details** (cheap, all on)
 - Dust floating in the lamp light, flickering candles and lamps, fireflies in the Garden.
@@ -363,10 +364,12 @@ Weapon shots (B2), creature states (B3), bosses (B4) and objects (B5) are covere
 | **Right, under the minimap** | **Clue panel** (toggled with C) |
 | **Left side, middle** | **Non-pausing side panels** (perk station, Upgrade, Specialis, Rota Fortunae menus) and the **Rota Fortunae wheel panel** while it spins (they never show at the same time: the menu closes when you spin) |
 | **Center** | **Pausing menus** (lucky chest, power menu and tasks, pause menu) |
-| **Bottom-left** | **Hearts** and **shields** |
-| **Bottom-center** | **Weapons and ammo** |
-| **Bottom-right** | **Perk icons** |
-| **Lower middle** | Interaction prompt ("Press E – Open door: 750") |
+| **Upper middle** | **Announcements**: round start/end, "Power restored", "Max Ammo!", boss arrival (title font, short, fade out) |
+| **Bottom-left** | From the bottom up: **hearts**, **shields** right above them (Minecraft-style), **perk icons** above the shields |
+| **Bottom-center** | **Interaction prompt** ("Press E – Open door: 750"), sitting low, near the bottom edge. Short red refusals ("Not enough coins") briefly replace it |
+| **Bottom-right** | **Weapons and ammo**: all slots shown (1, 2, 3 with the perk, Q melee) as small boxes with icon and key, the current one outlined in gold, ammo next to it |
+
+**Why the bottom-center stays empty:** the player is always in the middle of the screen, so a big HUD block there would cover what's below them when they aim down. Only the low, small prompt goes there, and only while you stand next to something.
 
 This places the side panels on the **left** (`10-machines.md` §1 said "side panel" without a side).
 
@@ -375,6 +378,123 @@ This places the side panels on the **left** (`10-machines.md` §1 said "side pan
 - **Custom crosshair** replaces the mouse cursor: a **white-gold dot + ring**. The ring **fills up to show reload progress and melee cooldown**.
 - **No hit-direction arrows** at the screen edges.
 - **Low HP:** the **hearts blink** + a **heartbeat sound**. No red screen edge.
+- **Round number in Roman numerals** (VII, XII…), because IM Fell's old-style digits look thin and odd.
+- **Coin gains** ("+25") show next to the coins, **added up over ~0.5 s** (`COIN_POPUP_MERGE_TIME`) so they don't flicker on every hit.
+- **Clue panel** stays the minimap's width (~200 px) and just gets **taller** for long clues.
+
+### C3. Perk colors & icons
+Each perk has **one color and one symbol**, used in three places: the **bottle** at its station (liquid color), the station's **brass plaque** (a tiny badge), and the **HUD icon**.
+
+**HUD icon:** a **white symbol on a round badge in the perk's color** (style B shading, dark outline). No key letters.
+- **Order:** perks in the **order you bought them, left to right**. **Empty slots** at the end, drawn as **faint dashed outlines**.
+- **Cooldown ring** around the icon for **Energy Shield** (cyan ring, recharge) and **Bob the Builder?** (pale ring, cooldown).
+- **Heaven's TP:** the icon **disappears** when used (its slot becomes an empty outline).
+
+| Perk | Color | Symbol |
+|---|---|---|
+| Quick Fire | Orange `#e8742a` | A bullet with speed lines |
+| Speed | Slate blue `#50709a` | A boot with speed lines |
+| More HP | Red `#c8323c` (health) | A heart with a plus |
+| +1 Weapon Slot | Emerald green `#2fa860` | A pistol with a plus |
+| Golden Bullets | Gold `#d4a430` (color language) | An upright bullet with sparkles |
+| Slow Bullets | Frost `#8fb8d4` (color language) | A snowflake |
+| +1 Perk Slot | Pink `#e06aa8` | A tonic bottle with a plus (looks honest on purpose: it's the joke perk) |
+| Energy Shield | Cyan `#22c4d4` (color language) | A shield |
+| Heaven's TP | Lavender `#9a80e0` | A halo over an up arrow |
+| Fast Hands | Royal blue `#3a5ed8` | A hand with speed lines |
+| Sacrifice of Arms | Dark wine `#7a1a3c` | A dagger pointing down, one drop |
+| Barricadman | Plank brown `#8a5a2c` | A hammer over a plank |
+| Bob the Builder? | Olive `#9aae3a` | A plank wall |
+
+### C4. In-match menus: shared look & controls
+Applies to the **pausing menus** (lucky chest, power menu and tasks, pause menu, centered) and the **side panels** (perk station + replace screen, Sacrifice of Arms gun choice, Upgrade, Specialis, Rota Fortunae, left side).
+
+- **Panel style:** **dark lacquer** (`#251f22`) with a **thin gold border** (`#c39a4c`) and **small corner ornaments**, like the mansion's furniture. Titles in the title font (gold), everything else in the UI font.
+- **Behind a pausing menu:** the game is **dimmed to ~70% brightness** (`MENU_DIM`). Side panels don't dim anything (the game keeps running).
+- **Opening:** a **quick fade-in (~0.15 s) with a short gold glow on the border** (`MENU_OPEN_TIME`).
+- **Closing a side panel by walking away:** it **fades out quickly** (~0.15 s).
+- **Controls:** **mouse click** and **number keys (1, 2, 3…)** for the choices.
+  - **Pausing menus:** **Esc or E closes**.
+  - **Side panels:** **E buys** the selected thing (`10-machines.md` §1), **Esc closes**.
+- **Can't afford:** the price is **red** and the button is **grayed out**.
+- **Hover:** a **gold outline** + a **soft click sound** (`audio.play("ui_hover")`).
+
+### C5. Hearts, shields & weapon HUD
+**Hearts and shields** follow `01-player-core.md` §3–4: 4 pieces each, missing pieces drawn as **broken chunks**, up to **7 hearts** with More HP, **shields in a row right above the hearts**.
+
+**Weapons (bottom-right):** one small box per slot (1, 2, 3, Q) with the weapon's icon and key, the held one outlined in gold. Next to it, the held weapon's ammo:
+
+| Weapon | HUD |
+|---|---|
+| **Normal guns** | **"6 / 48"** (magazine / reserve) as plain text. No red warnings. |
+| **Holstered gun reloading** | A **thin fill bar under that weapon's box**. The held gun's reload shows on the crosshair ring (C2). |
+| **Laser Pistol** | A **heat bar with one segment per shot** (7, up to 10 with upgrades), going **white → orange → red**. On overheat it **flashes red with "OVERHEAT"** while it drains (4.7 s). |
+| **Red Light Saber** | Battery as text, **"100 kJ"**, **red at ≤20 kJ** (`SABER_LOW_KJ`). At 0: **"0 kJ – hilt"**. |
+| **Tech Charge** | Charges left as a number (**"18"**), plus a **small blinking amber dot per placed charge** (right click detonates). |
+| **Robotic Boomerang** | No number. The **icon dims while it's flying** and lights up when it's back in your hand. |
+
+### C6. Messages
+| Kind | Where | Look | How long |
+|---|---|---|---|
+| **Round start** | Upper middle | **"Round VII"**, big, title font, with a **low bell** (`audio.play("round_start")`). **No round-end message.** | ~2.5 s (`ROUND_BANNER_TIME`), then fades |
+| **Announcements** | Upper middle | Title font: "Power restored", "Max Ammo!", the boss arriving… | ~2 s, fade |
+| **First-time hints** | Just under the announcement area | Small box, **message font** (e.g. "Hold E to repair") | **~6 s** (`HINT_TIME`) **or until you do the thing** |
+| **Refusals** | Where the interaction prompt is | Short red text ("Not enough coins") | ~1.5 s |
+| **Coin gains** | Next to the coins | "+25", merged over ~0.5 s (C2) | Short |
+
+- **First-time hints** show **once per save file** (stored in the save file, Part D) and can be **turned off in settings**.
+- **One message at a time** in the upper middle: the next one **waits**. **Announcements go before hints.**
+
+### C7. Texts
+All wording (upgrade and perk descriptions, prompts, hints, announcements, refusals) lives in **[`12b-texts.md`](12b-texts.md)**. Rule: **words only, no numbers or stats**.
 
 ## Part D · Menus, game flow, save file & game feel
-*(later)*
+
+All menus use the C4 look (dark lacquer, thin gold border, corner ornaments, gold hover outline + click sound).
+
+### D1. Main menu
+- **Background:** a **dark, slowly moving view of the mansion**: dim room, flickering candles, now and then a zombie shambling past, a slow camera drift. Drawn with the normal game renderer (no extra art).
+- **Title:** **"MORTUI"**, big, title font.
+- **Items:** **Play · Presentation · Settings · Controls · Quit**. No best round shown here.
+- **Controls** page: the controls list only (`00-general-design.md` §2). No weapon stats and no bestiary *(for now)*.
+
+### D2. Game flow
+1. **Play** → choose **Easy** or **Hard**.
+2. **A short fade-in** (~0.5 s), straight into the Music Room, then the **"Round I"** banner. **No intro text.**
+3. **Pause menu** (Esc, centered, game dimmed): **Resume · Settings · Quit match**. Quit asks once: *"Quit this match? It won't be saved."* *(default)*
+4. **Death:** a **short slow-motion** (~0.5 s, `DEATH_SLOWMO_TIME`), the screen **fades to dark** (~1.5 s, `DEATH_FADE_TO_BLACK`), and **"Mortuus es"** appears in the title font (`#a8323c`). Then the stats screen.
+5. **Victory** (the Round 20 boss dies): the same screen with a **gold title**, *"Vicisti"* ("you have won") *(default)*. The match ends. **No endless mode.**
+
+### D3. Stats screen (game over & victory)
+- **Round reached · Kills · Coins earned · Coins spent · Time · Favorite weapon** (the one with the most kills).
+- A small **"New best!"** when you beat your best round for that difficulty *(default)*.
+- Buttons: **Play again** (same difficulty) · **Main menu**.
+
+### D4. Settings
+- **Volume:** master / music / effects.
+- **Window or fullscreen.**
+- **Hints** on/off (C6).
+- **Screen shake** on/off.
+- **FPS counter** on/off.
+- **No key remapping** *(for now)*: controls are fixed.
+- Reachable from the main menu and the pause menu. Changes apply at once and are saved.
+
+### D5. Save file
+- **`save.json` next to the game.** Holds:
+  - the **settings**
+  - the **best round per difficulty**
+  - the **power hint counter** (`POWER_HINT_MATCHES`, `07-power.md` §2)
+  - the **first-time hints already seen** (C6)
+- **Matches can't be saved mid-way**: one match is played in one sitting.
+- A missing or broken file is replaced by defaults, without crashing *(default)*.
+
+### D6. Game feel
+All code, strengths in `balance.py` → `VISUALS`.
+
+| Effect | Decision |
+|---|---|
+| **Screen shake** | **Small.** Only for **explosions**, **boss slams** and **you getting hit**. Your own shots never shake the screen. Can be turned off (D4). |
+| **Hit pause** | **Never.** |
+| **Damage numbers** | **None.** Only "CRIT", "+100" (Golden Bullets) and coin gains. |
+| **Gun kick** | The held gun **jerks back a little on each shot**, more for the **Shotgun** and **Sniper** (`GUN_KICK` per weapon). |
+| **Already decided** | Hit flash on creatures, knockback pop, muzzle flash and tracers, plank bits, death fades, wind-up tells (Part B), low-HP hearts blink + heartbeat (C2). |

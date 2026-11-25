@@ -66,13 +66,13 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 - More than coverage: a third gun is a whole extra **ammo pool**, and a third gun for swap spam (`01-player-core.md` §7).
 
 ### 3.5 Golden Bullets — 1.3×
-- Doesn't change coins per hit. Instead some **kills are lucky**: the killing shot flashes **gold**, with its own sound and a **"+100"** pop-up.
+- Doesn't change coins per hit. Instead some **kills are lucky**: the killing shot flashes **gold**, with its own sound and a pop-up with the real bonus (**"+100"**, **"+40"** on a Bat).
 - **Lucky kills, not lucky hits.** Every creature dies exactly once, so every gun gets the same bonus (lucky *hits* would favor the Shotgun's 8 pellets, the Rainbow Rifle and piercing guns).
 - **Shuffle bag, not a random chance:** the game takes the **next 10 kills** (`GOLDEN_BAG_SIZE`) and picks **1** of them (`GOLDEN_LUCKY_PER_BAG`) at random to be lucky. When the 10 kills are used, a new bag starts. So it's fair: never two bad streaks in a row.
 - **Bonus: +100 coins** (`GOLDEN_BONUS`) **× the creature's `coin_mult`**, so a lucky Bat pays 40 and swarms can't be farmed.
 - **Every kill by the player counts:** any weapon, explosions, bleed and burn. Bosses count as one kill.
 - The bag carries over between rounds. Buying the perk starts a fresh bag.
-- About **400 coins per round** from round 6 on (~52 kills per round), so it **pays for itself in about 3 rounds** (`11-economy.md`).
+- About **220–440 coins per round** on Easy from round 6 on (less on swarm rounds, since a lucky Bat pays 40), so bought at round 6 it **pays for itself in about 4–5 rounds** (`11-economy.md` §4.6).
 - An economy perk: the later you buy it, the less it earns.
 
 ### 3.6 Slow Bullets — 0.75×
@@ -169,8 +169,8 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 | Garden | 2 | right | **More HP** | 58 |
 | Garden | 2 | left | **+1 Weapon Slot** | 57 |
 | Taxidermy Room | 3 | – | **Sacrifice of Arms** | 66 |
-| Library | 3 | top | **Bob the Builder?** | 49 |
-| Library | 3 | bottom | **+1 Perk Slot** | 116 |
+| Library | 3 | top | **+1 Perk Slot** | 49 |
+| Library | 3 | bottom | **Bob the Builder?** | 116 |
 | Master Bedroom | 3 | – | **Fast Hands** | 65 |
 | Alchemy Lab | 4 | top | **Energy Shield** | 119 |
 | Alchemy Lab | 4 | bottom | **Heaven's TP** | 118 |

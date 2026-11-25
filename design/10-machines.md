@@ -47,7 +47,7 @@ Pausing menus are the big ones with many choices (the chest is a main feature). 
 
 ### Descriptions
 - Short, player-facing text for every upgrade (two lines at most), written from `05-weapons.md` §6. Example: *"Rear shot: right click fires a shot behind you at half damage."*
-- The texts are drafted later (with the HUD / menus doc).
+- The texts → `12b-texts.md` §2.
 
 ### Prices (→ `11-economy.md`)
 - **Same tier, similar price for every weapon.** One base price per tier, with only small per-weapon adjustments.
@@ -102,7 +102,7 @@ A gambling machine: bet coins on a wheel, win more or lose them. **The odds are 
 ### Menu (non-pausing side panel, §1)
 1. Choose a **wheel** (Even / Lopsided).
 2. Choose a **color**. The menu shows the chance and payout for that choice.
-3. Set the **bet**: in steps of **10** (`GAMBLE_BET_STEP`, so ×1.5 always gives whole coins), with −/+ buttons and a **Max** button (= the lower of your coins and the max bet). Minimum bet 10 (`GAMBLE_MIN_BET`).
+3. Set the **bet**: in steps of **10** (`GAMBLE_BET_STEP`, so ×1.5 always gives whole coins), with −/+ buttons and a **Max** button (= the lower of your coins, rounded down to a multiple of 10, and the max bet; coins can be decimal, `11-economy.md` §1.1). Minimum bet 10 (`GAMBLE_MIN_BET`).
 4. Press **Spin**: the bet is paid and **the menu closes**.
 
 ### The spin
@@ -154,5 +154,4 @@ All in `balance.py` → `MACHINES` section (prices in the economy section).
 
 ## 7. Open questions
 
-- **Rota Fortunae's spot** in the Alchemy Lab (`maps/mansion_final.json`).
-- **Upgrade description texts** for all 14 weapons (with the HUD / menus doc).
+- None. (Rota Fortunae is placed: object id 120. Upgrade description texts → `12b-texts.md` §2.)

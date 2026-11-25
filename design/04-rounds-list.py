@@ -223,7 +223,6 @@ ROUNDS = {
     },
     20: {
         'tier': 4,
-        'waves': 4,
         'wave_interval': None,
         'spawn_interval': 0.5,
         'shield_count': {'easy': 0, 'hard': 0},

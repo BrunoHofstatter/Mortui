@@ -10,7 +10,7 @@
 
 - **Setting:** an old, faded-luxury mansion on **one floor** (no stairs or portals).
 - **Map files:** `maps/mansion_final.txt` (tile grid) and `maps/mansion_final.json` (rooms and objects), edited with `map_editor.py` and loaded via `mortui/mapdata.py`.
-- **Grid size:** **374 × 218 tiles** (24,721 walkable floor tiles across 11 rooms).
+- **Grid size:** **374 × 218 tiles** (24,737 walkable floor tiles across 11 rooms).
 
 | Element | Size (tiles) | Notes |
 |---|---|---|
@@ -54,7 +54,7 @@ Visual flowchart → [`02-room-flow.html`](02-room-flow.html).
 - Doors are **5 tiles wide** and stay **open permanently** once purchased.
 - Every door can be opened from **either side** (for example, opening `Garden ↔ Dining Room` from the Garden side if you looped around the south wing).
 - Opening **any** door connected to a locked room **unlocks that room** (its barricades become eligible to spawn and the room lights up on the full map).
-- Doors use **tiered prices**: Tier 0 **500**, Tier 1 **675**, Tier 2 **875**, Tier 3 **1,175** (`11-economy.md` §4.1):
+- Doors use **tiered prices**: Tier 0 **500**, Tier 1 **675**, Tier 2 **875**, Tier 3 **1,175** (`11-economy.md` §4.1). The map file stores only each door's **tier** (map editor: *Price tier*); the prices live in `balance.py`, so hot reload changes them:
 
 | Tier | Doors | Count |
 |---|---|---:|
@@ -66,7 +66,8 @@ Visual flowchart → [`02-room-flow.html`](02-room-flow.html).
 ### Ballroom gates (2)
 - Located at **Music Room ↔ Ballroom** and **Library ↔ Ballroom** (both **7 tiles wide**).
 - Cannot be bought with coins. At **Round 10** the **Music Room** gate opens; both close behind the player during the boss fight and reopen when the boss dies.
-- The **Library** gate opens only once the Library is unlocked (bought through another door), so Round 10 never gives a free room. Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §9.
+- The **Library** gate opens only once the **Round 10 boss is dead** and the Library is unlocked (bought through another door), so Round 10 never gives a free room or a second way into the boss fight. Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §9.
+- In the map file each gate has an **`opens`** rule (map editor: *Opens*): `round_10` (Music Room gate) or `after_boss` (Library gate: boss dead **and** both rooms it connects unlocked).
 
 ---
 
@@ -106,7 +107,7 @@ The map has **33 barricades** across all 11 rooms (widths 2, 3, or 4). Larger ro
 
 ### Active spawn rule
 A barricade is eligible to spawn creatures when its **walking distance** from the player is ≤ **`SPAWN_PATH_RADIUS`** (60 tiles).
-- Walking distance = the ground flow field's BFS distance to the barricade's front tile. Closed doors block the flow field, so barricades in locked rooms are never reachable (the "room is unlocked" rule comes for free), and spawns never leak through walls.
+- Walking distance = the ground flow field's BFS distance to the barricade's **front tiles** (the floor tiles just outside its plank row; a 4-wide barricade has 4). The **smallest** one counts. Closed doors block the flow field, so barricades in locked rooms are never reachable (the "room is unlocked" rule comes for free), and spawns never leak through walls.
 - **Fallback:** if none is eligible, the **`SPAWN_FALLBACK_COUNT`** (3) closest **reachable** barricades are used, so rounds never stall.
 - Which eligible barricades each wave uses (3 closest always + up to 3 random, 6 max) and how creatures are dealt → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md) §3.
 - Barricades can spawn regardless of whether their planks are intact or already broken *(default)*.
@@ -168,7 +169,7 @@ All positions are authored directly in `maps/mansion_final.json`.
 
 ### Perk Stations (13 fixed spots)
 - Every station has a **fixed perk** assigned to it (not randomized), one per perk.
-- Music Room: Quick Fire · Dining Room: Barricadman · Trophy Room: Speed · Reception Hall: Slow Bullets (right), Golden Bullets (left) · Garden: More HP (right), +1 Weapon Slot (left) · Taxidermy Room: Sacrifice of Arms · Library: Bob the Builder? (top), +1 Perk Slot (bottom) · Master Bedroom: Fast Hands · Alchemy Lab: Energy Shield (top), Heaven's TP (bottom).
+- Music Room: Quick Fire · Dining Room: Barricadman · Trophy Room: Speed · Reception Hall: Slow Bullets (right), Golden Bullets (left) · Garden: More HP (right), +1 Weapon Slot (left) · Taxidermy Room: Sacrifice of Arms · Library: +1 Perk Slot (top), Bob the Builder? (bottom) · Master Bedroom: Fast Hands · Alchemy Lab: Energy Shield (top), Heaven's TP (bottom).
 - Full table with map object ids → [`09-perks.md`](09-perks.md) §5.
 
 ### Armor Stations (8 fixed spots)
@@ -185,7 +186,7 @@ All positions are authored directly in `maps/mansion_final.json`.
 ### Machines (3 fixed spots, power required)
 - **Upgrade Machine:** **Kitchen** (2-door dead end; rewards pushing into the east service wing).
 - **Specialis Machine:** **Ballroom** (unlocked at Round 10; rewards surviving the Round 10 boss).
-- **Rota Fortunae** (gambling wheel): **Alchemy Lab** (the far dead end; gambling there during a round is risky). Exact spot → to place in `maps/mansion_final.json` (map editor object **Rota Fortunae**, key F). Details → `10-machines.md` §4.
+- **Rota Fortunae** (gambling wheel): **Alchemy Lab** (the far dead end; gambling there during a round is risky). Placed in `maps/mansion_final.json` (object id 120). Details → `10-machines.md` §4.
 
 ---
 
@@ -259,7 +260,7 @@ Descriptions of every room's architecture and placed obstacles (`O` = tall/solid
 - Semi-transparent overlay showing the whole mansion; **the game does not pause**.
 - All **11 rooms** are visible and **named from the start** (so power clues make sense immediately).
 - **Locked rooms** are **grayed out**; unlocked rooms show in full color/brightness.
-- **Symbol discovery ("seen"):** icons for **lucky chests**, **perk stations**, **armor stations**, **machines**, and the **power switch** appear on both the minimap and full map **once the object has come onto the player's screen (camera view)**.
+- **Symbol discovery ("seen"):** icons for **lucky chests**, **perk stations**, **armor stations**, **machines**, and the **power switch** appear on both the minimap and full map **once the object has come onto the player's screen (camera view) inside a room the player can see** (`12-hud-menus-visuals.md` §A7). An object in a dark room on screen (e.g. a locked room behind a closed door, or a room next door across the empty space) is **not** seen yet, so the minimap never gives away the power switch. Exception: a moving lucky chest shows its icon right away (`06-lucky-chest.md` §5).
 
 ---
 

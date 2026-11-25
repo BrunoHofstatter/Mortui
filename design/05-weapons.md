@@ -355,7 +355,7 @@ Slime coins follow its damage like every weapon (0.5 per HP removed).
 - A hit is a **crit** when the shot passes within **35% of the creature's radius** from its center (`SNIPER_CRIT_ZONE` = 0.35) → **2× damage** (`SNIPER_CRIT_MULT` = 2.0).
 - Free to compute: the hit test already measures the ray's distance to the center.
 - **Each pierced creature is checked on its own**, so lining up centers is the skill shot.
-- **Clear feedback:** a distinct flash, sound and damage number. No extra coins: coins follow the HP removed.
+- **Clear feedback:** a distinct flash, sound and a small **"CRIT"** pop-up (no damage numbers, `12-hud-menus-visuals.md` §B7). No extra coins: coins follow the HP removed.
 
 **Pulse Cannon charge (U2)** — base range is 8 tiles.
 

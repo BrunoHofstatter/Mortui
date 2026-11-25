@@ -31,7 +31,8 @@ Each round is split into **waves**. A round either gives **total counts** that t
 - **Each creature type is spread evenly** across the waves. A single Tank lands in the middle wave; 2 Tanks land in waves spread apart (e.g. 2 and 4 of 5).
   - Stride rule: creature `i` of a type with count `c` goes to wave `int((i + 0.5) × W / c)` (0-based).
 - **Leftovers go to the last waves**, so rounds build up. Example: 10 zombies over 3 waves = 3, 3, 4.
-  - Rule for leftovers: after the stride split, if wave sizes differ by more than 1, move creatures from the earliest big waves to the latest small ones. *(default)*
+  - **Wave sizes are fixed first:** total ÷ waves, rounded down; the remainder adds 1 to each of the **last** waves (10 over 3 → 3, 3, 4; 11 over 3 → 3, 4, 4).
+  - **Then the stride split is fitted to those sizes.** The stride alone can put the extra creature in the middle (10 over 3 gives 3, 4, 3). While a wave has more creatures than its size, move one creature of that wave's **most common type** to the **latest** wave that has fewer than its size. Moving the most common type keeps rare creatures (a single Tank) where the stride put them. Ties between types: the order in `counts`.
 
 ### Hand-written waves (`custom_waves`)
 - A list of waves per difficulty. Each wave is a dict of `creature: count`.
@@ -51,7 +52,7 @@ Wave 1 starts at the start of the round.
 ## 3. Spawning
 
 ### 3.1 Which barricades can spawn (eligibility)
-- **Walking distance**, not straight-line distance. `dist` = the ground flow field's BFS distance from the player to the barricade's **front tile** (the floor tile just outside its plank row).
+- **Walking distance**, not straight-line distance. `dist` = the ground flow field's BFS distance from the player to the barricade's **front tiles** (the floor tiles just outside its plank row, one per tile of width). The **smallest** distance counts. It's the plain walking distance in tiles: Bob's wall cost (`09-perks.md` §3.13) changes the creatures' paths, not `dist`.
   - Closed doors are walls in the flow field, so a barricade in a locked room is never reachable. **"Room is unlocked" comes for free.**
   - This stops spawns leaking through walls. Example: standing at the top of the Ballroom never spawns Garden creatures; standing in the Taxidermy Room with its Library and Master Bedroom doors closed never spawns from the Master Bedroom.
 - A barricade is **eligible** when `dist ≤ SPAWN_PATH_RADIUS` = **60 walking tiles**.
@@ -62,7 +63,7 @@ Wave 1 starts at the start of the round.
 ### 3.2 Which barricades a wave uses (selection)
 Chosen **again at the start of every wave**, from the player's position at that moment.
 
-1. Sort eligible barricades by `dist`.
+1. Sort eligible barricades by `dist` (equal `dist`: lower map object id first, so the order is always the same).
 2. **Core:** the `SPAWN_CORE_COUNT` = **3** closest always spawn.
 3. **Extra:** up to `SPAWN_MAX_BARRICADES` = **6** in total. The remaining slots (up to 3) are drawn at random, without repeats, from the other eligible barricades.
    - **Slight lean toward closer ones:** weight = `1 + SPAWN_CLOSE_BONUS × (1 − dist / SPAWN_PATH_RADIUS)`, with `SPAWN_CLOSE_BONUS` = **0.5**. The closest is at most **1.5×** as likely as one at the 60-tile edge.
@@ -186,12 +187,13 @@ SCALING_TIERS = {
 ```
 
 ### One round
+The real 20 rounds are in [`04-rounds-list.py`](04-rounds-list.py), the **source of truth** for round values (this doc shows the format).
 ```python
 ROUNDS = {
   1: {
     "tier": 1,                     # 1..4 -> SCALING_TIERS
     "waves": 3,                    # or {"easy": 3, "hard": 4}
-    "wave_interval": 10.0,         # max s between wave starts
+    "wave_interval": 12.0,         # max s between wave starts
     "spawn_interval": 0.5,         # s between spawns at the SAME barricade
     "shield_count": {"easy": 0, "hard": 0},
     "max_ammo": False,
@@ -248,7 +250,7 @@ Easy and Hard may have a different number of waves.
 
 ### Checked when `balance.py` loads (and on hot reload)
 - All 20 rounds exist.
-- Each round has exactly one of `counts` / `custom_waves`. With `counts`, `waves` is present and ≥ 1.
+- Each round has exactly one of `counts` / `custom_waves`. With `counts`, `waves` is present and ≥ 1. With `custom_waves`, there is no `waves` field.
 - Every creature key is in the list above (catches typos).
 - A `max_ammo` round has at least one valid carrier in wave 2 or later.
 - `shield_count` is between 0 and the round's eligible creatures. `tier` is 1–4.
@@ -422,7 +424,7 @@ A big blob that **hunts the player around the mansion**. No lock-in: the player 
 | HP / damage | ×1.00 / ×1.00 (Zombie 100 HP, 4 dmg) | ×1.20 / ×1.25 (Zombie 120 HP, 5 dmg) |
 | Pistol hits per Zombie | 4 | 5 |
 
-- `wave_interval` 10 s, `spawn_interval` 0.5 s, no shields, no Max Ammo, no boss.
+- `wave_interval` 12 s, `spawn_interval` 0.5 s, no shields, no Max Ammo, no boss.
 - A Zombie needs 4 planks × 1.2 s ≈ 5 s to get out, so each wave arrives roughly as the previous one reaches the player. Later waves reuse the barricades the first wave already broke and walk straight out, unless the player repaired them in between. Round 1 teaches that repairing matters.
 
 ---

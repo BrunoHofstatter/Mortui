@@ -177,7 +177,7 @@ Details → [`04-rounds-and-difficulty.md`](04-rounds-and-difficulty.md).
 - **Spawn timing:** different barricades spawn at the same moment; the same barricade waits `spawn_interval` between spawns. At most **26** normal creatures alive at once.
 - **Hidden scaling is stepped:** HP and damage change only at rounds **6, 11, 16** (Easy HP ×1 / 1.34 / 1.67 / 2, damage ×1 / 1.15 / 1.3 / 1.5; Hard is higher).
 - **Energy Shield:** each round sets an exact **shield count** (Easy and Hard); who gets them is random.
-- **Max Ammo drop:** on rounds **3, 6, 9, 13, 16, 19**, one creature from wave 2 or later carries it (never Bats, Bomb Skeletons, Babies or bosses). It lasts **30 s** (blinks the last 5 s), even through the break.
+- **Max Ammo drop:** on rounds **3, 6, 9, 13, 16, 19**, one creature from wave 2 or later carries it (never Bats, Bomb Skeletons, dropped Babies or bosses). It lasts **30 s** (blinks the last 5 s), even through the break.
   - Picking it up **instantly** fills the magazine and reserve of **every** gun.
   - If the carrier dies **inside a barricade**, the pickup appears on the room-side floor in front of that barricade.
 
@@ -401,18 +401,19 @@ Shows at least:
 - Interaction prompt ("Hold E to repair", "Press E – Open door: 750")
 
 ### Menus & game flow
-- **Main menu:** Play (Easy / Hard), Presentation, Settings, Controls & weapons reference (the stats page mentioned in `06-lucky-chest.md` §3), Quit.
-- **Settings:** volume (master / music / effects), window or fullscreen.
+- **Main menu:** Play (Easy / Hard), Presentation, Settings, Controls, Quit. Background: a dark, slowly moving view of the mansion.
+- **Settings:** volume (master / music / effects), window or fullscreen, hints, screen shake, FPS counter. No key remapping.
 - **Pause menu** (Esc): resume, settings, quit match.
-- **Game over / victory screen** with match stats: round reached, kills, coins earned and spent, time, favorite weapon *(default)*.
-- **Local save file:** settings, best round per difficulty, and the `POWER_HINT_MATCHES` counter (`07-power.md` §2).
+- **Death:** slow-motion, fade to dark, *"Mortuus es"*. **Victory** after the Round 20 boss, no endless mode.
+- **Stats screen** (game over & victory): round reached, kills, coins earned and spent, time, favorite weapon. Play again / Main menu.
+- **Local save file** (`save.json`): settings, best round per difficulty, the `POWER_HINT_MATCHES` counter (`07-power.md` §2), hints already seen. No mid-match saves.
 
 ### Game feel
 Code-only feedback, no art needed, so it's built **during implementation** and stays when real art arrives:
-- Screen shake (explosions, boss hits, getting hit), hit flash on creatures, small knockback pop.
+- Small screen shake (explosions, boss slams, getting hit), hit flash on creatures, small knockback pop. No hit pause.
 - Muzzle flash, shot tracers, gun recoil kick on the held weapon.
-- Damage / coin pop-ups (`+100` lucky kill already exists), plank break bits, death effects.
-- Clear wind-up tells, low-HP warning (screen edge tint).
+- No damage numbers: only "CRIT", the `+100` lucky kill and coin gains. Plank break bits, death effects.
+- Clear wind-up tells, low-HP warning (hearts blink + heartbeat, no screen tint).
 - Exact list and strength → `12-hud-menus-visuals.md`. Strength values live in `balance.py` like everything else.
 
 ---
@@ -463,12 +464,13 @@ Details → `15-audio.md` (later).
 Details → `13-dev-and-presentation.md`. Both are built on the same state functions (§3), so presentation mode is almost free once test mode exists.
 
 ### Test mode
-Built **first**, alongside the first playable slice, and grown with every feature. Hidden in the final build (launch option or secret key).
-- **Console** (`~`): `coins 5000`, `round 15`, `spawn hound 3`, `spawn zombie shield`, `weapon raygun 2` (with upgrades), `perk speed`, `armor strong`, `power on`, `teleport Library`, `door all`, `chest here`, `maxammo`, `god`, `noclip`, `timescale 0.25`, `killall`, `freeze`, `task integral hard` (opens any power task directly).
-- **Scenarios:** named presets that set the whole state in one go (round, difficulty, position, weapons + upgrades, perks, armor, doors, power, coins, spawns). Loaded from a list or F-keys. Examples: *"3 Latching Hounds"*, *"Round 10 boss"*, *"150-creature stress test"*.
-- **Overlays:** hitboxes, melee arc / shotgun cone, flow field arrows, spawn distance & active barricades, FPS / frame time / entity counts.
-- **Fixed random seed**, so a bug can be replayed exactly.
-- Hot reload of `balance.py` (and assets) by key.
+Built **first**, alongside the first playable slice, and grown with every feature. Only on with the `--test` launch flag. Full design → `13-dev-and-presentation.md`.
+- **Console** (`~` or F1): `coins 5000`, `round 15`, `spawn hound 3`, `spawn zombie shield`, `weapon raygun u2`, `perk speed`, `armor strong`, `power on`, `tp lib`, `door all`, `god`, `noclip`, `timescale 0.25`, `killall`, `freeze`, `task integral hard` (practice). Only registered commands, no free Python.
+- **Scenarios:** a header (seed, difficulty) + a list of console commands in `dev/scenarios.py`, always loaded into a fresh match. F9 resets. Examples: *"5 Latching Hounds"*, *"Round 10 phase 3"*, *"150-creature stress test"*.
+- **Overlays, inspector, panels and an event log** (with a coin ledger) show what normal play hides. They only read: they never change the game.
+- **Separate random streams** from one seed, so a bug can be repeated exactly. Separate test save, so tests never touch `save.json`.
+- Freeze, frame step, timescale. Safe hot reload of `balance.py`, assets, map and scenarios.
+- **Automation:** run a scenario, take screenshots, quit, so results can be checked without playing by hand.
 
 ### Presentation mode
 For presenting the game in class. "Playable slides": an ordered list of **parts**, each one a scenario + a caption, and optionally a short script (camera pan, spawn a horde, open a menu). After that, you play live.
@@ -530,6 +532,7 @@ Deadline for the class presentation / submission: **TBD** (decides how much time
 | 10 | [`10-machines.md`](10-machines.md) | Menu rules, Upgrade machine, Specialis machine, Rota Fortunae | ✅ Written |
 | 11 | [`11-economy.md`](11-economy.md) | All prices and coin values | ✅ Written (tune by playtesting) |
 | 12 | `12-hud-menus-visuals.md` | HUD, menus & game flow, save file, resolution, placeholder art rules, animation parts, game feel | |
-| 13 | `13-dev-and-presentation.md` | Test mode (console, scenarios, overlays), presentation mode (parts, controls) | |
+| 12b | `12b-texts.md` | All in-match texts: upgrade & perk descriptions, prompts, hints, announcements, refusals | |
+| 13 | [`13-dev-and-presentation.md`](13-dev-and-presentation.md) | Test mode (console, scenarios, overlays), presentation mode (parts, controls) | ✅ Test mode written; presentation after the game is playable |
 | 14 | `14-implementation-plan.md` | Architecture, folder structure, vertical slices, performance, build & submission | |
 | 15 | `15-audio.md` | Sound list, music, sources | Later (final phase) |

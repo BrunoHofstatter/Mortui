@@ -24,7 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from mortui.mapdata import (  # noqa: E402
-    ARMOR_PIECES, ARMOR_TIERS, BARRICADE_FACING, BARRICADE_WIDTHS, EMPTY, FLOOR_NO_ROOM, OBJECT_TYPES,
+    ARMOR_PIECES, ARMOR_TIERS, BARRICADE_FACING, BARRICADE_WIDTHS, DOOR_TIERS, EMPTY, FLOOR_NO_ROOM,
+    GATE_OPENS, OBJECT_TYPES,
     OBSTACLE_LOW, OBSTACLE_SOLID, PLAYER_SIZE_TILES, ROOM_LETTERS, SCREEN_TILES, WALL,
     MapData, MapObject, Room, check_map, is_floor,
 )
@@ -1567,13 +1568,13 @@ class Editor:
                 a, b = m.door_rooms(o)
                 row("Connects", f"{m.room_name(a)}  <->  {m.room_name(b)}", TEXT if a and b else ERROR)
                 if o.type == "door":
-                    self.text("Price", (x, y + 11), self.f_small, MUTED, "midleft")
-                    self.field(f"price{o.id}", (x + 92, y, 110, 22), o.props.get("price", 0),
-                               lambda v, o=o: self.set_prop(o, "price", max(0, v)), numeric=True)
+                    self.text("Price tier", (x, y + 11), self.f_small, MUTED, "midleft")
+                    self.button((x + 92, y, 110, 22), f"Tier {o.props.get('tier', 1)}  [ ]",
+                                lambda o=o: self.cycle_prop(o, "tier", DOOR_TIERS), font=self.f_small)
                 else:
-                    self.text("Opens round", (x, y + 11), self.f_small, MUTED, "midleft")
-                    self.field(f"round{o.id}", (x + 92, y, 110, 22), o.props.get("open_round", 10),
-                               lambda v, o=o: self.set_prop(o, "open_round", max(1, v)), numeric=True)
+                    self.text("Opens", (x, y + 11), self.f_small, MUTED, "midleft")
+                    self.button((x + 92, y, 110, 22), o.props.get("opens", "round_10"),
+                                lambda o=o: self.cycle_prop(o, "opens", GATE_OPENS), font=self.f_small)
                 y += 28
             elif o.type == "barricade":
                 row("Faces", BARRICADE_FACING[o.rot % 4])
@@ -1678,8 +1679,8 @@ class Editor:
         p = o.props
         return {
             "player_start": ["START", "S"],
-            "door": [str(p.get("price", "")), "D"],
-            "gate": [f"R{p.get('open_round', '')}", "G"],
+            "door": [f"T{p.get('tier', '?')}", "D"],
+            "gate": ["R10" if p.get("opens") == "round_10" else "BOSS", "G"],
             "barricade": [""],
             "perk_station": [p.get("perk") or "PERK", "PERK", "P"],
             "power_switch": ["POWER", "PWR", "P"],
