@@ -6,6 +6,11 @@ Run from the project folder:
 
 Controls are listed in the left panel of the editor. Several maps can be
 open at once (tabs); copy / paste works between them.
+
+Prop tags (slice 11): the "Prop tag" tool (O) puts a tag on one tile of an
+obstacle group (4-connected O / + tiles); the whole group is that prop. Pick its
+kind in the properties panel (or [ ] on a selected tag). Groups are outlined with
+their kind, untagged ones in orange (F4 toggles). Move a tag by dragging it.
 """
 
 from __future__ import annotations
@@ -26,8 +31,8 @@ sys.path.insert(0, HERE)
 from mortui.mapdata import (  # noqa: E402
     ARMOR_PIECES, ARMOR_TIERS, BARRICADE_FACING, BARRICADE_WIDTHS, DOOR_TIERS, EMPTY, FLOOR_NO_ROOM,
     GATE_OPENS, OBJECT_TYPES,
-    OBSTACLE_LOW, OBSTACLE_SOLID, PLAYER_SIZE_TILES, ROOM_LETTERS, SCREEN_TILES, WALL,
-    MapData, MapObject, Room, check_map, is_floor,
+    OBSTACLE_LOW, OBSTACLE_SOLID, PLAYER_SIZE_TILES, PROP_KINDS, ROOM_LETTERS, SCREEN_TILES, WALL,
+    MapData, MapObject, Room, check_map, is_floor, is_obstacle,
 )
 
 # --------------------------------------------------------------------------
@@ -84,7 +89,10 @@ OBJECT_COLORS = {
     "clue": (242, 242, 242),
     "boss_spot": (210, 52, 52),
     "rota_fortunae": (176, 220, 70),
+    "prop": (120, 230, 150),
 }
+PROP_OK = (120, 230, 150)         # tagged prop group outline + kind
+PROP_UNTAGGED = WARN              # untagged group (or 2+ tags)
 
 # --------------------------------------------------------------------------
 # Tools
@@ -113,6 +121,7 @@ OBJECT_TOOLS = [
     ("clue", pygame.K_n, "N"),
     ("boss_spot", pygame.K_x, "X"),
     ("rota_fortunae", pygame.K_f, "F"),
+    ("prop", pygame.K_o, "O"),
 ]
 TOOL_KEYS = {key: tid for tid, _, key, _ in TILE_TOOLS}
 TOOL_KEYS[SELECT_TOOL[2]] = SELECT_TOOL[0]
@@ -124,7 +133,7 @@ HELP_LINES = [
     "Left drag: paint    Right: erase",
     "Shift + drag: rectangle",
     "R: rotate    Del: delete",
-    "[ ]: barricade width (2-4)",
+    "[ ]: barricade width (2-4) / prop kind",
     "Wheel: zoom    Middle / Space drag: pan",
     "Arrows: pan    Ctrl+Z / Ctrl+Y: undo / redo",
     "Ctrl+C / X / V: copy, cut, paste",
@@ -208,6 +217,9 @@ class Editor:
         self.show_grid = True
         self.show_screen = False
         self.show_player = False
+        self.show_props = True                  # F4: prop groups outlined with their kind
+        self.tile_version = 0                   # bumped on every tile change (prop group cache)
+        self._groups = None                     # (map id, tile_version, groups, index, rects)
         self.focus = None                       # focused text field id
         self.buffer = ""
         self.focus_commit = None
@@ -315,11 +327,41 @@ class Editor:
             for x, ch in enumerate(row):
                 self.tile_surface.set_at((x, y), self.tile_color(ch))
         self.labels = m.room_label_points()
+        self.tile_version += 1
 
     def set_tile(self, x, y, ch):
         if self.map.set(x, y, ch):
             self.tile_surface.set_at((x, y), self.tile_color(ch))
             self.stroke_changed = True
+            self.tile_version += 1
+
+    def prop_index(self):
+        """(groups, tile -> group index, group rects) of the current map, cached until a tile changes."""
+        key = (id(self.map), self.tile_version)
+        if self._groups is None or self._groups[0] != key:
+            groups, index = self.map.obstacle_groups()
+            rects = []
+            for tiles in groups:
+                xs = [t[0] for t in tiles]
+                ys = [t[1] for t in tiles]
+                rects.append((min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1))
+            self._groups = (key, groups, index, rects)
+        return self._groups[1], self._groups[2], self._groups[3]
+
+    def group_tags(self):
+        """group index -> prop tags on it (sorted by id)."""
+        _groups, index, _rects = self.prop_index()
+        out = {}
+        for o in sorted(self.map.objects, key=lambda o: o.id):
+            if o.type == "prop":
+                gi = index.get((o.x, o.y))
+                if gi is not None:
+                    out.setdefault(gi, []).append(o)
+        return out
+
+    def group_of(self, obj):
+        """The group index a prop tag sits on, or None."""
+        return self.prop_index()[1].get((obj.x, obj.y))
 
     def paint_char(self, tool):
         return {
@@ -842,6 +884,8 @@ class Editor:
             return (all(m.get(*t) == WALL for t in planks)
                     and not any(is_floor(m.get(*t)) for t in closet)
                     and all(is_floor(m.get(*t)) for t in front))
+        if obj.type == "prop":
+            return is_obstacle(m.get(obj.x, obj.y))
         return all(is_floor(m.get(*t)) for t in obj.tiles())
 
     def place_object(self):
@@ -853,7 +897,15 @@ class Editor:
         self.selected = {obj.id}
         self.region = None
         self.place_rot = g.rot
-        if not self.placement_ok(obj):
+        if obj.type == "prop" and self.placement_ok(obj):
+            others = [t for t in self.group_tags().get(self.group_of(obj), []) if t.id != obj.id]
+            if others:
+                self.say(f"This group already has a tag (#{others[0].id}); only the first one counts")
+            else:
+                self.say("Prop tag placed: pick its kind on the right (or [ ])")
+        elif obj.type == "prop":
+            self.say("Prop tag placed, but not on an obstacle (O / +) tile")
+        elif not self.placement_ok(obj):
             self.say(f"{OBJECT_TYPES[obj.type]['label']} placed, but it is not in a valid spot")
 
     def selected_objects(self):
@@ -1138,13 +1190,29 @@ class Editor:
             self.show_screen = not self.show_screen
         elif e.key == pygame.K_F3:
             self.show_player = not self.show_player
+        elif e.key == pygame.K_F4:
+            self.show_props = not self.show_props
         elif e.key == pygame.K_F5:
             self.run_check()
         elif e.key in TOOL_KEYS:
             self.set_tool(TOOL_KEYS[e.key])
 
+    def cycle_kind(self, objs, step):
+        """[ / ]: the next / previous prop kind for the selected prop tags."""
+        kinds = list(PROP_KINDS)
+        self.checkpoint()
+        for o in objs:
+            cur = o.props.get("kind")
+            i = kinds.index(cur) if cur in kinds else (-1 if step > 0 else 0)
+            o.props["kind"] = kinds[(i + step) % len(kinds)]
+        self.say(f"Prop kind: {objs[0].props['kind']} ({PROP_KINDS[objs[0].props['kind']][0]})")
+
     def change_barricade_width(self, step):
-        """[ / ]: width of new barricades, or of the selected barricades."""
+        """[ / ]: width of new barricades, or of the selected barricades (or the kind of selected prop tags)."""
+        props = [o for o in self.selected_objects() if o.type == "prop"]
+        if props and self.tool != "barricade":
+            self.cycle_kind(props, step)
+            return
         objs = [o for o in self.selected_objects() if o.type == "barricade"]
         if self.tool != "barricade" and objs:
             self.checkpoint()
@@ -1438,6 +1506,9 @@ class Editor:
         self.button((x, y, half, 23), "Fit map  Home", self.fit_view, font=self.f_small)
         self.button((x + half + 2, y, half, 23), "Link tabs  L", self.toggle_link, self.linked, font=self.f_small)
         y += 27
+        self.button((x, y, w, 23), "Prop tags  F4", lambda: setattr(self, "show_props", not self.show_props),
+                    self.show_props, None, font=self.f_small)
+        y += 27
         self.button((x, y, hw, 23), "Save", self.save, font=self.f_small, color=GOLD if self.dirty else TEXT)
         self.button((x + hw + 2, y, hw, 23), "Undo", self.undo, font=self.f_small)
         self.button((x + 2 * (hw + 2), y, hw, 23), "Redo", self.redo, font=self.f_small)
@@ -1594,6 +1665,8 @@ class Editor:
                 self.button((x + 92, y, 110, 22), o.props.get("tier", "weak"),
                             lambda o=o: self.cycle_prop(o, "tier", ARMOR_TIERS), font=self.f_small)
                 y += 28
+            elif o.type == "prop":
+                y = self.draw_prop_properties(o, x, y, w)
             elif o.type == "perk_station":
                 self.text("Perk", (x, y + 11), self.f_small, MUTED, "midleft")
                 self.field(f"perk{o.id}", (x + 92, y, w - 92, 22), o.props.get("perk", ""),
@@ -1622,7 +1695,8 @@ class Editor:
         parts = [f"{counts.get(t, 0)} {lbl}" for t, lbl in (
             ("door", "doors"), ("barricade", "barricades"), ("lucky_chest", "chests"),
             ("perk_station", "perks"), ("armor_station", "armor"), ("power_switch", "power"),
-            ("clue", "clues"), ("gate", "gates"), ("boss_spot", "boss spots"), ("rota_fortunae", "rota"))]
+            ("clue", "clues"), ("gate", "gates"), ("boss_spot", "boss spots"), ("rota_fortunae", "rota"),
+            ("prop", "prop tags"))]
         line = ""
         for p in parts:
             test = (line + "  ·  " + p) if line else p
@@ -1636,6 +1710,49 @@ class Editor:
             self.text(line, (x, y), self.f_small, TEXT)
             y += 16
         return y + 4
+
+    def draw_prop_properties(self, o, x, y, w):
+        """Kind (cycle), the group it tags, and buttons for the kinds doc 02 §7 puts in that room."""
+        m = self.map
+        kind = o.props.get("kind") or ""
+        self.text("Kind", (x, y + 11), self.f_small, MUTED, "midleft")
+        label = kind if kind in PROP_KINDS else (f"? {kind}" if kind else "(none)  [ ]")
+        self.button((x + 92, y, w - 92, 22), label, lambda o=o: self.cycle_kind([o], 1), font=self.f_small,
+                    color=TEXT if kind in PROP_KINDS else WARN)
+        y += 24
+        if kind in PROP_KINDS:
+            self.text(self.fit(PROP_KINDS[kind][0], self.f_small, w - 92), (x + 92, y), self.f_small, MUTED)
+            y += 18
+        gi = self.group_of(o)
+        if gi is None:
+            self.text("Not on an obstacle (O / +) tile", (x, y), self.f_small, ERROR)
+            return y + 18
+        groups, _index, rects = self.prop_index()
+        tiles = groups[gi]
+        tall = sum(1 for t in tiles if m.get(*t) == OBSTACLE_SOLID)
+        gx, gy, gw, gh = rects[gi]
+        self.text("Group", (x, y), self.f_small, MUTED)
+        self.text(f"{gw} x {gh}  ({tall} O, {len(tiles) - tall} +)", (x + 92, y - 1), self.f, TEXT)
+        y += 20
+        others = [t for t in self.group_tags().get(gi, []) if t.id != o.id]
+        if others:
+            self.text(f"Group has another tag: #{others[0].id} ({others[0].props.get('kind') or 'no kind'})",
+                      (x, y), self.f_small, WARN)
+            y += 18
+        room = m.group_room(tiles)
+        room_name = m.room_name(room) if room else ""
+        suggested = [k for k, (_lbl, rn) in PROP_KINDS.items() if rn == room_name]
+        if suggested:
+            self.text(f"Kinds for {room_name}:", (x, y), self.f_small, MUTED)
+            y += 17
+            bw = (w - 4) // 2
+            for i, k in enumerate(suggested):
+                bx = x + (i % 2) * (bw + 4)
+                self.button((bx, y, bw, 20), k, lambda o=o, k=k: self.set_prop(o, "kind", k), kind == k,
+                            font=self.f_small)
+                if i % 2 == 1 or i == len(suggested) - 1:
+                    y += 22
+        return y + 2
 
     def jump_to(self, pos):
         self.center_on(pos[0] + 0.5, pos[1] + 0.5)
@@ -1658,6 +1775,11 @@ class Editor:
                 ch = self.map.get(tx, ty)
                 parts.append(f"Tile {tx}, {ty}")
                 parts.append(TILE_NAMES.get(ch, "Floor"))
+                if is_obstacle(ch):
+                    gi = self.prop_index()[1].get((tx, ty))
+                    tags = self.group_tags().get(gi, [])
+                    parts.append(f"Prop: {tags[0].props.get('kind') or 'no kind'} (#{tags[0].id})" if tags
+                                 else "Prop: untagged")
                 if is_floor(ch) and ch != FLOOR_NO_ROOM:
                     parts.append(f"Room: {self.map.room_name(ch)}")
             else:
@@ -1684,14 +1806,15 @@ class Editor:
             "barricade": [""],
             "perk_station": [p.get("perk") or "PERK", "PERK", "P"],
             "power_switch": ["POWER", "PWR", "P"],
-            "armor_station": [f"{ARMOR_SHORT.get(p.get('piece'), '?')} {p.get('tier', '?')[:1].upper()}",
-                              f"{ARMOR_SHORT.get(p.get('piece'), '?')[:1]}{p.get('tier', '?')[:1].upper()}"],
+            "armor_station": [f"{ARMOR_SHORT.get(p.get('piece'), '?')} {str(p.get('tier', '?'))[:1].upper()}",
+                              f"{ARMOR_SHORT.get(p.get('piece'), '?')[:1]}{str(p.get('tier', '?'))[:1].upper()}"],
             "upgrade_machine": ["UPGRADE", "UPG", "U"],
             "specialis_machine": ["SPECIALIS", "SPEC", "S"],
             "lucky_chest": ["CHEST", "C"],
             "clue": ["?"],
             "boss_spot": ["BOSS", "B"],
             "rota_fortunae": ["ROTA", "R"],
+            "prop": ["P"],
         }[o.type]
 
     def draw_object(self, surf, o, ox, oy, z):
@@ -1715,6 +1838,12 @@ class Editor:
                 else:
                     pygame.draw.rect(surf, color, (pr.x + int(pr.w * f), pr.y, max(1, int(pr.w * 0.3)), pr.h))
             pygame.draw.rect(surf, (120, 50, 50), r, 1)
+            return r
+        if o.type == "prop":
+            # a round marker, so the O / + tile under it stays readable
+            rad = max(2, z * 2 // 5)
+            pygame.draw.circle(surf, color, r.center, rad)
+            pygame.draw.circle(surf, (20, 16, 18), r.center, rad, max(1, z // 10))
             return r
         pygame.draw.rect(surf, color, r)
         dark = tuple(int(c * 0.55) for c in color)
@@ -1833,6 +1962,32 @@ class Editor:
                     pygame.draw.line(s, (78, 74, 86) if ty % 10 == 0 else (36, 34, 40), (left, py), (right, py))
 
         pygame.draw.rect(s, (110, 100, 120), self.tile_rect(0, 0, m.width, m.height).inflate(2, 2), 1)
+
+        # prop groups: outlined with their kind (F4); untagged ones in orange; the selected tag's group in yellow
+        sel_groups = {self.group_of(o) for o in self.selected_objects() if o.type == "prop"} - {None}
+        if self.show_props or sel_groups:
+            _groups, _index, rects = self.prop_index()
+            tags = self.group_tags()
+            vis = pygame.Rect(tx0 - 1, ty0 - 1, tx1 - tx0 + 2, ty1 - ty0 + 2)
+            for gi, gr in enumerate(rects):
+                selected = gi in sel_groups
+                if not (self.show_props or selected) or not vis.colliderect(pygame.Rect(gr)):
+                    continue
+                gt = tags.get(gi, [])
+                ok = len(gt) == 1 and gt[0].props.get("kind") in PROP_KINDS
+                color = SELECT_COLOR if selected else (PROP_OK if ok else PROP_UNTAGGED)
+                rect = self.tile_rect(*gr)
+                pygame.draw.rect(s, color, rect, 2 if selected or not ok else 1)
+                if z >= 4:
+                    text = (gt[0].props.get("kind") or "no kind") if gt else "untagged"
+                    if len(gt) > 1:
+                        text += f" ({len(gt)} tags)"
+                    tw, th = self.f_obj.size(text)
+                    if tw <= rect.w + 40:
+                        bg = pygame.Rect(0, 0, tw + 4, th)
+                        bg.midbottom = (rect.centerx, rect.top - 1)
+                        pygame.draw.rect(s, (12, 11, 14), bg)
+                        self.text(text, bg.center, self.f_obj, color, "center")
 
         # objects
         view = pygame.Rect(tx0 - 3, ty0 - 3, tx1 - tx0 + 6, ty1 - ty0 + 6)
