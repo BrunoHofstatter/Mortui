@@ -117,14 +117,16 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     hp_text = f"{_hp(before)}->{_hp(creature.hp)}"
     text = (f"{hit.source} -> {name}: {hit.damage:g} dmg, hp {hp_text}, coins +{coins:g} (x{creature.coin_mult:g})"
             + (", overkill" if killed and removed < hit.damage else ""))
+    dx, dy = hit.direction if hit.direction is not None else (0.0, 0.0)
     world.emit("hit", text, target=creature.id, weapon=hit.source, damage=hit.damage, removed=removed,
-               coins=coins, killed=killed, shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y)
+               coins=coins, killed=killed, shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y,
+               look=creature.look, family=creature.family, dx=dx, dy=dy)
     if coins:
         economy.add(world, coins, "hit", f"{hit.source} -> {name}")
     if killed:
         creature.die(world, hit.source)
         world.emit("kill", f"{name} killed by {hit.source}", target=creature.id, weapon=hit.source,
-                   look=creature.look, x=creature.x, y=creature.y)
+                   look=creature.look, family=creature.family, x=creature.x, y=creature.y)
     return HitResult(creature.id, hit.damage, removed, coins, before, creature.hp, killed)
 
 

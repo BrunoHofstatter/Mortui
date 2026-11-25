@@ -1,9 +1,9 @@
-"""Shot effects (doc 12 B2, B7): tracers, muzzle flashes, sparks, melee arcs. Reads events, never changes
-the world (events are one-way). Lifetimes run on GAME time, so freezing the game freezes a tracer in place.
+"""Game feel & combat effects (doc 12 B2, B7, D6): tracers, muzzle flashes, sparks, wall dust, melee arcs,
+hit / death particles per creature family, short-lived floor decals with a cap, screen shake (player hit,
+explosions, boss slams — never your own shots), and creature visual hit pop.
 
-Slice 4: instant-hit tracer (white-gold core + the weapon's glow, TRACER_TIME), muzzle flash (additive),
-a spark where the shot lands (warm on creatures, dusty on walls), a short pale arc for knife swings.
-Screen shake, decals, particles per family arrive in slice 10.
+Reads events only, never changes the world (events are one-way). Lifetimes run on GAME time, so freezing the
+game freezes every effect in place and automation is deterministic (no global random).
 """
 
 from __future__ import annotations
@@ -15,31 +15,105 @@ import pygame
 
 import balance
 
-_GOLDEN = 2.399963                       # radians: spreads spark directions evenly without random
+_GOLDEN = 2.399963                       # radians: deterministic angular spread without random
+_DECAL_VARIANTS = 3
 
 
 class Effects:
+    NAMES = (
+        "MUZZLE_FLASH_RADIUS", "COLOR_MUZZLE_FLASH", "TILE_PX", "EFFECTS_MAX", "PARTICLES_MAX", "DECAL_MAX",
+        "DECAL_HIT_RADIUS", "DECAL_KILL_RADIUS", "DECAL_BULLET_RADIUS", "DECAL_EXPLOSION_RADIUS", "DECAL_ALPHA",
+        "DECAL_COLORS", "WALL_DUST_RADIUS", "COLOR_WALL_DUST",
+    )
+
     def __init__(self):
         self.items: deque = deque(maxlen=balance.EFFECTS_MAX)
+        self.particles: deque = deque(maxlen=balance.PARTICLES_MAX)
+        self.decals: deque = deque(maxlen=balance.DECAL_MAX)
+        self.shakes: list[tuple[float, float, float, int]] = []    # (time, dur, mag_px, seed)
+        self.hit_pops: dict[int, tuple[float, float, float]] = {}  # creature id -> (time, dx, dy)
+        self.shake_enabled = True
+        self.particles_enabled = True
+        self._seq = 0
         self._flash: pygame.Surface | None = None
+        self._dust: list[pygame.Surface] = []
+        self._decals: dict[tuple[str, str, int], pygame.Surface] = {}
         self.load()
 
-    NAMES = ("MUZZLE_FLASH_RADIUS", "COLOR_MUZZLE_FLASH", "TILE_PX", "EFFECTS_MAX")
-
     def load(self) -> None:
-        """Pre-render the muzzle flash glow (made here, never during play)."""
-        r = max(2, round(balance.MUZZLE_FLASH_RADIUS * balance.TILE_PX))
+        """Pre-render muzzle flash, wall dust steps, and floor decals (never allocate during play)."""
+        px = balance.TILE_PX
+        # Muzzle flash glow
+        r = max(2, round(balance.MUZZLE_FLASH_RADIUS * px))
         surf = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
         cr, cg, cb = balance.COLOR_MUZZLE_FLASH
-        steps = r
-        for i in range(steps, 0, -1):
-            f = i / steps
+        for i in range(r, 0, -1):
+            f = i / r
             a = round(255 * (1 - f) ** 1.5)
             pygame.draw.circle(surf, (round(cr * (1 - f * 0.6)), round(cg * (1 - f * 0.7)), round(cb * (1 - f)), a),
                                (r, r), i)
         self._flash = surf.convert_alpha()
+
+        # Wall dust puff sprites in 4 fade steps
+        dr = max(2, int(balance.WALL_DUST_RADIUS))
+        dc = balance.COLOR_WALL_DUST
+        self._dust = []
+        for step in range(4):
+            alpha = round(170 * (1.0 - step / 4.0))
+            rad = dr + step
+            s = pygame.Surface((rad * 2 + 2, rad * 2 + 2), pygame.SRCALPHA)
+            pygame.draw.circle(s, (*dc, alpha), (rad + 1, rad + 1), rad)
+            self._dust.append(s.convert_alpha())
+
+        # Floor decals per (style, size_kind, variant)
+        self._decals = {}
+        radii = {
+            "hit": balance.DECAL_HIT_RADIUS,
+            "kill": balance.DECAL_KILL_RADIUS,
+            "bullet": balance.DECAL_BULLET_RADIUS,
+            "scorch": balance.DECAL_EXPLOSION_RADIUS,
+        }
+        alpha = int(balance.DECAL_ALPHA)
+        for style, rgb in balance.DECAL_COLORS.items():
+            kinds = ("bullet",) if style == "bullet" else (("scorch",) if style == "scorch" else ("hit", "kill"))
+            for kind in kinds:
+                rad_px = max(2, round(radii[kind] * px))
+                for var in range(_DECAL_VARIANTS):
+                    self._decals[(style, kind, var)] = self._make_decal(rgb, rad_px, alpha, kind, var)
+
         if self.items.maxlen != balance.EFFECTS_MAX:
             self.items = deque(self.items, maxlen=balance.EFFECTS_MAX)
+        if self.particles.maxlen != balance.PARTICLES_MAX:
+            self.particles = deque(self.particles, maxlen=balance.PARTICLES_MAX)
+        if self.decals.maxlen != balance.DECAL_MAX:
+            self.decals = deque(self.decals, maxlen=balance.DECAL_MAX)
+
+    def _make_decal(self, rgb: tuple[int, int, int], rad_px: int, alpha: int, kind: str, var: int) -> pygame.Surface:
+        pad = max(3, rad_px // 2 + 2)
+        side = (rad_px + pad) * 2
+        cx = cy = side // 2
+        surf = pygame.Surface((side, side), pygame.SRCALPHA)
+        if kind == "scorch":
+            # Soft charred outer ring + darker center
+            for i in range(rad_px, 0, -2):
+                f = i / rad_px
+                a = round(alpha * (1 - f * f) * 0.85)
+                pygame.draw.circle(surf, (*rgb, a), (cx, cy), i)
+        elif kind == "bullet":
+            pygame.draw.circle(surf, (*rgb, alpha), (cx, cy), rad_px)
+            pygame.draw.circle(surf, (80, 72, 66, alpha // 2), (cx, cy), max(1, rad_px - 1), 1)
+        else:
+            # Organic multi-droplet splat (deterministic per variant)
+            pygame.draw.circle(surf, (*rgb, alpha), (cx, cy), max(2, round(rad_px * 0.72)))
+            blobs = 4 if kind == "hit" else 7
+            for i in range(blobs):
+                ang = (var * 2.1 + i * _GOLDEN)
+                dist = rad_px * (0.45 + 0.45 * ((i * 0.37 + var * 0.23) % 1.0))
+                br = max(1, round(rad_px * (0.22 + 0.24 * (((i + var) * 0.41) % 1.0))))
+                bx = round(cx + math.cos(ang) * dist)
+                by = round(cy + math.sin(ang) * dist)
+                pygame.draw.circle(surf, (*rgb, round(alpha * 0.88)), (bx, by), br)
+        return surf.convert_alpha()
 
     def refresh(self, changed: list[str]) -> None:
         if any(n in changed for n in self.NAMES):
@@ -47,42 +121,242 @@ class Effects:
 
     def clear(self) -> None:
         self.items.clear()
+        self.particles.clear()
+        self.decals.clear()
+        self.shakes.clear()
+        self.hit_pops.clear()
+
+    def count(self) -> int:
+        return len(self.items) + len(self.particles) + len(self.decals)
+
+    # ---- screen shake & creature hit pop ---------------------------------------------------------
+    def add_shake(self, now: float, mag_px: float, duration: float) -> None:
+        if mag_px <= 0 or duration <= 0:
+            return
+        self._seq += 1
+        self.shakes.append((now, duration, float(mag_px), self._seq))
+
+    def shake_offset(self, now: float) -> tuple[float, float]:
+        """Current camera shake offset in world/screen pixels. Zero when disabled."""
+        if not self.shakes:
+            return 0.0, 0.0
+        alive = []
+        ox = oy = 0.0
+        freq = balance.SHAKE_FREQ
+        for t0, dur, mag, seed in self.shakes:
+            age = now - t0
+            if 0.0 <= age < dur:
+                alive.append((t0, dur, mag, seed))
+                k = 1.0 - age / dur
+                amp = mag * k * k
+                p1 = seed * _GOLDEN
+                p2 = seed * (_GOLDEN * 1.73) + 1.1
+                ox += math.sin(age * freq + p1) * amp
+                oy += math.cos(age * freq * 1.17 + p2) * amp
+        self.shakes = alive
+        if not self.shake_enabled:
+            return 0.0, 0.0
+        cap = balance.SHAKE_MAX_PX
+        d = math.hypot(ox, oy)
+        if d > cap and d > 1e-9:
+            ox, oy = ox / d * cap, oy / d * cap
+        return ox, oy
+
+    def hit_pop(self, cid: int, now: float) -> tuple[float, float]:
+        """Small visual recoil offset (tiles) on a creature right after taking a hit."""
+        pop = self.hit_pops.get(cid)
+        if pop is None:
+            return 0.0, 0.0
+        t0, dx, dy = pop
+        age = now - t0
+        dur = balance.CREATURE_HIT_POP_TIME
+        if age < 0.0 or age >= dur:
+            if age >= dur:
+                self.hit_pops.pop(cid, None)
+            return 0.0, 0.0
+        k = (1.0 - age / dur) * balance.CREATURE_HIT_POP
+        return dx * k, dy * k
 
     # ---- events -> effects -----------------------------------------------------------------------
     def on_event(self, ev) -> None:
         d = ev.data
-        if ev.kind != "weapon":
-            return
-        what = d.get("what")
-        if what == "shot":
-            self.items.append(("tracer", ev.time, d))
-            self.items.append(("flash", ev.time, d))
-            if d.get("stop") in ("wall", "creature"):
-                self.items.append(("spark", ev.time, d))
-        elif what == "swing_hit":
-            self.items.append(("arc", ev.time, d))
+        kind = ev.kind
+        if kind == "weapon":
+            what = d.get("what")
+            if what == "shot":
+                self.items.append(("tracer", ev.time, d))
+                self.items.append(("flash", ev.time, d))
+                if d.get("stop") in ("wall", "creature"):
+                    self.items.append(("spark", ev.time, d))
+                if d.get("stop") == "wall" and self.particles_enabled:
+                    self._spawn_wall_dust(ev.time, d["x1"], d["y1"], d["angle"], d.get("shot", 0))
+                    self._add_decal(ev.time, d["x1"], d["y1"], "bullet", "bullet")
+            elif what == "swing_hit":
+                self.items.append(("arc", ev.time, d))
+        elif kind == "hit":
+            cid = d.get("target")
+            dx, dy = float(d.get("dx", 0.0)), float(d.get("dy", 0.0))
+            if cid is not None and (dx or dy):
+                self.hit_pops[cid] = (ev.time, dx, dy)
+            if self.particles_enabled and "x" in d and "y" in d:
+                look = d.get("look") or d.get("family") or "zombie"
+                fam = balance.CREATURE_PARTICLE_FAMILY.get(look, "ichor")
+                ang = math.atan2(dy, dx) if (dx or dy) else 0.0
+                self._spawn_family_particles(ev.time, d["x"], d["y"], fam, balance.HIT_PARTICLE_COUNT,
+                                             ang, spread=1.15, directional=bool(dx or dy))
+                sx = d["x"] + dx * 0.25
+                sy = d["y"] + dy * 0.25
+                self._add_decal(ev.time, sx, sy, fam, "hit")
+        elif kind == "kill":
+            if self.particles_enabled and "x" in d and "y" in d:
+                look = d.get("look") or d.get("family") or "zombie"
+                fam = balance.CREATURE_PARTICLE_FAMILY.get(look, "ichor")
+                self._spawn_family_particles(ev.time, d["x"], d["y"], fam, balance.KILL_PARTICLE_COUNT,
+                                             0.0, spread=math.pi, directional=False)
+                self._add_decal(ev.time, d["x"], d["y"], fam, "kill")
+        elif kind == "hurt":
+            if "final" in d and not d.get("blocked"):
+                self.add_shake(ev.time, balance.SHAKE_HIT_PX, balance.SHAKE_HIT_TIME)
+        elif kind == "explosion":
+            self.add_shake(ev.time, balance.SHAKE_EXPLOSION_PX, balance.SHAKE_EXPLOSION_TIME)
+            if self.particles_enabled and "x" in d and "y" in d:
+                self._add_decal(ev.time, d["x"], d["y"], "scorch", "scorch")
+        elif kind == "boss_slam":
+            self.add_shake(ev.time, balance.SHAKE_BOSS_SLAM_PX, balance.SHAKE_BOSS_SLAM_TIME)
 
-    # ---- drawing ---------------------------------------------------------------------------------
-    def draw(self, target: pygame.Surface, cam, now: float) -> None:
-        if not self.items:
+    def _add_decal(self, now: float, x: float, y: float, style: str, size_kind: str) -> None:
+        if (style, size_kind, 0) not in self._decals:
+            style = "ichor"
+            if (style, size_kind, 0) not in self._decals:
+                return
+        self._seq += 1
+        var = self._seq % _DECAL_VARIANTS
+        self.decals.append((now, x, y, style, size_kind, var))
+
+    def _spawn_family_particles(self, now: float, x: float, y: float, fam: str, count: int,
+                                base_angle: float, spread: float, directional: bool) -> None:
+        palette = balance.PARTICLE_PALETTES.get(fam, balance.PARTICLE_PALETTES["ichor"])
+        plen = len(palette)
+        life = balance.HIT_PARTICLE_TIME
+        spd = balance.HIT_PARTICLE_SPEED
+        size = balance.HIT_PARTICLE_SIZE
+        for k in range(count):
+            self._seq += 1
+            if directional:
+                ang = base_angle + math.sin(self._seq * _GOLDEN) * spread
+            else:
+                ang = (self._seq * _GOLDEN) % (2 * math.pi)
+            speed = spd * (0.45 + 0.75 * ((self._seq * 0.37) % 1.0))
+            color = palette[k % plen]
+            psz = size if (k % 3) else max(2, size + 1)
+            self.particles.append(("chip", now, life, x, y, math.cos(ang) * speed, math.sin(ang) * speed, color, psz))
+
+    def _spawn_wall_dust(self, now: float, x: float, y: float, shot_angle: float, shot_id: int) -> None:
+        back = shot_angle + math.pi
+        life = balance.WALL_DUST_TIME
+        spd = balance.WALL_DUST_SPEED
+        for k in range(balance.WALL_DUST_COUNT):
+            self._seq += 1
+            ang = back + math.sin((shot_id + self._seq) * _GOLDEN) * 1.1
+            speed = spd * (0.5 + 0.6 * ((k * 0.43) % 1.0))
+            self.particles.append(("dust", now, life, x, y, math.cos(ang) * speed, math.sin(ang) * speed,
+                                   balance.COLOR_WALL_DUST, 0))
+
+    # ---- drawing: floor decals (under creatures & fallen planks) ---------------------------------
+    def draw_decals(self, target: pygame.Surface, cam, now: float) -> None:
+        if not self.particles_enabled or not self.decals:
             return
-        life = {"tracer": balance.TRACER_TIME, "flash": balance.MUZZLE_FLASH_TIME, "spark": balance.SPARK_TIME,
-                "arc": balance.SWING_ARC_TIME}
-        while self.items and now - self.items[0][1] > max(life.values()):
-            self.items.popleft()
+        life = balance.DECAL_TIME
+        fade = balance.DECAL_FADE_TIME
+        while self.decals and now - self.decals[0][0] > life:
+            self.decals.popleft()
+        if not self.decals:
+            return
         px = balance.TILE_PX
-        for kind, t, d in self.items:
-            age = now - t
-            if age < 0 or age > life[kind]:
+        ox, oy = cam.x, cam.y
+        w, h = target.get_size()
+        blits = []
+        fading = []
+        for t0, x, y, style, kind, var in self.decals:
+            age = now - t0
+            if age < 0.0 or age > life:
                 continue
-            if kind == "tracer":
-                self._tracer(target, cam, d, px)
-            elif kind == "flash":
-                self._muzzle(target, cam, d, px)
-            elif kind == "spark":
-                self._spark(target, cam, d, px, age / balance.SPARK_TIME)
-            elif kind == "arc":
-                self._arc(target, cam, d, px, age / balance.SWING_ARC_TIME)
+            img = self._decals.get((style, kind, var))
+            if img is None:
+                continue
+            iw, ih = img.get_size()
+            sx = round(x * px - ox) - iw // 2
+            sy = round(y * px - oy) - ih // 2
+            if sx + iw < 0 or sy + ih < 0 or sx > w or sy > h:
+                continue
+            left = life - age
+            if left > fade:
+                blits.append((img, (sx, sy)))
+            else:
+                fading.append((img, (sx, sy), round(255 * max(0.0, left) / fade)))
+        if blits:
+            target.fblits(blits)
+        for img, pos, a in fading:
+            img.set_alpha(a)
+            target.blit(img, pos)
+            img.set_alpha(None)
+
+    # ---- drawing: shot effects & particles (above creatures / darkness) --------------------------
+    def draw(self, target: pygame.Surface, cam, now: float) -> None:
+        px = balance.TILE_PX
+        if self.items:
+            life = {"tracer": balance.TRACER_TIME, "flash": balance.MUZZLE_FLASH_TIME, "spark": balance.SPARK_TIME,
+                    "arc": balance.SWING_ARC_TIME}
+            max_life = max(life.values())
+            while self.items and now - self.items[0][1] > max_life:
+                self.items.popleft()
+            for kind, t, d in self.items:
+                age = now - t
+                if age < 0 or age > life[kind]:
+                    continue
+                if kind == "tracer":
+                    self._tracer(target, cam, d, px)
+                elif kind == "flash":
+                    self._muzzle(target, cam, d, px)
+                elif kind == "spark":
+                    if self.particles_enabled:
+                        self._spark(target, cam, d, px, age / balance.SPARK_TIME)
+                elif kind == "arc":
+                    self._arc(target, cam, d, px, age / balance.SWING_ARC_TIME)
+        if self.particles_enabled and self.particles:
+            self._draw_particles(target, cam, now, px)
+
+    def _draw_particles(self, target: pygame.Surface, cam, now: float, px: int) -> None:
+        max_life = max(balance.HIT_PARTICLE_TIME, balance.WALL_DUST_TIME)
+        while self.particles and now - self.particles[0][1] > max_life:
+            self.particles.popleft()
+        if not self.particles:
+            return
+        ox, oy = cam.x, cam.y
+        w, h = target.get_size()
+        dust_sprites = self._dust
+        n_dust = len(dust_sprites)
+        dust_blits = []
+        for pkind, t0, life, x0, y0, vx, vy, color, size in self.particles:
+            age = now - t0
+            if age < 0.0 or age > life:
+                continue
+            f = age / life
+            # Fast ease-out drag: x = x0 + vx * t * (1 - 0.5*f)
+            drag = age * (1.0 - 0.55 * f)
+            sx = round((x0 + vx * drag) * px - ox)
+            sy = round((y0 + vy * drag) * px - oy)
+            if sx < -12 or sy < -12 or sx > w + 12 or sy > h + 12:
+                continue
+            if pkind == "dust":
+                idx = min(n_dust - 1, int(f * n_dust))
+                img = dust_sprites[idx]
+                dust_blits.append((img, (sx - img.get_width() // 2, sy - img.get_height() // 2)))
+            else:
+                sz = max(1, round(size * (1.0 - 0.5 * f)))
+                target.fill(color, (sx - sz // 2, sy - sz // 2, sz, sz))
+        if dust_blits:
+            target.fblits(dust_blits)
 
     def _tracer(self, target, cam, d, px) -> None:
         ang = d["angle"]

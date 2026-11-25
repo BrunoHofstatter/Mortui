@@ -315,12 +315,29 @@ def check_texts(report: Report) -> None:
                          f"{len(texts.ANNOUNCEMENTS)} announcements OK")
 
 
+def check_sounds(report: Report) -> None:
+    """Slice 10: every registered sound key has a .wav or .ogg file in assets/sounds/."""
+    from mortui import audio
+    # Import modules that register sound keys so audio.known() is complete.
+    import mortui.scenes.match  # noqa: F401
+    import mortui.ui.menus.pause  # noqa: F401
+    import mortui.ui.widgets  # noqa: F401
+    missing = audio.missing_known()
+    known = audio.known()
+    if missing:
+        report.errors.append(f"sounds missing in assets/sounds/ ({len(missing)}): {', '.join(missing[:12])}"
+                             + (" ..." if len(missing) > 12 else ""))
+    else:
+        report.ok.append(f"sounds: {len(known)} registered sound keys found in assets/sounds/")
+
+
 def run_all(registry, ctx, scenarios=None) -> Report:
     """In the game: the scenarios were just read by the app (its problems are already shown)."""
     report = Report()
     check_balance(report)
     check_map(report)
     check_art(report)
+    check_sounds(report)
     check_texts(report)
     check_creatures(report)
     check_barricades(report)

@@ -169,8 +169,9 @@ class Perf:
             alive = sum(1 for c in world.creatures if not c.dead)
             drawn = getattr(renderer, "creatures_drawn", 0)
             chunks = getattr(renderer, "chunks_drawn", 0)
-            lines.append(f"chunks {chunks} · creatures {alive} alive / {drawn} drawn · effects "
-                         f"{len(renderer.effects.items) if renderer else 0}")
+            fx_text = (f"effects {len(renderer.effects.items)} · particles {len(renderer.effects.particles)} · "
+                       f"decals {len(renderer.effects.decals)}") if renderer else "effects 0"
+            lines.append(f"chunks {chunks} · creatures {alive} alive / {drawn} drawn · {fx_text}")
             lines.append(f"cached rotations {renderer.cached_rotations() if renderer else 0} · texts "
                          f"{len(assets._texts)}")
             for k, v in world.flow.debug_info().items():

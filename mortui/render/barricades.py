@@ -35,6 +35,7 @@ class BarricadeLook:
         self.debris: deque = deque(maxlen=balance.PLANK_DEBRIS_MAX)   # [time, bid, slot, k, x0, y0, x1, y1, tilt i]
         self.flyins: deque = deque(maxlen=balance.PLANK_DEBRIS_MAX)   # (time, bid, slot, k, x0, y0)
         self.bits: deque = deque(maxlen=balance.PLANK_DEBRIS_MAX)     # (time, x, y, out, seed)
+        self.particles_enabled = True
         self.load()
 
     def load(self) -> None:
@@ -176,7 +177,8 @@ class BarricadeLook:
                     blits.append((img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)))
         target.fblits(blits)
         self._repair_ring(target, cam, now, px)
-        self._bits(target, cam, now, px)
+        if self.particles_enabled:
+            self._bits(target, cam, now, px)
 
     def _stubs(self, target, cam, b, slot: int, k: int, px: int) -> None:
         per = balance.BARRICADE_PLANKS_PER_TILE

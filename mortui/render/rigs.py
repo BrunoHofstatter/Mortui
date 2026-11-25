@@ -141,7 +141,10 @@ class PlayerRig:
         if isinstance(w, wb.Gun):
             kick_t = now - w.last_shot
             if 0 <= kick_t < balance.RECOIL_TIME:
-                hx -= balance.RECOIL_KICK * (1 - kick_t / balance.RECOIL_TIME)
+                ease = (1.0 - kick_t / balance.RECOIL_TIME) ** 2
+                kick = balance.GUN_KICK.get(w.key, balance.RECOIL_KICK)
+                hx -= kick * ease
+                tilt -= balance.GUN_KICK_ANGLE.get(w.key, 0.0) * ease
             if w.reloading:
                 hx -= balance.RELOAD_DIP
                 tilt = balance.RELOAD_TILT

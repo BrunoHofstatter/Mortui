@@ -207,12 +207,13 @@ SCENARIOS = {
     },
     "lineup": {
         "name": "Lineup",
-        "about": "Every creature key in a row in the Music Room, AI off: Zombie rig, the 14 stand-ins with their "
-                 "hitbox sizes. Try 'anim windup all', 'anim dying all', 'anim off all'.",
+        "about": "Every creature key in a row on the Music Room carpet, AI off, labels on: Zombie rig + the 14 "
+                 "stand-ins with their hitbox sizes. Try 'anim windup all', 'anim dying all', 'art circle', 'art auto'.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
             "ai off",
+            "labels on",
             "spawn zombie at=260,101",
             "spawn poison_zombie at=266,101",
             "spawn carrier_zombie at=272,101",
@@ -231,6 +232,32 @@ SCENARIOS = {
             "anim walk all",
         ],
         "overlays": ["hitboxes"],
+    },
+    "crowd": {
+        "name": "Crowd",
+        "about": "Slice 10: 26 mixed creatures (16 Zombies + 10 mixed stand-ins) moving on the Music Room carpet, "
+                 "god + infinite ammo, particles and decals on. Checks readability on the carpet (doc 12 A4) and "
+                 "60 FPS with combat particles. Try 'fx particles off', 'fx shake off', 'art circle', 'labels on'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "panel player off",
+            "spawn zombie 16 at=ring:9",
+            "spawn spider at=262,101",
+            "spawn spider at=290,119",
+            "spawn skeleton at=290,101",
+            "spawn skeleton at=262,119",
+            "spawn tank at=276,99",
+            "spawn tank at=276,121",
+            "spawn hound at=260,110",
+            "spawn hound at=292,110",
+            "spawn bat at=266,99",
+            "spawn bat at=286,121",
+            "perf on",
+            "perf log on",
+        ],
     },
     "barricade": {
         "name": "Barricade",

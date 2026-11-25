@@ -179,7 +179,7 @@ class Hud:
         if p is None or p.weapons is None:
             return
         self._top_left(target, world)
-        self._bottom_left(target, p)
+        self._bottom_left(target, world, p)
         self._bottom_right(target, world, p)
         if not menu_open and not p.dead:
             _window, mouse = self.app.screen.mouse()
@@ -229,8 +229,8 @@ class Hud:
                 gy = cy - g_surf.get_height() // 2
                 target.blit(g_surf, (gx, gy))
 
-    # ---- bottom-left: hearts + shields above (Minecraft-style) -----------------------------------
-    def _bottom_left(self, target: pygame.Surface, p) -> None:
+    # ---- bottom-left: hearts (blink at low HP, doc 12 C2) + shields above (Minecraft-style) ------
+    def _bottom_left(self, target: pygame.Surface, world, p) -> None:
         m = balance.HUD_MARGIN
         sh = target.get_height()
         hs = balance.HUD_HEART_SIZE
@@ -238,10 +238,23 @@ class Hud:
         max_hearts = min(balance.HUD_MAX_HEARTS, max(1, math.ceil(p.max_hp / 4)))
         quarters = player_sys.display_quarters(p.hp)
         hy = sh - m - hs
+        heart_alpha = 255
+        if not p.dead and p.hp <= balance.LOW_HP_THRESHOLD:
+            phase = 0.5 + 0.5 * math.cos(world.time * 2.0 * math.pi / balance.LOW_HP_BLINK_PERIOD)
+            lo = balance.LOW_HP_BLINK_MIN_ALPHA
+            heart_alpha = round(lo + (255 - lo) * phase)
         blits = []
-        for i in range(max_hearts):
-            q = max(0, min(4, quarters - i * 4))
-            blits.append((self._hearts[q], (m + i * (hs + hg), hy)))
+        if heart_alpha >= 255:
+            for i in range(max_hearts):
+                q = max(0, min(4, quarters - i * 4))
+                blits.append((self._hearts[q], (m + i * (hs + hg), hy)))
+        else:
+            for i in range(max_hearts):
+                q = max(0, min(4, quarters - i * 4))
+                surf = self._hearts[q]
+                surf.set_alpha(heart_alpha)
+                target.blit(surf, (m + i * (hs + hg), hy))
+                surf.set_alpha(None)
 
         defn = player_sys.defense(p)
         if defn > 0:
@@ -251,7 +264,8 @@ class Hud:
             for i in range(balance.HUD_MAX_SHIELDS):
                 q = max(0, min(4, defn - i * 4))
                 blits.append((self._shields[q], (m + i * (ss + sg), sy)))
-        target.fblits(blits)
+        if blits:
+            target.fblits(blits)
 
     # ---- bottom-right: weapon boxes + holstered reload bar + ammo text ---------------------------
     def _bottom_right(self, target: pygame.Surface, world, p) -> None:

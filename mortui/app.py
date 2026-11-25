@@ -112,12 +112,16 @@ class App:
     def __init__(self, test_mode: bool = False, seed: int | None = None, scenario: str | None = None,
                  difficulty: str | None = None, auto: AutoOptions | None = None):
         pygame.init()
+        audio.init()
         self.test_mode = test_mode
         self.seed_override = seed
         self.difficulty_override = difficulty
         self.auto = auto
         self.screen = Screen(texts.GAME_TITLE)
         self.assets = Assets()
+        self.fx_shake = True
+        self.fx_particles = True
+        self.show_labels = False
         self.frame_clock = pygame.time.Clock()
         self.clock = Clocks()
         self.events = EventBus(lambda: self.clock.now)
@@ -231,6 +235,8 @@ class App:
         """THE way a match starts (the Play button will call it too, slice 9). A fresh match from
         `difficulty` + `seed`: nothing of the previous one survives (doc 13 §5.2)."""
         from mortui.scenes.match import MatchScene
+        if view is None:
+            self.show_labels = False
         try:
             scene = MatchScene(self, sc, view=view)
         except (OSError, ValueError, KeyError) as e:
@@ -614,8 +620,9 @@ def register_app_commands(reg) -> None:
             scene.reload_assets()
         if ctx.dev is not None:
             ctx.dev.overlays.clear_caches()
-        problems = ctx.assets.errors
-        return ["Art and fonts reloaded; rotation and text caches cleared."] + [f"problem: {p}" for p in problems]
+        audio_errs = audio.reload()
+        problems = list(ctx.assets.errors) + audio_errs
+        return ["Art, fonts and sounds reloaded; rotation and text caches cleared."] + [f"problem: {p}" for p in problems]
 
     def reload_scenarios(ctx):
         dev = ctx.require_dev()
@@ -669,6 +676,62 @@ def register_app_commands(reg) -> None:
         info = audio.debug_info()
         return [f"{k}: {v}" for k, v in info.items()]
 
+    def art_cmd(ctx, step=None):
+        if step is None:
+            cur = ctx.assets.force_step or "auto"
+            return f"Art fallback step: {cur} (choices: auto, png, svg, circle)."
+        ctx.assets.set_force_step(step)
+        ctx.assets.clear()
+        scene = ctx.scene
+        if scene is not None and hasattr(scene, "reload_assets"):
+            scene.reload_assets()
+        if ctx.dev is not None:
+            ctx.dev.overlays.clear_caches()
+        return f"Art mode set to {step} (assets reloaded)."
+
+    def assets_missing(ctx):
+        from mortui.creatures import registry as creg
+        lines = []
+        fb = ctx.assets.fallbacks()
+        if fb:
+            lines.append(f"Looks using fallback ({len(fb)}): {', '.join(fb)}")
+        else:
+            lines.append("Looks using fallback: none.")
+        standins = sorted(k for k in balance.ENEMIES if k not in balance.CREATURE_RIGS and creg.behavior(k) == "stand-in")
+        if standins:
+            lines.append(f"Stand-in creatures without rigs ({len(standins)}): {', '.join(standins)}")
+        ms = audio.missing()
+        if ms:
+            lines.append(f"Sounds asked for but missing ({len(ms)}): {', '.join(ms)}")
+        else:
+            lines.append("Sounds asked for but missing: none.")
+        mk = audio.missing_known()
+        if mk:
+            lines.append(f"Registered sounds with no file ({len(mk)}): {', '.join(mk)}")
+        return lines
+
+    def labels_cmd(ctx, state=None):
+        on = (not ctx.show_labels) if state is None else state == "on"
+        ctx.show_labels = on
+        scene = ctx.scene
+        if scene is not None and hasattr(scene, "sync_fx"):
+            scene.sync_fx()
+        return f"Creature labels {'on' if on else 'off'}."
+
+    def fx_cmd(ctx, what=None, state=None):
+        if what is None:
+            return f"FX: shake {'on' if ctx.fx_shake else 'off'}, particles {'on' if ctx.fx_particles else 'off'}."
+        if what == "shake":
+            ctx.fx_shake = (not ctx.fx_shake) if state is None else state == "on"
+            val = ctx.fx_shake
+        else:
+            ctx.fx_particles = (not ctx.fx_particles) if state is None else state == "on"
+            val = ctx.fx_particles
+        scene = ctx.scene
+        if scene is not None and hasattr(scene, "sync_fx"):
+            scene.sync_fx()
+        return f"FX {what} {'on' if val else 'off'}."
+
     reg.add("reload balance", reload_balance, help="reload balance.py; on an error the old values stay (F5)")
     reg.add("reload assets", reload_assets, help="art and fonts again; clears the rotation and text caches")
     reg.add("reload scenarios", reload_scenarios, help="dev/scenarios.py again (scenarios and dev keys)")
@@ -696,11 +759,21 @@ def register_app_commands(reg) -> None:
         scene.begin_ending(which, instant=True)
         return f"Showing {which} screen (click or press Enter / Space for Stats)."
 
-    from mortui.core.commands import CHOICE
+    from mortui.core.commands import CHOICE, ONOFF
     reg.add("quit", quit_, help="close the game")
     reg.add("restart", restart, help="restart the match (test mode: the scenario again, like F9)")
     reg.add("screen", screen_, args=[Arg("which", CHOICE, choices=["death", "victory", "stats", "menu"],
                                          what="screen")],
             help="show the death, victory, stats or start screen with the current match's stats",
             example="screen victory")
-    reg.add("audio", audio_show, help="sound system state (a silent stub until slice 10)")
+    reg.add("audio", audio_show, help="sound system state (device, loaded files, channels, volumes, missing)")
+    reg.add("art", art_cmd, args=[Arg("step", CHOICE, optional=True, choices=["auto", "png", "svg", "circle"],
+                                      what="art step")],
+            help="force one step of the art fallback chain (auto / png / svg / circle)", example="art circle")
+    reg.add("assets missing", assets_missing,
+            help="list looks drawn with a fallback and sounds asked for that don't exist")
+    reg.add("labels", labels_cmd, args=[Arg("state", ONOFF, optional=True)],
+            help="show / hide creature names above creatures", example="labels on")
+    reg.add("fx", fx_cmd, args=[Arg("what", CHOICE, optional=True, choices=["shake", "particles"], what="effect"),
+                                Arg("state", ONOFF, optional=True)],
+            help="turn game-feel effects (shake, particles) on or off", example="fx shake off")

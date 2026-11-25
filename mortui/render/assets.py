@@ -16,7 +16,7 @@ import pygame
 import balance
 from mortui.core import paths
 
-STEPS = ("png", "svg", "shape")
+STEPS = ("png", "svg", "circle")
 
 
 class Assets:
@@ -24,9 +24,22 @@ class Assets:
         self._images: dict[tuple[str, tuple[int, int]], pygame.Surface] = {}
         self._fonts: dict[tuple[str, int], pygame.font.Font] = {}
         self._texts: dict[tuple, pygame.Surface] = {}
-        self.step_used: dict[str, str] = {}     # look key -> step that produced it (for debug panels)
+        self.step_used: dict[str, str] = {}     # look key -> step that produced it (for debug panels / assets missing)
         self.errors: list[str] = []             # load problems, shown by the dev layer / startup checks
         self.force_step: str | None = None
+
+    def set_force_step(self, step: str | None) -> None:
+        """`art <auto|png|svg|circle>`: force one step of the fallback chain (None = auto)."""
+        if step in (None, "auto"):
+            self.force_step = None
+        elif step == "shape":
+            self.force_step = "circle"
+        else:
+            self.force_step = step
+
+    def fallbacks(self) -> list[str]:
+        """Look keys that fell back to the labeled circle / shape (no PNG or SVG loaded)."""
+        return sorted(k for k, step in self.step_used.items() if step in ("circle", "shape"))
 
     # ---- images ----------------------------------------------------------------------------------
     def image(self, key: str, size: tuple[int, int]) -> pygame.Surface:
@@ -46,12 +59,12 @@ class Assets:
                 img = self._load_png(key, size)
             elif step == "svg":
                 img = self._load_svg(key, size)
-            elif step == "shape":
+            elif step in ("circle", "shape"):
                 img = self._shape(key, size)
             if img is not None:
                 self.step_used[key] = step
                 return img
-        self.step_used[key] = "shape"
+        self.step_used[key] = "circle"
         return self._shape(key, size)
 
     def _load_png(self, key: str, size: tuple[int, int]) -> pygame.Surface | None:
@@ -78,10 +91,11 @@ class Assets:
 
     def _shape(self, key: str, size: tuple[int, int]) -> pygame.Surface:
         surf = pygame.Surface(size, pygame.SRCALPHA)
-        surf.fill(balance.SHAPE_FALLBACK_COLOR)
-        pygame.draw.rect(surf, balance.COLOR_OUTLINE, surf.get_rect(), 1)
+        rect = surf.get_rect()
+        pygame.draw.ellipse(surf, balance.SHAPE_FALLBACK_COLOR, rect)
+        pygame.draw.ellipse(surf, balance.COLOR_OUTLINE, rect, 1)
         label = self.text("ui", balance.FONT_SIZE_DEV, key, balance.COLOR_OUTLINE)
-        surf.blit(label, label.get_rect(center=surf.get_rect().center))
+        surf.blit(label, label.get_rect(center=rect.center))
         return surf.convert_alpha()
 
     # ---- fonts & text ----------------------------------------------------------------------------

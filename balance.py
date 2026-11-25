@@ -245,7 +245,9 @@ WEAPON_HELD_GRIP = {"pistol": 0.22, "knife": 0.3}   # tiles from the sprite's ce
 WEAPON_ICON_SIZE = (2.4, 1.2)
 PLAYER_HANDS_MELEE = (0.78, 0.36)       # right hand holding a melee weapon
 PLAYER_HANDS_MELEE_LEFT = (0.5, -0.46)  # left hand resting while the right one holds the melee weapon
-RECOIL_KICK = 0.14                      # tiles the hands and gun jump back on a shot
+RECOIL_KICK = 0.14                      # fallback kick (tiles) if a gun has no GUN_KICK entry
+GUN_KICK = {"pistol": 0.16}             # tiles the held gun jerks back per shot (doc 12 D6; more on Shotgun/Sniper)
+GUN_KICK_ANGLE = {"pistol": 4.0}        # degrees of subtle barrel kick on a shot
 RECOIL_TIME = 0.08                      # s the kick takes to settle
 RELOAD_TILT = 40                        # degrees the held gun tilts while it reloads (it also dips)
 RELOAD_DIP = 0.2                        # tiles the hands pull in while reloading
@@ -273,6 +275,97 @@ SWING_ARC_PX = 3
 COLOR_SWING_ARC = (0xE6, 0xE1, 0xD2)
 EFFECTS_MAX = 240                       # live effects kept (the oldest go first)
 CREATURE_HIT_FLASH = 0.08               # s a creature is drawn white after a hit
+CREATURE_HIT_POP = 0.12                 # tiles of visual recoil pop along hit direction (doc 12 D6)
+CREATURE_HIT_POP_TIME = 0.08            # s the visual hit pop settles over
+
+# Game feel: screen shake, hit particles, floor decals, low-HP warning, creature labels (doc 12 B7, C2, D6)
+SHAKE_HIT_PX = 5.0                      # px: small shake when you get hit (your own shots never shake)
+SHAKE_HIT_TIME = 0.18                   # s
+SHAKE_EXPLOSION_PX = 9.0                # px: explosions (Tech Charge, Bombers)
+SHAKE_EXPLOSION_TIME = 0.30             # s
+SHAKE_BOSS_SLAM_PX = 8.0                # px: boss slams / landings
+SHAKE_BOSS_SLAM_TIME = 0.28             # s
+SHAKE_MAX_PX = 12.0                     # px cap when multiple shakes overlap
+SHAKE_FREQ = 52.0                       # rad/s oscillation frequency
+
+PARTICLES_MAX = 320                     # live hit / death / dust particles kept at once
+HIT_PARTICLE_COUNT = 6                  # medium particle burst on hit (doc 12 B7)
+KILL_PARTICLE_COUNT = 12                # burst on creature death
+HIT_PARTICLE_TIME = 0.28                # s particle lifetime
+HIT_PARTICLE_SPEED = 4.2                # tiles / s initial spread speed
+HIT_PARTICLE_SIZE = 3                   # px
+WALL_DUST_COUNT = 4                     # dust puffs when a bullet hits a wall / tall obstacle
+WALL_DUST_TIME = 0.22                   # s
+WALL_DUST_SPEED = 1.8                   # tiles / s
+WALL_DUST_RADIUS = 3                    # px
+COLOR_WALL_DUST = (0xB8, 0xAA, 0x98)
+
+# Hit particles & floor decals per creature family (doc 12 B7: NO red blood — dark ichor #2a1a14)
+CREATURE_PARTICLE_FAMILY = {
+    "zombie": "ichor",
+    "poison_zombie": "poison_ichor",
+    "carrier_zombie": "ichor",
+    "baby_zombie": "ichor",
+    "spider": "chitin",
+    "web_spider": "chitin",
+    "translucent_spider": "chitin",
+    "tank": "stuffing",
+    "skeleton": "bone",
+    "splasher": "bone",
+    "bomb_skeleton": "ash_bone",
+    "volatile_bomber": "ash_bone",
+    "bat": "bat",
+    "zigzag_bat": "bat",
+    "hound": "fur",
+    "dummy": "dummy",
+    "spider_queen": "chitin",
+    "bloblous_blob": "jelly",
+    "mini_blob": "jelly",
+}
+PARTICLE_PALETTES = {
+    "ichor": ((0x2A, 0x1A, 0x14), (0x44, 0x30, 0x26), (0x8C, 0x7A, 0x66)),         # dark ichor + dust
+    "poison_ichor": ((0x2A, 0x1A, 0x14), (0x4A, 0x60, 0x28), (0x7A, 0x8A, 0x52)),
+    "chitin": ((0x2E, 0x28, 0x30), (0x4C, 0x44, 0x50), (0x88, 0x80, 0x88)),        # chitin bits
+    "bone": ((0xDC, 0xD2, 0xBC), (0xB8, 0xAC, 0x96), (0x8A, 0x80, 0x70)),          # bone chips
+    "ash_bone": ((0xDC, 0xD2, 0xBC), (0x3A, 0x34, 0x36), (0x7A, 0x68, 0x5C)),
+    "stuffing": ((0xD2, 0xBE, 0x98), (0xA8, 0x92, 0x70), (0x54, 0x42, 0x34)),      # stuffing tufts
+    "bat": ((0x34, 0x2C, 0x3C), (0x54, 0x48, 0x5E), (0x24, 0x1E, 0x28)),           # dark scraps
+    "fur": ((0x6A, 0x54, 0x42), (0x4A, 0x3A, 0x2C), (0x8E, 0x76, 0x5E)),           # fur tufts
+    "jelly": ((0x4E, 0x94, 0x58), (0x78, 0xBA, 0x7C), (0x36, 0x6A, 0x40)),         # jelly droplets
+    "dummy": ((0xB0, 0x8A, 0x56), (0x88, 0x68, 0x40), (0xD2, 0xB8, 0x86)),         # straw / wood
+}
+
+DECAL_TIME = 10.0                       # s floor marks stay before vanishing (doc 12 B7)
+DECAL_FADE_TIME = 2.0                   # s fade out at the end of DECAL_TIME
+DECAL_MAX = 120                         # cap on floor marks alive at once (doc 12 B7)
+DECAL_HIT_RADIUS = 0.26                 # tiles
+DECAL_KILL_RADIUS = 0.52                # tiles
+DECAL_BULLET_RADIUS = 0.14              # tiles
+DECAL_EXPLOSION_RADIUS = 1.6            # tiles
+DECAL_ALPHA = 185                       # 0-255 max opacity on the floor
+DECAL_COLORS = {
+    "ichor": (0x2A, 0x1A, 0x14),
+    "poison_ichor": (0x2E, 0x38, 0x1E),
+    "chitin": (0x2C, 0x26, 0x2E),
+    "bone": (0xC6, 0xBC, 0xA6),
+    "ash_bone": (0x28, 0x24, 0x26),
+    "stuffing": (0xB6, 0xA0, 0x7C),
+    "bat": (0x28, 0x22, 0x2C),
+    "fur": (0x54, 0x42, 0x34),
+    "jelly": (0x48, 0x86, 0x50),
+    "dummy": (0x8A, 0x6E, 0x4A),
+    "bullet": (0x1E, 0x16, 0x14),
+    "scorch": (0x16, 0x12, 0x12),
+}
+
+LOW_HP_THRESHOLD = 6.0                  # HP <= this triggers heart blink + heartbeat (1.5 hearts, doc 12 C2)
+LOW_HP_BLINK_PERIOD = 0.65              # s per blink cycle
+LOW_HP_BLINK_MIN_ALPHA = 85             # 0-255 dim phase of blinking hearts
+LOW_HP_HEARTBEAT_INTERVAL = 0.95        # s between heartbeat sounds at low HP
+
+LABEL_FONT_SIZE = 13                    # px, creature name labels (`labels on`, doc 13 §13.12)
+LABEL_BG_ALPHA = 175                    # 0-255 dark pill behind creature labels
+COLOR_LABEL_TEXT = (0xEF, 0xE4, 0xCC)
 
 # Crosshair & HUD (doc 12 C1, C2, C5, C6). Pixel sizes.
 CROSSHAIR_DOT_PX = 2
@@ -742,6 +835,32 @@ EXPECTED_KILL_COINS = {
 EXPECTED_KILL_COINS_SLACK = 1.0     # coins: doc 11 rounds its numbers
 
 # ==================================================================================================
+# AUDIO  (doc 00 §16, doc 12 D4, plan Slice 10)
+# ==================================================================================================
+AUDIO_MASTER_VOLUME = 0.80              # 0..1 master volume
+AUDIO_SFX_VOLUME = 0.85                 # 0..1 sound effects volume
+AUDIO_MUSIC_VOLUME = 0.60               # 0..1 music volume (tracks arrive in phase 7)
+AUDIO_CHANNELS = 32                     # concurrent mixer channels
+AUDIO_COOLDOWN = 0.03                   # s minimum gap between identical sound keys (prevents crowd clipping)
+AUDIO_KEY_COOLDOWNS = {
+    "hit_creature": 0.04,
+    "coin_gain": 0.08,
+    "zombie_windup": 0.18,
+    "zombie_attack": 0.12,
+    "ui_hover": 0.04,
+}
+AUDIO_KEY_VOLUMES = {                   # per-key relative gain (0..1)
+    "coin_gain": 0.35,
+    "ui_hover": 0.35,
+    "ui_click": 0.55,
+    "hit_creature": 0.55,
+    "pistol_shot": 0.70,
+    "heartbeat": 0.75,
+    "round_start": 0.90,
+    "wave_start": 0.50,
+}
+
+# ==================================================================================================
 # DEV  (doc 13 §17)
 # ==================================================================================================
 DT_CAP = 0.05                   # s, longest frame step (window drag freeze, doc 00 §3)
@@ -1124,6 +1243,42 @@ def load_checks():
          and all(is_int(v) and v > 0 for v in HUD_SLOT_SIZE), "HUD_SLOT_SIZE must be (w, h) in px")
     need(isinstance(MINIMAP_ICON_COLORS, dict) and all(is_rgb(c) for c in MINIMAP_ICON_COLORS.values()),
          "MINIMAP_ICON_COLORS values must be (r, g, b) tuples")
+    # Game feel & audio (slice 10)
+    for name in ("CREATURE_HIT_POP_TIME", "SHAKE_HIT_TIME", "SHAKE_EXPLOSION_TIME", "SHAKE_BOSS_SLAM_TIME",
+                 "SHAKE_FREQ", "HIT_PARTICLE_TIME", "HIT_PARTICLE_SPEED", "WALL_DUST_TIME", "WALL_DUST_SPEED",
+                 "DECAL_TIME", "DECAL_FADE_TIME", "DECAL_HIT_RADIUS", "DECAL_KILL_RADIUS", "DECAL_BULLET_RADIUS",
+                 "DECAL_EXPLOSION_RADIUS", "LOW_HP_THRESHOLD", "LOW_HP_BLINK_PERIOD", "LOW_HP_HEARTBEAT_INTERVAL"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("CREATURE_HIT_POP", "SHAKE_HIT_PX", "SHAKE_EXPLOSION_PX", "SHAKE_BOSS_SLAM_PX", "SHAKE_MAX_PX",
+                 "AUDIO_COOLDOWN"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("PARTICLES_MAX", "HIT_PARTICLE_SIZE", "WALL_DUST_RADIUS", "DECAL_MAX", "LABEL_FONT_SIZE",
+                 "AUDIO_CHANNELS"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("HIT_PARTICLE_COUNT", "KILL_PARTICLE_COUNT", "WALL_DUST_COUNT"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    for name in ("DECAL_ALPHA", "LOW_HP_BLINK_MIN_ALPHA", "LABEL_BG_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
+    for name in ("AUDIO_MASTER_VOLUME", "AUDIO_SFX_VOLUME", "AUDIO_MUSIC_VOLUME"):
+        need(is_num(g.get(name)) and 0 <= g[name] <= 1, f"{name} must be 0..1")
+    need(isinstance(GUN_KICK, dict) and all(is_num(v) and v >= 0 for v in GUN_KICK.values()),
+         "GUN_KICK values must be numbers >= 0")
+    need(isinstance(GUN_KICK_ANGLE, dict) and all(is_num(v) for v in GUN_KICK_ANGLE.values()),
+         "GUN_KICK_ANGLE values must be numbers (degrees)")
+    need(isinstance(CREATURE_PARTICLE_FAMILY, dict) and all(isinstance(v, str) for v in CREATURE_PARTICLE_FAMILY.values()),
+         "CREATURE_PARTICLE_FAMILY must map creature key -> family name")
+    need(isinstance(PARTICLE_PALETTES, dict)
+         and all(isinstance(v, tuple) and len(v) > 0 and all(is_rgb(c) for c in v) for v in PARTICLE_PALETTES.values()),
+         "PARTICLE_PALETTES values must be non-empty tuples of (r, g, b)")
+    need(isinstance(DECAL_COLORS, dict) and all(is_rgb(c) for c in DECAL_COLORS.values()),
+         "DECAL_COLORS values must be (r, g, b) tuples")
+    for k, fam in (CREATURE_PARTICLE_FAMILY.items() if isinstance(CREATURE_PARTICLE_FAMILY, dict) else ()):
+        need(fam in PARTICLE_PALETTES, f"CREATURE_PARTICLE_FAMILY[{k!r}] names unknown palette {fam!r}")
+        need(fam in DECAL_COLORS, f"CREATURE_PARTICLE_FAMILY[{k!r}] names unknown decal color {fam!r}")
+    need(isinstance(AUDIO_KEY_COOLDOWNS, dict) and all(is_num(v) and v >= 0 for v in AUDIO_KEY_COOLDOWNS.values()),
+         "AUDIO_KEY_COOLDOWNS values must be numbers >= 0")
+    need(isinstance(AUDIO_KEY_VOLUMES, dict) and all(is_num(v) and 0 <= v <= 1 for v in AUDIO_KEY_VOLUMES.values()),
+         "AUDIO_KEY_VOLUMES values must be 0..1")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

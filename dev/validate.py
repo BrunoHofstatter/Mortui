@@ -48,6 +48,7 @@ def main() -> int:
     checks.check_balance(report)
     checks.check_map(report)
     checks.check_art(report)
+    checks.check_sounds(report)
     checks.check_texts(report)
     checks.check_creatures(report)
     checks.check_barricades(report)

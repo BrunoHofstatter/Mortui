@@ -1,0 +1,499 @@
+"""Offline placeholder sound generator (plan Slice 10, doc 00 §16, CLAUDE.md).
+
+Generates simple, recognizable 22050 Hz 16-bit mono .wav placeholder effects in assets/sounds/ using only
+Python's standard library (`wave`, `math`, `struct`, `random` with local seeded instances — never global).
+Run:  py tools/make_sounds.py
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import random
+import struct
+import sys
+import wave
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOUNDS_DIR = os.path.join(ROOT, "assets", "sounds")
+SAMPLE_RATE = 22050
+
+
+def _clamp(v: float) -> float:
+    return -1.0 if v < -1.0 else (1.0 if v > 1.0 else v)
+
+
+def _env(t: float, dur: float, attack: float = 0.005, decay: float = 1.0) -> float:
+    if t < 0.0 or t >= dur:
+        return 0.0
+    a = min(1.0, t / attack) if attack > 0 else 1.0
+    rem = max(0.0, 1.0 - t / dur)
+    return a * (rem ** decay)
+
+
+def _write_wav(name: str, samples: list[float]) -> str:
+    os.makedirs(SOUNDS_DIR, exist_ok=True)
+    path = os.path.join(SOUNDS_DIR, f"{name}.wav")
+    # Short fade-in/out guard (2 ms) so no file ever clicks at its edges.
+    fade = min(len(samples) // 4, int(SAMPLE_RATE * 0.002))
+    out = list(samples)
+    for i in range(fade):
+        k = i / fade
+        out[i] *= k
+        out[-1 - i] *= k
+    peak = max((abs(s) for s in out), default=0.0)
+    scale = 0.88 / peak if peak > 0.88 else 1.0
+    pcm = struct.pack(f"<{len(out)}h", *(int(_clamp(s * scale) * 32767) for s in out))
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes(pcm)
+    return path
+
+
+def _render(dur: float, fn) -> list[float]:
+    n = max(1, int(round(dur * SAMPLE_RATE)))
+    inv = 1.0 / SAMPLE_RATE
+    return [fn(i * inv, dur) for i in range(n)]
+
+
+def _lowpass(samples: list[float], alpha: float) -> list[float]:
+    out = []
+    y = 0.0
+    for x in samples:
+        y += alpha * (x - y)
+        out.append(y)
+    return out
+
+
+def _highpass(samples: list[float], alpha: float) -> list[float]:
+    out = []
+    y = 0.0
+    prev = 0.0
+    for x in samples:
+        y = alpha * (y + x - prev)
+        prev = x
+        out.append(y)
+    return out
+
+
+def _mix(*tracks: list[float]) -> list[float]:
+    n = max((len(t) for t in tracks), default=0)
+    out = [0.0] * n
+    for tr in tracks:
+        for i, v in enumerate(tr):
+            out[i] += v
+    return out
+
+
+def _shift(samples: list[float], delay_s: float) -> list[float]:
+    pad = max(0, int(round(delay_s * SAMPLE_RATE)))
+    return [0.0] * pad + samples
+
+
+def _rng(key: str) -> random.Random:
+    seed = 2166136261
+    for ch in key:
+        seed = ((seed ^ ord(ch)) * 16777619) & 0xFFFFFFFF
+    return random.Random(seed)
+
+
+# ---- core sound recipes --------------------------------------------------------------------------
+def _pistol_shot() -> list[float]:
+    r = _rng("pistol_shot")
+    noise = _render(0.14, lambda t, d: (r.uniform(-1, 1) * _env(t, d, 0.002, 2.4)))
+    crack = _highpass(noise, 0.65)
+    punch = _render(0.12, lambda t, d: math.sin(2 * math.pi * (240 * math.exp(-t * 28) + 70) * t)
+                    * _env(t, d, 0.002, 1.8) * 0.8)
+    return _mix([x * 0.85 for x in crack], punch)
+
+
+def _pistol_reload() -> list[float]:
+    r = _rng("pistol_reload")
+    c1 = _render(0.05, lambda t, d: (math.sin(2 * math.pi * 1150 * t) * 0.4 + r.uniform(-0.5, 0.5))
+                 * _env(t, d, 0.001, 2.2))
+    c2 = _render(0.06, lambda t, d: (math.sin(2 * math.pi * 780 * t) * 0.5 + r.uniform(-0.4, 0.4))
+                 * _env(t, d, 0.001, 2.0))
+    return _mix(c1, _shift(c2, 0.09))
+
+
+def _pistol_reloaded() -> list[float]:
+    r = _rng("pistol_reloaded")
+    c1 = _render(0.04, lambda t, d: (math.sin(2 * math.pi * 1400 * t) * 0.5 + r.uniform(-0.3, 0.3))
+                 * _env(t, d, 0.001, 2.5))
+    c2 = _render(0.07, lambda t, d: (math.sin(2 * math.pi * 1850 * t) * 0.55 + math.sin(2 * math.pi * 920 * t) * 0.3)
+                 * _env(t, d, 0.002, 2.2))
+    return _mix(c1, _shift(c2, 0.055))
+
+
+def _knife_swing() -> list[float]:
+    r = _rng("knife_swing")
+    raw = _render(0.16, lambda t, d: r.uniform(-1, 1) * math.sin(math.pi * t / d) ** 1.4)
+    whoosh = _lowpass(_highpass(raw, 0.82), 0.28)
+    tone = _render(0.14, lambda t, d: math.sin(2 * math.pi * (520 - 260 * t / d) * t) * 0.12 * math.sin(math.pi * t / d))
+    return _mix([x * 1.1 for x in whoosh], tone)
+
+
+def _knife_hit() -> list[float]:
+    r = _rng("knife_hit")
+    slice_s = _highpass(_render(0.10, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.002, 2.6)), 0.75)
+    thud = _render(0.11, lambda t, d: math.sin(2 * math.pi * (170 * math.exp(-t * 18) + 65) * t)
+                   * _env(t, d, 0.002, 1.8) * 0.75)
+    ring = _render(0.09, lambda t, d: math.sin(2 * math.pi * 2400 * t) * _env(t, d, 0.001, 3.0) * 0.25)
+    return _mix([x * 0.65 for x in slice_s], thud, ring)
+
+
+def _weapon_switch() -> list[float]:
+    r = _rng("weapon_switch")
+    rustle = _lowpass(_render(0.08, lambda t, d: r.uniform(-0.5, 0.5) * _env(t, d, 0.005, 1.6)), 0.35)
+    tick = _render(0.035, lambda t, d: math.sin(2 * math.pi * 980 * t) * _env(t, d, 0.001, 2.4) * 0.35)
+    return _mix(rustle, _shift(tick, 0.02))
+
+
+def _gun_empty() -> list[float]:
+    return _render(0.055, lambda t, d: (math.sin(2 * math.pi * 1650 * t) * 0.5 + math.sin(2 * math.pi * 2900 * t) * 0.3)
+                   * _env(t, d, 0.001, 3.2))
+
+
+def _hit_creature() -> list[float]:
+    r = _rng("hit_creature")
+    thud = _render(0.09, lambda t, d: math.sin(2 * math.pi * (155 * math.exp(-t * 20) + 55) * t)
+                   * _env(t, d, 0.002, 1.8) * 0.7)
+    grit = _lowpass(_render(0.07, lambda t, d: r.uniform(-0.6, 0.6) * _env(t, d, 0.002, 2.2)), 0.30)
+    return _mix(thud, grit)
+
+
+def _kill_creature() -> list[float]:
+    r = _rng("kill_creature")
+    drop = _render(0.18, lambda t, d: math.sin(2 * math.pi * (140 * math.exp(-t * 10) + 42) * t)
+                   * _env(t, d, 0.003, 1.6) * 0.75)
+    crunch = _lowpass(_render(0.14, lambda t, d: r.uniform(-0.7, 0.7) * _env(t, d, 0.003, 2.0)), 0.25)
+    return _mix(drop, crunch)
+
+
+def _player_hurt() -> list[float]:
+    r = _rng("player_hurt")
+    thump = _render(0.20, lambda t, d: math.sin(2 * math.pi * (115 * math.exp(-t * 11) + 42) * t)
+                    * _env(t, d, 0.003, 1.7) * 0.9)
+    grit = _lowpass(_render(0.14, lambda t, d: r.uniform(-0.7, 0.7) * _env(t, d, 0.002, 2.2)), 0.22)
+    return _mix(thump, grit)
+
+
+def _player_death() -> list[float]:
+    def fn(t, d):
+        f1 = 146.8 * (1.0 - 0.12 * t / d)
+        f2 = 110.0 * (1.0 - 0.14 * t / d)
+        return (math.sin(2 * math.pi * f1 * t) * 0.5 + math.sin(2 * math.pi * f2 * t) * 0.45
+                + math.sin(2 * math.pi * f2 * 2.02 * t) * 0.2) * _env(t, d, 0.02, 1.5)
+    return _render(0.95, fn)
+
+
+def _player_regen() -> list[float]:
+    n1 = _render(0.22, lambda t, d: (math.sin(2 * math.pi * 440 * t) * 0.45 + math.sin(2 * math.pi * 880 * t) * 0.18)
+                 * _env(t, d, 0.015, 1.6))
+    n2 = _render(0.26, lambda t, d: (math.sin(2 * math.pi * 554.4 * t) * 0.45 + math.sin(2 * math.pi * 1108.8 * t) * 0.15)
+                 * _env(t, d, 0.015, 1.6))
+    return _mix(n1, _shift(n2, 0.09))
+
+
+def _heartbeat() -> list[float]:
+    lub = _render(0.14, lambda t, d: math.sin(2 * math.pi * (62 * math.exp(-t * 8) + 36) * t)
+                  * _env(t, d, 0.008, 2.0) * 0.95)
+    dub = _render(0.12, lambda t, d: math.sin(2 * math.pi * (52 * math.exp(-t * 9) + 32) * t)
+                  * _env(t, d, 0.008, 2.2) * 0.65)
+    return _mix(lub, _shift(dub, 0.145))
+
+
+def _plank_break() -> list[float]:
+    r = _rng("plank_break")
+    snap = _render(0.16, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.002, 2.2))
+    snap = _lowpass(_highpass(snap, 0.72), 0.55)
+    wood = _render(0.15, lambda t, d: (math.sin(2 * math.pi * 230 * t) * 0.5 + math.sin(2 * math.pi * 390 * t) * 0.35)
+                   * _env(t, d, 0.002, 2.5))
+    splinter = _shift(_highpass(_render(0.10, lambda t, d: r.uniform(-0.7, 0.7) * _env(t, d, 0.002, 2.6)), 0.8), 0.04)
+    return _mix(snap, wood, splinter)
+
+
+def _creature_out() -> list[float]:
+    r = _rng("creature_out")
+    creak = _render(0.18, lambda t, d: math.sin(2 * math.pi * (190 + 60 * math.sin(t * 28)) * t)
+                    * _env(t, d, 0.01, 1.5) * 0.45)
+    scrape = _lowpass(_render(0.16, lambda t, d: r.uniform(-0.5, 0.5) * _env(t, d, 0.01, 1.8)), 0.25)
+    return _mix(creak, scrape)
+
+
+def _repair_start() -> list[float]:
+    return _render(0.08, lambda t, d: (math.sin(2 * math.pi * 340 * t) * 0.5 + math.sin(2 * math.pi * 690 * t) * 0.25)
+                   * _env(t, d, 0.002, 2.4))
+
+
+def _plank_repair() -> list[float]:
+    r = _rng("plank_repair")
+    knock = _render(0.10, lambda t, d: (math.sin(2 * math.pi * 280 * t) * 0.55 + math.sin(2 * math.pi * 560 * t) * 0.3)
+                    * _env(t, d, 0.002, 2.5))
+    ping = _render(0.09, lambda t, d: (math.sin(2 * math.pi * 1950 * t) * 0.35 + r.uniform(-0.25, 0.25))
+                   * _env(t, d, 0.001, 3.0))
+    return _mix(knock, _shift(ping, 0.01))
+
+
+def _repair_done() -> list[float]:
+    a = _plank_repair()
+    chime = _render(0.18, lambda t, d: (math.sin(2 * math.pi * 523.25 * t) * 0.35 + math.sin(2 * math.pi * 659.25 * t) * 0.3)
+                    * _env(t, d, 0.005, 1.8))
+    return _mix(a, _shift(chime, 0.07))
+
+
+def _door_open() -> list[float]:
+    r = _rng("door_open")
+    latch = _render(0.06, lambda t, d: (math.sin(2 * math.pi * 620 * t) * 0.5 + r.uniform(-0.3, 0.3))
+                    * _env(t, d, 0.002, 2.4))
+    creak = _render(0.36, lambda t, d: (math.sin(2 * math.pi * (155 + 45 * t / d + 12 * math.sin(t * 24)) * t) * 0.45
+                                        + math.sin(2 * math.pi * (310 + 90 * t / d) * t) * 0.2)
+                    * _env(t, d, 0.02, 1.2))
+    return _mix(latch, _shift(creak, 0.04))
+
+
+def _room_unlock() -> list[float]:
+    return _render(0.38, lambda t, d: (math.sin(2 * math.pi * 293.66 * t) * 0.35
+                                       + math.sin(2 * math.pi * 440.0 * t) * 0.30
+                                       + math.sin(2 * math.pi * 587.33 * t) * 0.20) * _env(t, d, 0.02, 1.7))
+
+
+def _gate_open() -> list[float]:
+    r = _rng("gate_open")
+    grind = _lowpass(_render(0.55, lambda t, d: (r.uniform(-0.7, 0.7) * (0.6 + 0.4 * math.sin(t * 36)))
+                             * _env(t, d, 0.02, 1.1)), 0.32)
+    iron = _render(0.50, lambda t, d: (math.sin(2 * math.pi * 210 * t) * 0.25 + math.sin(2 * math.pi * 473 * t) * 0.2)
+                   * _env(t, d, 0.02, 1.5))
+    return _mix(grind, iron)
+
+
+def _gate_slam() -> list[float]:
+    r = _rng("gate_slam")
+    bang = _render(0.35, lambda t, d: (math.sin(2 * math.pi * 92 * t) * 0.65
+                                       + math.sin(2 * math.pi * 247 * t) * 0.4
+                                       + math.sin(2 * math.pi * 518 * t) * 0.3) * _env(t, d, 0.002, 2.2))
+    rattle = _highpass(_render(0.22, lambda t, d: r.uniform(-0.6, 0.6) * _env(t, d, 0.002, 2.4)), 0.7)
+    return _mix(bang, rattle)
+
+
+def _armor_buy() -> list[float]:
+    c1 = _render(0.18, lambda t, d: (math.sin(2 * math.pi * 880 * t) * 0.4 + math.sin(2 * math.pi * 1760 * t) * 0.25)
+                 * _env(t, d, 0.002, 2.2))
+    c2 = _render(0.24, lambda t, d: (math.sin(2 * math.pi * 1174.66 * t) * 0.45 + math.sin(2 * math.pi * 2349.3 * t) * 0.2)
+                 * _env(t, d, 0.002, 2.0))
+    return _mix(c1, _shift(c2, 0.06))
+
+
+def _coin_gain() -> list[float]:
+    c1 = _render(0.09, lambda t, d: (math.sin(2 * math.pi * 1567.98 * t) * 0.45
+                                     + math.sin(2 * math.pi * 3135.96 * t) * 0.22) * _env(t, d, 0.001, 2.6))
+    c2 = _render(0.11, lambda t, d: (math.sin(2 * math.pi * 2093.0 * t) * 0.40
+                                     + math.sin(2 * math.pi * 4186.0 * t) * 0.15) * _env(t, d, 0.001, 2.5))
+    return _mix(c1, _shift(c2, 0.035))
+
+
+def _refusal() -> list[float]:
+    b1 = _render(0.09, lambda t, d: (math.sin(2 * math.pi * 155 * t) * 0.55 + math.sin(2 * math.pi * 230 * t) * 0.25)
+                 * _env(t, d, 0.004, 1.8))
+    b2 = _render(0.12, lambda t, d: (math.sin(2 * math.pi * 125 * t) * 0.55 + math.sin(2 * math.pi * 188 * t) * 0.25)
+                 * _env(t, d, 0.004, 1.8))
+    return _mix(b1, _shift(b2, 0.09))
+
+
+def _round_start() -> list[float]:
+    # Deep Gothic mansion bell toll (doc 12 C6: "with a low bell")
+    partials = ((110.0, 0.55, 1.4), (220.0, 0.35, 1.8), (262.0, 0.25, 2.0), (330.0, 0.22, 2.2),
+                (445.0, 0.15, 2.6), (590.0, 0.10, 3.0))
+    return _render(1.35, lambda t, d: sum(amp * math.sin(2 * math.pi * freq * t) * _env(t, d, 0.006, dec)
+                                          for freq, amp, dec in partials))
+
+
+def _wave_start() -> list[float]:
+    return _render(0.45, lambda t, d: (math.sin(2 * math.pi * 165 * t) * 0.45
+                                       + math.sin(2 * math.pi * 247.5 * t) * 0.28) * _env(t, d, 0.025, 1.6))
+
+
+def _round_end() -> list[float]:
+    a = _render(0.35, lambda t, d: (math.sin(2 * math.pi * 330 * t) * 0.45 + math.sin(2 * math.pi * 495 * t) * 0.2)
+                * _env(t, d, 0.01, 1.8))
+    b = _render(0.48, lambda t, d: (math.sin(2 * math.pi * 261.63 * t) * 0.45 + math.sin(2 * math.pi * 392.44 * t) * 0.2)
+                * _env(t, d, 0.01, 1.8))
+    return _mix(a, _shift(b, 0.16))
+
+
+def _victory() -> list[float]:
+    notes = ((261.63, 0.0), (329.63, 0.12), (392.00, 0.24), (523.25, 0.36))
+    tracks = []
+    for freq, delay in notes:
+        tr = _render(0.75, lambda t, d, f=freq: (math.sin(2 * math.pi * f * t) * 0.45
+                                                 + math.sin(2 * math.pi * f * 2 * t) * 0.22
+                                                 + math.sin(2 * math.pi * f * 3 * t) * 0.10) * _env(t, d, 0.012, 1.6))
+        tracks.append(_shift(tr, delay))
+    return _mix(*tracks)
+
+
+def _match_start() -> list[float]:
+    return _render(0.65, lambda t, d: (math.sin(2 * math.pi * 196.0 * t) * 0.45
+                                       + math.sin(2 * math.pi * 293.66 * t) * 0.30
+                                       + math.sin(2 * math.pi * 392.0 * t) * 0.18) * _env(t, d, 0.015, 1.8))
+
+
+def _ui_hover() -> list[float]:
+    return _render(0.032, lambda t, d: math.sin(2 * math.pi * 1250 * t) * _env(t, d, 0.002, 2.8) * 0.45)
+
+
+def _ui_click() -> list[float]:
+    return _render(0.055, lambda t, d: (math.sin(2 * math.pi * 760 * t) * 0.5 + math.sin(2 * math.pi * 1520 * t) * 0.25)
+                   * _env(t, d, 0.002, 2.6))
+
+
+def _pause_open() -> list[float]:
+    a = _render(0.11, lambda t, d: math.sin(2 * math.pi * 392.0 * t) * 0.4 * _env(t, d, 0.005, 2.0))
+    b = _render(0.14, lambda t, d: math.sin(2 * math.pi * 523.25 * t) * 0.4 * _env(t, d, 0.005, 2.0))
+    return _mix(a, _shift(b, 0.04))
+
+
+def _pause_close() -> list[float]:
+    a = _render(0.10, lambda t, d: math.sin(2 * math.pi * 523.25 * t) * 0.4 * _env(t, d, 0.005, 2.0))
+    b = _render(0.14, lambda t, d: math.sin(2 * math.pi * 392.0 * t) * 0.4 * _env(t, d, 0.005, 2.0))
+    return _mix(a, _shift(b, 0.04))
+
+
+# ---- creature family recipes ---------------------------------------------------------------------
+def _groan(key: str, pitch: float, dur: float, rasp: float = 0.25) -> list[float]:
+    r = _rng(key)
+    def fn(t, d):
+        f = pitch * (1.0 - 0.18 * t / d + 0.05 * math.sin(t * 19))
+        base = math.sin(2 * math.pi * f * t) * 0.55 + math.sin(2 * math.pi * f * 2.03 * t) * 0.30
+        base += math.sin(2 * math.pi * f * 3.01 * t) * 0.15
+        noise = r.uniform(-1, 1) * rasp
+        return (base + noise) * _env(t, d, 0.02, 1.5)
+    return _lowpass(_render(dur, fn), 0.38)
+
+
+def _chitter(key: str, pitch: float, dur: float) -> list[float]:
+    r = _rng(key)
+    return _highpass(_render(dur, lambda t, d: (math.sin(2 * math.pi * (pitch + 240 * math.sin(t * 90)) * t) * 0.5
+                                                + r.uniform(-0.4, 0.4))
+                             * (0.5 + 0.5 * math.sin(t * 140)) * _env(t, d, 0.005, 1.8)), 0.72)
+
+
+def _rattle(key: str, pitch: float, dur: float) -> list[float]:
+    r = _rng(key)
+    return _render(dur, lambda t, d: (math.sin(2 * math.pi * pitch * t) * 0.45
+                                      + math.sin(2 * math.pi * pitch * 1.48 * t) * 0.35
+                                      + r.uniform(-0.35, 0.35))
+                   * abs(math.sin(t * 48)) * _env(t, d, 0.004, 2.0))
+
+
+def _screech(key: str, pitch: float, dur: float) -> list[float]:
+    return _render(dur, lambda t, d: (math.sin(2 * math.pi * (pitch * (1.0 - 0.30 * t / d)) * t) * 0.55
+                                      + math.sin(2 * math.pi * (pitch * 2.02 * (1.0 - 0.30 * t / d)) * t) * 0.25)
+                   * _env(t, d, 0.006, 1.7))
+
+
+def _snarl(key: str, pitch: float, dur: float) -> list[float]:
+    r = _rng(key)
+    raw = _render(dur, lambda t, d: (math.sin(2 * math.pi * (pitch * (1.0 + 0.15 * math.sin(t * 32))) * t) * 0.55
+                                     + r.uniform(-0.5, 0.5)) * _env(t, d, 0.008, 1.7))
+    return _lowpass(raw, 0.45)
+
+
+def _enemy_sounds() -> dict[str, list[float]]:
+    out: dict[str, list[float]] = {}
+    specs = {
+        "zombie":             ("groan", 112),
+        "poison_zombie":      ("groan", 104),
+        "carrier_zombie":     ("groan", 92),
+        "baby_zombie":        ("groan", 195),
+        "spider":             ("chitter", 820),
+        "web_spider":         ("chitter", 740),
+        "translucent_spider": ("chitter", 960),
+        "tank":               ("groan", 68),
+        "skeleton":           ("rattle", 620),
+        "splasher":           ("rattle", 520),
+        "bomb_skeleton":      ("rattle", 880),
+        "volatile_bomber":    ("rattle", 940),
+        "bat":                ("screech", 1450),
+        "zigzag_bat":         ("screech", 1620),
+        "hound":              ("snarl", 220),
+    }
+    for key, (kind, pitch) in specs.items():
+        if kind == "groan":
+            out[f"{key}_windup"] = _groan(f"{key}_w", pitch * 1.15, 0.22, 0.28)
+            out[f"{key}_attack"] = _groan(f"{key}_a", pitch * 0.90, 0.16, 0.40)
+            out[f"{key}_death"] = _groan(f"{key}_d", pitch * 0.72, 0.34, 0.32)
+        elif kind == "chitter":
+            out[f"{key}_windup"] = _chitter(f"{key}_w", pitch * 1.1, 0.15)
+            out[f"{key}_attack"] = _chitter(f"{key}_a", pitch * 0.9, 0.12)
+            out[f"{key}_death"] = _chitter(f"{key}_d", pitch * 0.65, 0.22)
+        elif kind == "rattle":
+            out[f"{key}_windup"] = _rattle(f"{key}_w", pitch * 1.1, 0.18)
+            out[f"{key}_attack"] = _rattle(f"{key}_a", pitch * 0.95, 0.14)
+            out[f"{key}_death"] = _rattle(f"{key}_d", pitch * 0.75, 0.26)
+        elif kind == "screech":
+            out[f"{key}_windup"] = _screech(f"{key}_w", pitch * 1.05, 0.14)
+            out[f"{key}_attack"] = _screech(f"{key}_a", pitch * 0.92, 0.12)
+            out[f"{key}_death"] = _screech(f"{key}_d", pitch * 0.70, 0.22)
+        else:
+            out[f"{key}_windup"] = _snarl(f"{key}_w", pitch * 1.1, 0.16)
+            out[f"{key}_attack"] = _snarl(f"{key}_a", pitch * 0.95, 0.14)
+            out[f"{key}_death"] = _snarl(f"{key}_d", pitch * 0.75, 0.26)
+    return out
+
+
+def build_all() -> list[str]:
+    bank: dict[str, list[float]] = {
+        "pistol_shot": _pistol_shot(),
+        "pistol_reload": _pistol_reload(),
+        "pistol_reloaded": _pistol_reloaded(),
+        "knife_swing": _knife_swing(),
+        "knife_hit": _knife_hit(),
+        "weapon_switch": _weapon_switch(),
+        "gun_empty": _gun_empty(),
+        "hit_creature": _hit_creature(),
+        "kill_creature": _kill_creature(),
+        "player_hurt": _player_hurt(),
+        "player_death": _player_death(),
+        "player_regen": _player_regen(),
+        "heartbeat": _heartbeat(),
+        "plank_break": _plank_break(),
+        "creature_out": _creature_out(),
+        "repair_start": _repair_start(),
+        "plank_repair": _plank_repair(),
+        "repair_done": _repair_done(),
+        "door_open": _door_open(),
+        "room_unlock": _room_unlock(),
+        "gate_open": _gate_open(),
+        "gate_slam": _gate_slam(),
+        "armor_buy": _armor_buy(),
+        "coin_gain": _coin_gain(),
+        "refusal": _refusal(),
+        "round_start": _round_start(),
+        "wave_start": _wave_start(),
+        "round_end": _round_end(),
+        "victory": _victory(),
+        "match_start": _match_start(),
+        "ui_hover": _ui_hover(),
+        "ui_click": _ui_click(),
+        "pause_open": _pause_open(),
+        "pause_close": _pause_close(),
+    }
+    bank.update(_enemy_sounds())
+    written = []
+    for name in sorted(bank):
+        written.append(_write_wav(name, bank[name]))
+    return written
+
+
+def main() -> int:
+    written = build_all()
+    total_kb = sum(os.path.getsize(p) for p in written) / 1024.0
+    print(f"Generated {len(written)} placeholder sounds in {SOUNDS_DIR} ({total_kb:.1f} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

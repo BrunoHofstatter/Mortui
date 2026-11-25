@@ -55,6 +55,8 @@ class Renderer:
         self.standins: dict[str, tuple] = {}
         self.glows: dict[str, list] = {}
         self.creatures_drawn = 0
+        self.show_labels = False
+        self._label_cache: dict[str, pygame.Surface] = {}
         self.load_creatures()
 
     def load_creatures(self) -> None:
@@ -75,8 +77,7 @@ class Renderer:
         self.glows = {}
         for key, row in balance.ENEMIES.items():
             r = row["hitbox"] / 2
-            if key not in self.rigs:
-                self.standins[key] = self._standin_images(key, r)
+            self.standins[key] = self._standin_images(key, r)   # also used by `art circle` for rigged creatures
             self.glows[key] = self._glow_images(r)
 
     def _standin_images(self, key: str, r: float) -> tuple:
@@ -118,6 +119,7 @@ class Renderer:
     _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX", "ENEMIES",
                        "CREATURE_RIGS", "RIG_ANGLE_STEP", "STANDIN_COLOR", "STANDIN_LABEL_COLOR", "COLOR_WINDUP_GLOW",
                        "WINDUP_GLOW_SCALE", "WINDUP_GLOW_LEVELS", "STANDIN_FONT_SIZE", "STANDIN_FACING_PX")
+    _LABEL_NAMES = ("LABEL_FONT_SIZE", "LABEL_BG_ALPHA", "COLOR_LABEL_TEXT")
 
     def refresh(self, changed: list[str]) -> None:
         """After F5: reload what was copied at creation. (Baked map values need a map reload.)"""
@@ -127,10 +129,13 @@ class Renderer:
             self.load_creatures()
             self.barricades.load()
             self.objects.load()
+            self._label_cache.clear()
         else:
             self.player_rig.refresh(changed)
             if any(name in changed for name in self._CREATURE_NAMES):
                 self.load_creatures()
+            if any(name in changed for name in self._LABEL_NAMES):
+                self._label_cache.clear()
         self.effects.refresh(changed)
         self.barricades.refresh(changed)
         self.objects.refresh(changed)
@@ -139,24 +144,33 @@ class Renderer:
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
         the camera's size, then scaled onto the target. `overlays(view, cam)` draws on top of the world."""
-        if cam.zoom == 1 and (cam.w, cam.h) == target.get_size():
-            self._draw_world(target, cam)
+        sx, sy = self.effects.shake_offset(self.world.time)
+        ox, oy = cam.x, cam.y
+        if sx or sy:
+            cam.x = ox + sx / cam.zoom
+            cam.y = oy + sy / cam.zoom
+        try:
+            if cam.zoom == 1 and (cam.w, cam.h) == target.get_size():
+                self._draw_world(target, cam)
+                if overlays is not None:
+                    overlays(target, cam)
+                return
+            size = (cam.w, cam.h)
+            if self._view is None or self._view.get_size() != size:
+                self._view = pygame.Surface(size).convert()
+            self._draw_world(self._view, cam)
             if overlays is not None:
-                overlays(target, cam)
-            return
-        size = (cam.w, cam.h)
-        if self._view is None or self._view.get_size() != size:
-            self._view = pygame.Surface(size).convert()
-        self._draw_world(self._view, cam)
-        if overlays is not None:
-            overlays(self._view, cam)
-        pygame.transform.scale(self._view, target.get_size(), target)
+                overlays(self._view, cam)
+            pygame.transform.scale(self._view, target.get_size(), target)
+        finally:
+            cam.x, cam.y = ox, oy
 
     def _draw_world(self, target: pygame.Surface, cam: Camera) -> None:
         target.fill(balance.COLOR_BACKGROUND)
         self.chunks_drawn = self.chunks.draw(target, cam.x, cam.y)
         self._draw_map_objects(target, cam)
         now = self.world.time
+        self.effects.draw_decals(target, cam, now)
         self.barricades.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
         self.barricades.draw_planks(target, cam, now)
@@ -165,6 +179,8 @@ class Renderer:
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
         self.effects.draw(target, cam, self.world.time)
+        if self.show_labels:
+            self._draw_labels(target, cam)
 
     def _draw_creatures(self, target: pygame.Surface, cam: Camera) -> None:
         """Dying ones first (under the living), then by id. Only those on screen."""
@@ -178,13 +194,15 @@ class Renderer:
         w, h = target.get_size()
         margin = balance.CREATURE_DRAW_MARGIN * px   # rigs and glows reach past the hitbox
         ox, oy = cam.x, cam.y
+        force_circle = self.assets.force_step == "circle"
 
         def to_screen(x, y):
             return x * px - ox, y * px - oy
 
         blits = []
         for c in sorted(self.world.creatures, key=lambda c: (not c.dead, c.id)):
-            sx, sy = to_screen(c.x, c.y)
+            pop_x, pop_y = self.effects.hit_pop(c.id, now)
+            sx, sy = to_screen(c.x + pop_x, c.y + pop_y)
             if not (-margin < sx < w + margin and -margin < sy < h + margin):
                 continue
             if not vis.shows(c.x, c.y):                # dark / tease room: not drawn (doc 12 A7)
@@ -197,7 +215,7 @@ class Renderer:
                                               else imgs[0])
                 blits.append((img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)))
                 continue
-            rig = self.rigs.get(c.key)
+            rig = None if force_circle else self.rigs.get(c.key)
             if rig is None:
                 target.fblits(blits)
                 blits = []
@@ -213,8 +231,46 @@ class Renderer:
                 blits = []
                 self._faded(target, rig.scratch, c, rig.blits, pose, sx, sy)
             else:
-                blits.extend(rig.blits(c, pose, to_screen))
+                if pop_x or pop_y:
+                    px_dx, px_dy = pop_x * px, pop_y * px
+                    blits.extend(rig.blits(c, pose, lambda x, y, dx=px_dx, dy=px_dy: (x * px - ox + dx, y * px - oy + dy)))
+                else:
+                    blits.extend(rig.blits(c, pose, to_screen))
         target.fblits(blits)
+
+    def _label_surface(self, text: str) -> pygame.Surface:
+        surf = self._label_cache.get(text)
+        if surf is None:
+            t = self.assets.text("ui", balance.LABEL_FONT_SIZE, text, balance.COLOR_LABEL_TEXT)
+            surf = pygame.Surface((t.get_width() + 8, t.get_height() + 2), pygame.SRCALPHA)
+            surf.fill((0, 0, 0, balance.LABEL_BG_ALPHA))
+            surf.blit(t, (4, 1))
+            surf = surf.convert_alpha()
+            self._label_cache[text] = surf
+        return surf
+
+    def _draw_labels(self, target: pygame.Surface, cam: Camera) -> None:
+        """`labels on` (doc 13 §13.12): creature names above visible living creatures."""
+        if not self.world.creatures:
+            return
+        vis = self.world.visibility
+        px = balance.TILE_PX
+        w, h = target.get_size()
+        ox, oy = cam.x, cam.y
+        blits = []
+        for c in self.world.creatures:
+            if c.dead:
+                continue
+            if not vis.shows(c.x, c.y):
+                continue
+            sx = round(c.x * px - ox)
+            sy = round((c.y - c.hitbox) * px - oy) - 4
+            if not (-80 < sx < w + 80 and -40 < sy < h + 40):
+                continue
+            lbl = self._label_surface(c.key if hasattr(c, "key") else c.look)
+            blits.append((lbl, (sx - lbl.get_width() // 2, sy - lbl.get_height())))
+        if blits:
+            target.fblits(blits)
 
     def _glow(self, target, key: str, k: float, sx: float, sy: float) -> None:
         levels = self.glows.get(key)
@@ -263,6 +319,13 @@ class Renderer:
             target.blit(scratch, top)
             scratch.set_alpha(None)
             return
+        # Visual knockback lean offset for stand-ins (rigged creatures rotate by knock_lean)
+        kb = math.hypot(c.kbx, c.kby)
+        if kb > balance.CREATURE_KNOCKBACK_STOP and not c.dead:
+            k = min(1.0, kb / balance.CREATURE_KNOCKBACK_DECAY) * balance.CREATURE_HIT_POP * px
+            sx += (c.kbx / kb) * k
+            sy += (c.kby / kb) * k
+            top = (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)
         target.blit(img, top)
         r = c.hitbox * px
         pygame.draw.line(target, balance.STANDIN_FACING_COLOR, (sx, sy),
