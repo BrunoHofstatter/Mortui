@@ -41,6 +41,18 @@ class Clocks:
         self._spike: float | None = None
         self.reset_times()
 
+    def reset_match(self, keep: tuple[str, ...] = ("console",)) -> None:
+        """A fresh match (scenario load / reset): nothing of the old one survives, so the same seed + the
+        same setup gives the same state. Pause owners go (menus, freeze…) except `keep` (the open console
+        is dev UI, not match state); timescale back to 1x; no pending step or spike; both clocks at 0."""
+        self.owners &= set(keep)
+        self.timescale = 1.0
+        self.scale_tasks = False
+        self.task_active = False
+        self.pending_steps = 0
+        self._spike = None
+        self.reset_times()
+
     def reset_times(self) -> None:
         """A new match: both clocks start at 0."""
         self.game_time = 0.0
