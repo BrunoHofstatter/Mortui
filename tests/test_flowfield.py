@@ -154,3 +154,40 @@ def test_direction_points_to_the_arrow_tile_center():
     grid, f = field_of(OPEN, (8, 1))
     dx, dy = ff.direction(f, grid, 1.5, 1.5)
     assert dx == 1.0 and abs(dy) < 1e-9
+
+
+def test_reached_counts_each_tile_once():
+    grid, f = field_of(OPEN, (1, 1))
+    assert f.reached == sum(1 for d in f.dist if d >= 0)
+
+
+def test_back_to_the_running_root_drops_the_waiting_request():
+    grid = ff.Grid.from_rows(OPEN)
+    b = ff.Builder(grid)
+    a, c = grid.index(1, 1), grid.index(8, 3)
+    b.request(a, 0)
+    b.step(2)
+    b.request(c, 0)
+    b.request(a, 0)                                 # the player came back before A finished
+    assert b.pending is None
+    while b.running():
+        b.step(2)
+    assert b.field.root == a and b.builds == 1
+
+
+def test_a_running_job_never_sees_a_door_change():
+    state, door = _door_map()
+    grid = ff.Grid.from_map(state)
+    b = ff.Builder(grid)
+    b.before_start = lambda: grid.sync(state)       # what the World does
+    root = grid.index(2, 2)
+    b.request(root, state.revision)
+    b.step(1)
+    state.set_door_open(door.id, True)              # mid-job: the grid must not change yet
+    b.request(root, state.revision)
+    while b.running():
+        b.step(1)
+        if b.field is not None and b.field.revision == 0:
+            assert list(b.field.dist) == list(ff.bfs(ff.Grid.from_map(_door_map()[0]), root))
+    assert b.field.revision == state.revision       # the waiting request ran on the synced grid
+    assert ff.distance(b.field, grid, 8, 2) > 0

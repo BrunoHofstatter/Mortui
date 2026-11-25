@@ -37,6 +37,7 @@ from mortui.ui.death import DeathScreen
 from mortui.ui.hud import Hud
 from mortui.weapons import base as weapons
 from mortui.world.mapstate import MapState
+from mortui.world.spatial import SpatialHash
 from mortui.world.world import World
 
 _LEFT = (pygame.K_a, pygame.K_LEFT)
@@ -94,6 +95,8 @@ class MatchScene(Scene):
         creature_base.refresh(self.world, changed)
         if "DUMMY_HITBOX_RADIUS" in changed:
             self.world.max_creature_radius = creature_base.max_radius()
+        if "SPATIAL_CELL" in changed:
+            self.world.spatial = SpatialHash(balance.SPATIAL_CELL)
 
     def _on_event(self, ev) -> None:
         """Sound hooks (doc 13 §1: every feature has audio.play hooks). Events are one-way."""
@@ -199,7 +202,9 @@ class MatchScene(Scene):
             self.death.show()
 
     def update_view(self, dt: float) -> None:
-        """Every frame on real (capped) time, also while frozen: the camera."""
+        """Every frame on real (capped) time, also while frozen: the camera. Also gives the flow field
+        its budget for the next frame."""
+        self.world.begin_frame()
         inp = self.app.input
         if self.camera.mode == "follow":
             p = self.world.player

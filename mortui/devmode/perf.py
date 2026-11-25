@@ -3,8 +3,9 @@
 - F2 / `perf`: the performance overlay (right side): FPS and a frame-time graph of the last
   DEV_PERF_GRAPH_TIME s with the 16.7 ms line, average and worst frame; time per part (update, draw, flow
   field build + tiles visited + builds per second, creature AI, spatial hash queries / candidates), chunks
-  drawn, creatures alive / drawn, cached rotations and texts. It stays visible under F10 (`hideall`):
-  always measure with the other diagnostics hidden, since they cost time too.
+  drawn, creatures alive / drawn, cached rotations and texts. The frame time is measured between real
+  frame boundaries (wall clock), so automation's fixed step never shows up as 16.7 ms. F10 hides it like
+  every diagnostic; it keeps measuring (and `perf log` keeps writing) while hidden.
 - `perf log on`: every PERF_LOG_INTERVAL s of game time a `dev` line with the wall-clock numbers goes to
   the log file (perf_fullmap uses it).
 - `profile <seconds>`: cProfile for that long (real time), the top PROFILE_TOP functions written to
@@ -44,35 +45,42 @@ class Perf:
         self.profiler: cProfile.Profile | None = None
         self.profile_end = 0.0
         self.profile_seconds = 0.0
+        self._last_frame: float | None = None
 
     # ---- per frame -------------------------------------------------------------------------------
     def frame(self, real_dt: float, update_s: float, draw_s: float, work_s: float) -> None:
         now = time.perf_counter()
+        frame_ms = (now - self._last_frame) * 1000.0 if self._last_frame is not None else real_dt * 1000.0
+        self._last_frame = now
         world = getattr(self.app.scene, "world", None)
+        stepped = world is not None and world.perf["steps"] > 0
         flow_ms = ai_ms = 0.0
         nodes = cand = 0
         if world is not None:
             wp = world.perf
             flow_ms, nodes, ai_ms = wp["flow_ms"], wp["flow_nodes"], wp["ai_ms"]
             wp["flow_ms"] = wp["ai_ms"] = 0.0
-            wp["flow_nodes"] = wp["steps"] = 0
+            wp["flow_nodes"] = 0
             _q, cand = world.spatial.take_stats()
             if self._last_builds is not None and world.flow.builds > self._last_builds:
-                self.builds.append(now)
+                self.builds.extend([now] * (world.flow.builds - self._last_builds))
             self._last_builds = world.flow.builds
-        row = (now, real_dt * 1000.0, update_s * 1000.0, draw_s * 1000.0, flow_ms, nodes, ai_ms, cand, work_s * 1000.0)
+        row = (now, frame_ms, update_s * 1000.0, draw_s * 1000.0, flow_ms, nodes, ai_ms, cand, work_s * 1000.0)
         self.frames.append(row)
         keep = balance.DEV_PERF_GRAPH_TIME
         while self.frames and self.frames[0][0] < now - keep:
             self.frames.popleft()
         while self.builds and self.builds[0] < now - keep:
             self.builds.popleft()
-        if self.log_on and world is not None:
+        if self.log_on and stepped:                 # paused frames don't pile up (game-time report)
             self._log(world, row)
+        if world is not None:
+            world.perf["steps"] = 0
         if self.profiler is not None and now >= self.profile_end:
             self.stop_profile()
 
     def reset_match(self) -> None:
+        self._last_frame = None                  # loading a match is not a frame
         self._last_builds = None
         self._next_log = None
         self._log_acc = []
@@ -81,9 +89,9 @@ class Perf:
         self._log_acc.append(row)
         if self._next_log is None:
             self._next_log = world.time + balance.PERF_LOG_INTERVAL
-        if world.time < self._next_log:
+        if world.time < self._next_log - balance.TIME_EPSILON:
             return
-        self._next_log = world.time + balance.PERF_LOG_INTERVAL
+        self._next_log += balance.PERF_LOG_INTERVAL
         acc, self._log_acc = self._log_acc, []
         n = len(acc)
 
@@ -195,8 +203,7 @@ class Perf:
 def bench_flow(world, roots: list[tuple[str, float, float]]) -> list[str]:
     """Build the ground field from each root now: one shot, then on the per-frame budget. Logs and
     returns one line per root. The live field is not touched."""
-    grid = world.flow.grid
-    grid.sync(world.map)
+    grid = flowfield.Grid.from_map(world.map)        # its own copy: the live grid and field stay as they are
     budget = balance.FLOW_NODES_PER_FRAME
     lines = []
     for name, x, y in roots:
@@ -247,6 +254,8 @@ def register_commands(reg) -> None:
             pts = world.map.data.room_label_points()
             roots = [(world.map.data.room_name(k), *pts[k]) for k in sorted(pts)]
         else:
+            if p is None:
+                raise CommandError("No player: use 'bench flow route'.")
             roots = [("player tile", p.x, p.y)]
         return bench_flow(world, roots)
 

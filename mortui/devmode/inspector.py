@@ -71,8 +71,8 @@ class Inspector:
             if key not in balance.ENEMIES and key != "dummy":
                 raise CommandError(did_you_mean(key, list(balance.ENEMIES) + ["dummy"], "creature"))
             p = world.player
-            living = [c for c in world.creatures if not c.dead and (c.key == key if key != "dummy"
-                                                                     else c.family == "dummy")]
+            living = [c for c in world.creatures if not c.dead and (c.family == "dummy" if key == "dummy"
+                                                                     else getattr(c, "key", None) == key)]
             if not living:
                 raise CommandError(f"No living {key}.")
             c = min(living, key=lambda c: ((c.x - p.x) ** 2 + (c.y - p.y) ** 2, c.id))
@@ -170,10 +170,31 @@ def _fit(font, text: str, width: int) -> str:
     return text + "…"
 
 
+def _what_problem(text: str) -> str | None:
+    """Syntax check (scenarios are checked before they run); what exists is checked when it runs."""
+    w = text.split()
+    if not w:
+        return "needs player, #id, nearest <type>, at <x> <y> or off"
+    head = w[0].lower()
+    if head in ("off", "player") and len(w) == 1:
+        return None
+    if head.startswith("#") and len(w) == 1 and head[1:].isdigit():
+        return None
+    if head == "nearest" and len(w) == 2:
+        return None if w[1] in balance.ENEMIES or w[1] == "dummy" else did_you_mean(w[1], list(balance.ENEMIES), "creature")
+    if head == "at" and len(w) == 3:
+        try:
+            float(w[1]), float(w[2])
+            return None
+        except ValueError:
+            return "at <x> <y> needs numbers (tiles)"
+    return "expected player, #id, nearest <type>, at <x> <y> or off"
+
+
 def register_commands(reg) -> None:
     def inspect(ctx, what):
         dev = ctx.require_dev()
         return dev.inspector.choose(ctx.require_world(), what)
 
-    reg.add("inspect", inspect, args=[Arg("what", REST, help="player, #id, nearest <type>, at <x> <y>, or off")],
+    reg.add("inspect", inspect, args=[Arg("what", REST, check=_what_problem, help="player, #id, nearest <type>, at <x> <y>, or off")],
             help="pin the inspector on something (middle click does the same)", example="inspect nearest zombie")

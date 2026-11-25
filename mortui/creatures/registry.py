@@ -220,7 +220,14 @@ def register_commands(reg) -> None:
                          help="cursor (default), ring:<r> around the player, or x,y in tiles")],
             help="spawn creatures (keys without their own behavior yet are stand-ins)",
             example="spawn zombie 10 at=ring:8")
-    reg.add("kill", kill_, args=[Arg("what", REST, help="#id or a creature type")],
+    def what_ok(v):
+        w = v.strip().lstrip("#")
+        if w.isdigit() or w in balance.ENEMIES:
+            return None
+        return did_you_mean(w, list(balance.ENEMIES), "creature").rstrip(".") + " (or a #id)"
+
+    reg.add("kill", kill_, args=[Arg("what", REST, check=what_ok, choices=lambda ctx: keys(),
+                                     help="#id or a creature type")],
             help="kill one creature (#id) or every one of a type (no coins)", example="kill zombie")
     reg.add("killall", killall_, help="kill every creature (no coins; lane dummies stay)")
     reg.add("ai", ai, args=[Arg("state", ONOFF, optional=True)], help="ai off: creatures stand still")

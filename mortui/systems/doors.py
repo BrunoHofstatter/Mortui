@@ -15,6 +15,12 @@ def set_open(world, door_id: int, is_open: bool, source: str = "dev") -> bool:
     state = world.map
     if door_id not in state.doors:
         raise ValueError(f"no door or gate #{door_id}")
+    if not is_open and state.door_open.get(door_id):
+        tiles = set(state.doors[door_id].tiles())
+        bodies = [world.player] + [c for c in world.creatures if not c.dead]
+        for b in bodies:
+            if b is not None and _touches(tiles, b.x, b.y, b.hitbox):
+                raise ValueError(f"#{door_id} can't close: something stands in it")
     if not state.set_door_open(door_id, is_open):
         return False
     obj = state.doors[door_id]
@@ -24,9 +30,23 @@ def set_open(world, door_id: int, is_open: bool, source: str = "dev") -> bool:
     return True
 
 
+def _touches(tiles, x: float, y: float, r: float) -> bool:
+    for tx, ty in tiles:
+        cx, cy = min(max(x, tx), tx + 1), min(max(y, ty), ty + 1)
+        if (x - cx) ** 2 + (y - cy) ** 2 < r * r:
+            return True
+    return False
+
+
 def set_all(world, is_open: bool, source: str = "dev") -> int:
     """Every door and gate. Returns how many changed."""
-    return sum(set_open(world, did, is_open, source) for did in sorted(world.map.doors))
+    n = 0
+    for did in sorted(world.map.doors):
+        try:
+            n += set_open(world, did, is_open, source)
+        except ValueError as e:                      # occupied: that one stays open
+            world.emit("map", str(e), what="door", door=did)
+    return n
 
 
 # ---- commands (doc 13 §13.2) ---------------------------------------------------------------------

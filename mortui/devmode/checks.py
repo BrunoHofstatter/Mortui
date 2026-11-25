@@ -124,8 +124,9 @@ def check_creatures(report: Report) -> None:
     for n, rd in sorted(rounds.items()):
         for diff in ("easy", "hard"):
             collect(n, (rd.get("counts") or {}).get(diff))
-            for wave in (rd.get("custom_waves") or {}).get(diff, []) or []:
-                collect(n, wave if isinstance(wave, dict) else {})
+            for field in ("custom_waves", "boss_waves"):
+                for wave in (rd.get(field) or {}).get(diff, []) or []:
+                    collect(n, wave if isinstance(wave, dict) else {})
     unknown = sorted(k for k in used if k not in balance.ENEMIES)
     for key in unknown:
         report.errors.append(f"rounds {', '.join(str(n) for n in sorted(set(used[key])))} name creature "

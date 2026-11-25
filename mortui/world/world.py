@@ -41,6 +41,8 @@ class World:
         self.creatures: list = []               # every creature (sorted by id: spawn order)
         self.ai_on = True                       # `ai off`: creatures stand still
         self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
+        self.flow.before_start = lambda: self.flow.grid.sync(self.map)
+        self.flow_budget: int | None = None     # tiles left this frame (begin_frame); None = a full budget per step
         self.spatial = SpatialHash(balance.SPATIAL_CELL)
         self.max_creature_radius = creature_base.max_radius()     # spatial hash queries pad by this
         # Wall-clock costs of the last frames (the F2 overlay reads and zeroes them; gameplay never does).
@@ -72,9 +74,16 @@ class World:
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
         self.request_flow()
-        self.perf["flow_nodes"] += self.flow.step(balance.FLOW_NODES_PER_FRAME)
-        self.perf["flow_ms"] += self.flow.ms_last
+        budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
+        nodes = self.flow.step(budget) if budget > 0 else 0
+        if self.flow_budget is not None:
+            self.flow_budget -= nodes
+        self.perf["flow_nodes"] += nodes
+        self.perf["flow_ms"] += self.flow.ms_last if nodes else 0.0
         t0 = time.perf_counter()
+        for c in self.creatures:                 # separation from ONE snapshot of positions (hash in sync)
+            if not c.dead and c.family != "dummy":
+                c.separate(self)
         for c in list(self.creatures):
             c.update(self, dt)
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
@@ -83,10 +92,16 @@ class World:
         if any(getattr(c, "gone", False) for c in self.creatures):
             self.creatures[:] = [c for c in self.creatures if not getattr(c, "gone", False)]
 
+    def begin_frame(self) -> None:
+        """A new rendered frame: the flow field gets FLOW_NODES_PER_FRAME tiles, shared by all the game
+        steps of this frame (timescale > 1 runs several). The match scene calls it every frame."""
+        self.flow_budget = balance.FLOW_NODES_PER_FRAME
+
     def request_flow(self) -> None:
         """Ask for a field from the player's tile and the current map (nothing new if it is already
-        finished, running or waiting). The grid first catches up with door changes."""
-        self.flow.grid.sync(self.map)
+        finished, running or waiting). The grid catches up with door changes when a job starts."""
+        if not self.flow.running():
+            self.flow.grid.sync(self.map)
         p = self.player
         if p is not None:
             self.flow.request(self.flow.grid.root_for(p.x, p.y), self.map.revision)

@@ -380,7 +380,7 @@ class Overlays:
                 pygame.draw.line(target, color, (sx, sy), (gx, gy), 1)
             text = f"#{c.id} {c.state} · {c.steer}"
             if c.state == "windup":
-                ring = c.hitbox + c.stats["attack_range"] + balance.MELEE_HIT_LENIENCY
+                ring = c.hitbox + c.reach + balance.MELEE_HIT_LENIENCY
                 pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(ring * px), 1)
                 text += f" {c.windup_left(now):.2f}s"
             elif now < c.cooldown_until:

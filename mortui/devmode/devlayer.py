@@ -171,7 +171,6 @@ class DevLayer:
 
     def draw(self, target: pygame.Surface) -> None:
         if self.hidden:
-            self.perf.draw(target, balance.DEV_TEXT_MARGIN)     # F2 stays: measure with diagnostics hidden
             self.console.draw(target)
             return
         self.overlays.draw_screen(target)

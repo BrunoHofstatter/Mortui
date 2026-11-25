@@ -14,6 +14,8 @@ distance (BFS steps) to the root, and its arrow points to the neighbor that gets
   (balance.FLOW_NODES_PER_FRAME per game step). Creatures use the last FINISHED field. A rebuild is never
   aborted; while one runs, at most ONE newer request waits (the latest one replaces it). Every finished
   field is tagged with its root tile and the map revision it was built for.
+- The grid only changes BETWEEN jobs: `before_start` (the World sets it to `grid.sync(map)`) runs when a
+  job starts, so a running job never sees a door change, and its tag is the revision it really used.
 """
 
 from __future__ import annotations
@@ -173,6 +175,7 @@ class Builder:
         self._job = None                             # [root, revision, dist, deque, visited, steps, ms]
         self._spare: array | None = None             # the other buffer
         self.serial = 0
+        self.before_start = None                     # called right before a job starts (grid sync)
         # diagnostics (the F2 overlay and `bench flow` read them; gameplay never does)
         self.nodes_last = 0
         self.ms_last = 0.0
@@ -183,6 +186,7 @@ class Builder:
         """Is a field for (root, revision) finished, running or waiting?"""
         tag = (root, revision)
         if self._job is not None and (self._job[0], self._job[1]) == tag:
+            self.pending = None                       # back to the running root: the waiting one is obsolete
             return True
         if self.pending == tag:
             return True
@@ -206,6 +210,9 @@ class Builder:
         return self._job is not None
 
     def _start(self, root: int, revision: int) -> None:
+        if self.before_start is not None:
+            self.before_start()                       # the grid catches up with the map now, never mid-job
+            revision = self.grid.revision
         n = self.grid.width * self.grid.height
         dist = self._spare
         if dist is None or len(dist) != n:
@@ -217,7 +224,7 @@ class Builder:
         if self.grid.walkable[root]:
             dist[root] = 0
             q.append(root)
-        self._job = [root, revision, dist, q, 1 if q else 0, 0, 0.0]
+        self._job = [root, revision, dist, q, 0, 0, 0.0]
 
     # ---- working ---------------------------------------------------------------------------------
     def step(self, budget: int) -> int:
@@ -325,7 +332,7 @@ def next_tile(field: Field | None, grid: Grid, tx: int, ty: int) -> tuple[int, i
     best, best_d = None, here
     for dx, dy in _SIDES:
         nx, ny = tx + dx, ty + dy
-        if 0 <= nx < w and 0 <= ny < grid.height:
+        if 0 <= nx < w and 0 <= ny < grid.height and walk[ny * w + nx]:
             d = dist[ny * w + nx]
             if 0 <= d < best_d:
                 best, best_d = (nx, ny), d

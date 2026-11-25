@@ -376,6 +376,8 @@ class App:
                 self.bug_path = bugrecord.write(self, "crash", traceback.format_exc())
             raise
         finally:
+            if self.dev is not None and self.dev.perf.profiler is not None:
+                self.dev.perf.stop_profile()           # a `profile` still running is saved on exit
             if self.log_file is not None:
                 self.log_file.close()
             pygame.quit()                      # also on a crash, so the error box isn't hidden behind the window

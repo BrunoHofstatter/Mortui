@@ -662,6 +662,8 @@ def register_commands(reg) -> None:
         else:
             chosen = [_match_room(list(names), w.strip().strip('"')) for w in rooms.split(",") if w.strip()]
         stops = [(n, *points[names[n]]) for n in chosen]
+        if not stops:
+            raise CommandError("tour needs 'all' or at least one room name.")
         start_tour(world, p, stops, balance.DEV_TOUR_EVERY if every is None else every)
         return f"Touring {len(stops)} room(s), one every {p.tour['every']:g} s, looping, until 'tour stop'."
 
@@ -670,7 +672,21 @@ def register_commands(reg) -> None:
         p.tour = None
         return "Tour stopped."
 
-    reg.add("tour", tour, args=[Arg("rooms", "str", help='all, or room names separated by commas ("lib,master bedroom")')],
+    def rooms_ok(v):
+        if v.strip().lower() == "all":
+            return None
+        names = list(_room_names(None))
+        words = [w.strip().strip('"') for w in v.split(",") if w.strip()]
+        if not words:
+            return "needs 'all' or room names"
+        for w in words:
+            try:
+                _match_room(names, w)
+            except CommandError as e:
+                return str(e)
+        return None
+
+    reg.add("tour", tour, args=[Arg("rooms", "str", check=rooms_ok, help='all, or room names separated by commas ("lib,master bedroom")')],
             options=[Arg("every", FLOAT, check=positive, help=f"game seconds per room (default {balance.DEV_TOUR_EVERY:g})")],
             help="test tool: teleport the player through rooms in turn (flow field rebuilds, perf_fullmap)",
             example="tour all every=1")

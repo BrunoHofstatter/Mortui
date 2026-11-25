@@ -154,9 +154,12 @@ def test_knife_hit_cancels_the_windup():
     z = s.spawn("zombie", 10.5 + 2.4, 4.5)
     s.step()
     assert z.state == "windup"
-    combat.hit_creature(s.world, z, combat.CreatureHit(15, "knife", melee=True, interrupts=True))
+    combat.hit_creature(s.world, z, combat.CreatureHit(15, "knife", melee=True, interrupts=True, knockback=3.0,
+                                                       direction=(1.0, 0.0)))
     assert z.state == "walk" and z.windup_start is None
     assert s.creature_events("interrupt")
+    s.step()                                           # the same push must not start a new wind-up at once
+    assert z.state != "windup" and z.attacks == 1
 
 
 def test_notarget_and_ai_off_never_attack():
@@ -237,3 +240,72 @@ def test_hitscan_finds_creatures_through_the_spatial_hash():
     wb.press_fire(s.world, s.p)
     s.step()
     assert far.hp < far.max_hp
+
+
+THIN_WALL = [
+    "##############################",
+    "#aaaaaaaaaaaaa#aaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaa#aaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaa#aaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaa#aaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaa#aaaaaaaaaaaaaa#",
+    "##############################",
+]
+
+
+def test_no_attack_through_a_wall():
+    s = Sim(THIN_WALL, start=(3, 3))
+    s.put_player(13.4, 3.5)                            # left of the 1-tile wall at x = 14
+    z = s.spawn("zombie", 15.9, 3.5)                   # right of it, edge to edge ~0.7
+    assert z.edge_distance(s.p) < balance.ENEMIES["zombie"]["attack_range"]
+    s.run(1.0)
+    assert z.attacks == 0 and s.p.hp == balance.PLAYER_MAX_HP
+
+
+def test_ranged_stand_ins_walk_up_and_strike_in_melee():
+    s = Sim()
+    s.p.god = True
+    s.put_player(3.5, 4.5)
+    sk = s.spawn("splasher", 20.5, 4.5)                # 14-tile row range: must still walk up
+    s.run(0.3)
+    assert sk.attacks == 0 and sk.x < 20.5
+    assert sk.reach == balance.STANDIN_MAX_REACH
+
+
+def test_flow_budget_is_per_frame_not_per_step():
+    s = Sim()
+    s.world.begin_frame()
+    s.world.flow.request(s.world.flow.grid.index(20, 4), s.world.map.revision)   # a fresh job
+    for _ in range(4):                                 # 4 steps in one frame (timescale 4)
+        s.world.update(STEP)
+    assert s.world.perf["flow_nodes"] <= balance.FLOW_NODES_PER_FRAME
+
+
+def test_a_door_never_closes_on_someone():
+    from tests.test_flowfield import _door_map
+    from mortui.systems import doors
+    state, door = _door_map()
+    clock = Clocks()
+    world = World(state, 1, clock, EventBus(lambda: clock.now))
+    doors.set_open(world, door.id, True)
+    x, y = door.center
+    world.player.x, world.player.y = x, y
+    with pytest.raises(ValueError):
+        doors.set_open(world, door.id, False)
+    assert state.door_open[door.id]
+
+
+def test_unsubscribe_a_bound_method():
+    class S:
+        def __init__(self):
+            self.n = 0
+
+        def on(self, ev):
+            self.n += 1
+
+    bus = EventBus()
+    a = S()
+    bus.subscribe(a.on)
+    bus.unsubscribe(a.on)                              # a NEW bound method object
+    bus.emit("dev", "x")
+    assert a.n == 0

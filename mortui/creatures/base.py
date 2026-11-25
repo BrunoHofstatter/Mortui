@@ -14,7 +14,8 @@ State machine (`state`, `state_time`):
              MELEE_HIT_LENIENCY (edge to edge), else it misses (the dodge). The strike pose lasts
              ATTACK_STRIKE_TIME; the cooldown runs from the hit.
     dying    killed: collapses and fades for DEATH_FADE_TIME, then `gone` (the world removes it)
-A knife hit (`interrupts`) cancels a wind-up. Knockback pushes with kb_resist (combat.knockback_speed).
+A knife hit (`interrupts`) cancels a wind-up. Knockback pushes with kb_resist (combat.knockback_speed);
+no new wind-up starts while a push is still moving it (so a cancel isn't undone on the same step).
 
 Movement: walking velocity (accelerates in CREATURE_ACCEL_TIME) + knockback + soft separation from the
 creatures around it (spatial hash, never all pairs), then circle vs tiles (MapState.blocks_creature).
@@ -109,9 +110,26 @@ class Creature:
         return self.stats["speed"] * balance.PLAYER_SPEED
 
     @property
+    def reach(self) -> float:
+        """Melee attack range, edge to edge (doc 03 §7 attack_range)."""
+        return self.stats["attack_range"]
+
+    @property
     def cooldown(self) -> float:
         cd = self.stats["cooldown"]
         return balance.STANDIN_COOLDOWN if cd is None else cd
+
+    def can_reach(self, world, other) -> bool:
+        """Within reach AND nothing between them that stops melee (walls, closed doors, `O`)."""
+        return self.edge_distance(other) <= self.reach and self.melee_clear(world, other)
+
+    def melee_clear(self, world, other) -> bool:
+        dx, dy = other.x - self.x, other.y - self.y
+        dist = math.hypot(dx, dy)
+        edge = dist - other.hitbox
+        if dist < 1e-9 or edge <= 0:
+            return True
+        return physics.ray_tiles(world.map.blocks_melee, self.x, self.y, dx / dist, dy / dist, edge) >= edge - 1e-9
 
     def edge_distance(self, other) -> float:
         """Edge to edge (between hitbox circles), doc 03 §4. Negative when they overlap."""
@@ -131,7 +149,7 @@ class Creature:
                 "facing": round(math.degrees(self.facing), 1),
                 "speed": f"{math.hypot(self.vx, self.vy):.2f} / {self.speed:g} t/s",
                 "knockback": f"{math.hypot(self.kbx, self.kby):.2f} t/s (kb_resist {self.kb_resist:g})",
-                "attack": f"range {s['attack_range']:g} (+{balance.MELEE_HIT_LENIENCY:g}) · windup {s['windup']:g} s "
+                "attack": f"range {self.reach:g} (+{balance.MELEE_HIT_LENIENCY:g}) · windup {s['windup']:g} s "
                           f"· cooldown {self.cooldown:g} s",
                 "attacks": f"{self.attacks} ({self.landed} landed, {self.missed} missed)",
                 "coin_mult": self.coin_mult, "origin": self.origin, "in_closet": self.in_closet,
@@ -206,8 +224,10 @@ class Creature:
             self.goal = None
         self._walk(world, want, dt)
 
-        if active and self.state in ("idle", "walk") and now >= self.cooldown_until - balance.TIME_EPSILON:
-            if self.edge_distance(p) <= self.stats["attack_range"]:
+        pushed = math.hypot(self.kbx, self.kby) > balance.CREATURE_KNOCKBACK_STOP
+        if (active and not pushed and self.state in ("idle", "walk")
+                and now >= self.cooldown_until - balance.TIME_EPSILON):
+            if self.can_reach(world, p):
                 self._start_windup(world, p, now)
         if self.state in ("idle", "walk"):
             moving = math.hypot(self.vx, self.vy) > balance.CREATURE_KNOCKBACK_STOP
@@ -232,7 +252,7 @@ class Creature:
             self.steer, self.goal = "direct", (p.x, p.y)
             return None
         edge = dist - self.hitbox - p.hitbox
-        if edge <= self.stats["attack_range"]:
+        if edge <= self.reach and self.melee_clear(world, p):
             self.steer, self.goal = "hold", (p.x, p.y)     # in reach: stand and attack (crowds ring, not stack)
             self._turn_to(math.atan2(dy, dx), self._dt)
             return None
@@ -260,7 +280,6 @@ class Creature:
                                                speed / balance.CREATURE_ACCEL_TIME * dt)
         if want is not None:
             self._turn_to(math.atan2(want[1], want[0]), dt)
-        self._separate(world)
         dx = (self.vx + self.kbx + self.sepx) * dt
         dy = (self.vy + self.kby + self.sepy) * dt
         blocked = world.map.blocks_creature
@@ -274,8 +293,9 @@ class Creature:
             if (nx, ny) != (self.x, self.y):
                 self.x, self.y = physics.push_out(blocked, nx, ny, self.hitbox)
 
-    def _separate(self, world) -> None:
-        """Soft push apart from overlapping creatures (doc 03 §4): they surround instead of stacking."""
+    def separate(self, world) -> None:
+        """Soft push apart from overlapping creatures (doc 03 §4): they surround instead of stacking.
+        The world calls it for every creature BEFORE any of them moves (one snapshot, hash in sync)."""
         sx = sy = 0.0
         r = self.hitbox
         reach = r + world.max_creature_radius
@@ -317,19 +337,21 @@ class Creature:
         """End of the wind-up: the dodge rule (doc 03 §4)."""
         s = self.stats
         edge = self.edge_distance(p)
-        reach = s["attack_range"] + balance.MELEE_HIT_LENIENCY
+        reach = self.reach + balance.MELEE_HIT_LENIENCY
         self.windup_start = None
         self.attack_time = now
         self.cooldown_until = now + self.cooldown
         self._set_state("attack")
-        if edge <= reach:
+        blocked = not self.melee_clear(world, p)
+        if edge <= reach and not blocked:
             self.landed += 1
             player_sys.queue_hit(p, Hit(s["damage"], self.name, s["armor_pierce"], (self.x, self.y), self.tier_dmg))
             world.emit("creature", f"{self.name} attack lands (player {edge:.2f} <= {reach:g} tiles)", what="attack",
                        target=self.id, key=self.key, landed=True)
         else:
             self.missed += 1
-            world.emit("creature", f"{self.name} attack missed: dodged (player {edge:.2f} > {reach:g} tiles)",
+            why = "a wall in between" if blocked else f"dodged (player {edge:.2f} > {reach:g} tiles)"
+            world.emit("creature", f"{self.name} attack missed: {why}",
                        what="attack", target=self.id, key=self.key, landed=False)
 
     def _set_state(self, state: str, dt: float = 0.0) -> None:

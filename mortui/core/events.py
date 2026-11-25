@@ -54,7 +54,8 @@ class EventBus:
         self._subs.append((frozenset(kinds) if kinds else None, fn))
 
     def unsubscribe(self, fn) -> None:
-        self._subs = [(k, f) for k, f in self._subs if f is not fn]
+        # `!=`, not `is not`: a bound method (scene._on_event) is a new object each time it is read.
+        self._subs = [(k, f) for k, f in self._subs if f != fn]
 
     def emit(self, kind: str, text: str, **data) -> Event:
         ev = Event(kind, text, self.time_fn(), data)

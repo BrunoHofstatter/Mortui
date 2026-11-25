@@ -418,6 +418,7 @@ ENEMIES = {
                            "hitbox": 0.85, "plank_time": 1.0, "coin_mult": 1.0},
 }
 STANDIN_COOLDOWN = 1.0          # s: a stand-in whose own row has no cooldown (Bombers) attacks again after this
+STANDIN_MAX_REACH = 1.5         # tiles: a stand-in is a MELEE chaser; ranged rows (Skeleton, Splasher) cap here
 
 # Combat (doc 03 §4)
 MELEE_HIT_LENIENCY = 0.3        # tiles: at the end of a wind-up the hit lands only within attack_range + this
@@ -740,8 +741,9 @@ def load_checks():
         v = g.get(name)
         need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (x, y) in tiles")
     # Creatures, flow field, dev overlays (slice 5)
-    errors += check_enemies(ENEMIES)
-    for name in ("MELEE_HIT_LENIENCY", "STANDIN_COOLDOWN", "ATTACK_STRIKE_TIME", "DEATH_FADE_TIME",
+    enemy_errors = check_enemies(ENEMIES)
+    errors += enemy_errors
+    for name in ("MELEE_HIT_LENIENCY", "STANDIN_COOLDOWN", "STANDIN_MAX_REACH", "ATTACK_STRIKE_TIME", "DEATH_FADE_TIME",
                  "CREATURE_ACCEL_TIME", "CREATURE_TURN_RATE", "SPATIAL_CELL", "CREATURE_SPAWN_SPREAD",
                  "WINDUP_GLOW_SCALE", "WINDUP_FLASH_TIME", "INSPECT_PICK_SLACK", "CREATURE_DRAW_MARGIN", "PERF_GRAPH_MAX_MS",
                  "PERF_TARGET_MS", "PERF_LOG_INTERVAL", "OVERLAY_FLOW_DIST_ZOOM"):
@@ -751,7 +753,7 @@ def load_checks():
     for name in ("FLOW_NODES_PER_FRAME", "MAP_CHANGES_KEPT", "CREATURE_MAX", "STANDIN_FACING_PX", "STANDIN_FONT_SIZE", "CREATURE_SPAWN_SEARCH", "WINDUP_GLOW_LEVELS",
                  "PROFILE_TOP"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
-    if isinstance(ENEMIES, dict) and not check_enemies(ENEMIES):
+    if not enemy_errors and is_num(PHYSICS_MAX_STEP):
         biggest = max(row["hitbox"] for row in ENEMIES.values())
         need(is_num(SPATIAL_CELL) and SPATIAL_CELL >= biggest,
              f"SPATIAL_CELL must be >= the biggest creature hitbox diameter ({biggest:g})")

@@ -168,8 +168,9 @@ SCENARIOS = {
     },
     "cap26": {
         "name": "Cap 26",
-        "about": "26 Zombies alive (the normal cap) crowding you in the Music Room, god on, diagnostics hidden "
-                 "and F2 on: frame time at the normal cap (doc 13 §14).",
+        "about": "26 Zombies alive (the normal cap) crowding you in the Music Room, god on, F2 on, `perf log` "
+                 "writing frame times to the log file: frame time at the normal cap (doc 13 §14). F10 to measure "
+                 "with every diagnostic hidden (the log keeps the numbers).",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
@@ -177,7 +178,6 @@ SCENARIOS = {
             "spawn zombie 26 at=ring:14",
             "perf on",
             "perf log on",
-            "hideall on",
         ],
     },
     "perf_fullmap": {
