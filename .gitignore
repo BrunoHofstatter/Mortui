@@ -4,3 +4,13 @@ __pycache__/
 
 # Editor auto-backups (git history replaces them)
 maps/backups/
+
+# Build output
+dist/
+build/
+
+# Dev output (doc 13 §16)
+dev/logs/
+dev/screens/
+dev/console_history.txt
+save.json

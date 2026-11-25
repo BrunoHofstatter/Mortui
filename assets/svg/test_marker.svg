@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Slice 0 test SVG: plain shapes + gradients only (doc 12 A3). Drawn at the player start. -->
+  <defs>
+    <radialGradient id="brass" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#f2d58e"/>
+      <stop offset="1" stop-color="#8a6526"/>
+    </radialGradient>
+    <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#efe6d2"/>
+      <stop offset="1" stop-color="#b9a988"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="29" fill="url(#brass)" stroke="#1b1216" stroke-width="3"/>
+  <path d="M32 13 C21 13 16 21 16 29 C16 36 20 40 23 41 L23 48 L41 48 L41 41 C44 40 48 36 48 29 C48 21 43 13 32 13 Z"
+        fill="url(#bone)" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="25" cy="30" r="5" fill="#1b1216"/>
+  <circle cx="39" cy="30" r="5" fill="#1b1216"/>
+  <path d="M32 35 L29 40 L35 40 Z" fill="#1b1216"/>
+  <rect x="27" y="43" width="2" height="5" fill="#1b1216"/>
+  <rect x="31" y="43" width="2" height="5" fill="#1b1216"/>
+  <rect x="35" y="43" width="2" height="5" fill="#1b1216"/>
+</svg>
