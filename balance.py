@@ -77,6 +77,22 @@ TEXT_CACHE_MAX = 512           # rendered texts kept before the cache is cleared
 DEV_PANEL_ALPHA = 190
 DEV_TEXT_MARGIN = 6
 
+# Console (doc 13 §3) and dev panels / event log tail (doc 13 §6.3, §6.4)
+FONT_SIZE_CONSOLE = 16
+CONSOLE_HEIGHT_FRACTION = 0.5           # the console covers the top half of the screen
+CONSOLE_ALPHA = 225                     # 0-255, background opacity
+COLOR_CONSOLE_BG = (12, 10, 14)
+COLOR_CONSOLE_TEXT = (210, 205, 195)    # command output
+COLOR_CONSOLE_ECHO = (130, 160, 200)    # the command line you typed, echoed
+COLOR_CONSOLE_INPUT = (240, 235, 220)   # the input line
+COLOR_CONSOLE_BORDER = (0xC3, 0x9A, 0x4C)
+CONSOLE_CURSOR_BLINK = 0.5              # s per cursor on / off
+CONSOLE_SCROLL_LINES = 3                # lines per mouse-wheel notch / Page Up is a half screen
+CONSOLE_KEY_REPEAT = (400, 35)          # ms: held key repeats after / every (console only)
+COLOR_DEV_PANEL_TITLE = (0xC3, 0x9A, 0x4C)
+COLOR_DEV_LOG = (175, 170, 160)         # event log tail
+DEV_PANEL_WIDTH = 300                   # px, left side panels and the event log tail
+
 # Look chain (render/assets.py): SVGs are rasterized at hitbox size x this
 SVG_SCALE = 1.0
 SHAPE_FALLBACK_COLOR = (200, 0, 200)    # labeled shape when a look has no PNG/SVG (loud on purpose)
@@ -92,6 +108,8 @@ CAMERA_FREE_SPEED = 40.0        # tiles / s, free camera in the sandbox (WASD / 
 CAMERA_FREE_FAST_MULT = 3.0     # x speed while Shift is held
 CAMERA_LOOKAHEAD = 0.15         # TBD (slice 3): lean toward the mouse, fraction of its offset from center
 CAMERA_SMOOTHING = 8.0          # TBD (slice 3): follow speed, 1/s (frame-rate independent)
+CAMERA_ZOOM_MIN = 0.25          # `cam zoom` limits (test mode: zoom out to see a whole flow field)
+CAMERA_ZOOM_MAX = 2.0
 
 # ==================================================================================================
 # MAP
@@ -131,6 +149,15 @@ DEV_SMOKE_TIME = 3              # s of game time per scenario in --smoke
 DEV_MESSAGE_TIME = 6.0          # s a dev message (e.g. the F5 result) stays on screen
 DEV_FPS_SMOOTHING = 0.1         # FPS counter: weight of the newest frame
 DEV_RELOAD_SHOW_NAMES = 6       # changed names listed in the F5 message
+DEV_DEFAULT_SEED = 1042         # match seed in test mode when no --seed / scenario seed is given
+DEV_LOG_FILES_KEEP = 40         # older dev/logs/*.log files are deleted
+DEV_CONSOLE_HISTORY_MAX = 300   # command lines kept in dev/console_history.txt
+DEV_CONSOLE_LINES_MAX = 600     # console scrollback lines
+DEV_CONSOLE_FREEZE = True       # the console pauses the game while open (`console_freeze off`)
+DEV_PANELS_DEFAULT = ("clock",) # panels shown at start (F4 hides / shows them all)
+# The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
+# The console too, so typing a command never uses up task time.
+TASK_CLOCK_PAUSE_OWNERS = ("pause", "console")
 
 
 # ==================================================================================================
@@ -172,13 +199,16 @@ def load_checks():
     # Whole numbers > 0 (pixel sizes, counts).
     for name in ("SCREEN_W", "SCREEN_H", "WINDOW_MIN_W", "WINDOW_MIN_H", "TILE_PX", "CHUNK_TILES",
                  "FONT_SIZE_TITLE", "FONT_SIZE_MESSAGE", "FONT_SIZE_UI", "FONT_SIZE_DEV", "TEXT_CACHE_MAX",
-                 "TEST_MARKER_TILES", "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES"):
+                 "TEST_MARKER_TILES", "DEV_LOG_TAIL", "DEV_BUG_LOG_LINES", "DEV_RELOAD_SHOW_NAMES",
+                 "FONT_SIZE_CONSOLE", "CONSOLE_SCROLL_LINES", "DEV_PANEL_WIDTH", "DEV_LOG_FILES_KEEP",
+                 "DEV_CONSOLE_HISTORY_MAX", "DEV_CONSOLE_LINES_MAX"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
     for name in ("FLOOR_CHECKER", "OBSTACLE_OUTLINE_PX", "DEV_TEXT_MARGIN"):
         need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
     # Numbers > 0.
     for name in ("FPS_CAP", "SVG_SCALE", "CAMERA_FREE_SPEED", "CAMERA_SMOOTHING", "DEV_STEP_TIME",
-                 "DEV_SHOT_TRACE_TIME", "DEV_PERF_GRAPH_TIME", "DEV_SMOKE_TIME", "DEV_MESSAGE_TIME"):
+                 "DEV_SHOT_TRACE_TIME", "DEV_PERF_GRAPH_TIME", "DEV_SMOKE_TIME", "DEV_MESSAGE_TIME",
+                 "CONSOLE_CURSOR_BLINK", "CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
 
     need(SCREEN_W * 9 == SCREEN_H * 16, "SCREEN_W x SCREEN_H must be 16:9")
@@ -207,6 +237,20 @@ def load_checks():
     need(len(DEV_TIMESCALE_PRESETS) > 0
          and all(is_num(p) and DEV_TIMESCALE_MIN <= p <= DEV_TIMESCALE_MAX for p in DEV_TIMESCALE_PRESETS),
          "DEV_TIMESCALE_PRESETS must be inside the timescale limits")
+    need(is_num(CONSOLE_HEIGHT_FRACTION) and 0.1 <= CONSOLE_HEIGHT_FRACTION <= 1,
+         "CONSOLE_HEIGHT_FRACTION must be 0.1..1")
+    need(isinstance(CONSOLE_KEY_REPEAT, tuple) and len(CONSOLE_KEY_REPEAT) == 2
+         and all(is_int(v) and v > 0 for v in CONSOLE_KEY_REPEAT), "CONSOLE_KEY_REPEAT must be (delay ms, interval ms)")
+    need(is_int(CONSOLE_ALPHA) and 0 <= CONSOLE_ALPHA <= 255, "CONSOLE_ALPHA must be a whole number 0-255")
+    need(is_num(CAMERA_ZOOM_MIN) and is_num(CAMERA_ZOOM_MAX) and 0 < CAMERA_ZOOM_MIN <= 1 <= CAMERA_ZOOM_MAX,
+         "CAMERA_ZOOM_MIN / MAX must surround 1")
+    need(is_int(DEV_DEFAULT_SEED) and DEV_DEFAULT_SEED >= 0, "DEV_DEFAULT_SEED must be a whole number >= 0")
+    need(isinstance(DEV_CONSOLE_FREEZE, bool), "DEV_CONSOLE_FREEZE must be True or False")
+    owners = ("menu", "chest", "power", "console", "freeze", "pause")
+    need(isinstance(TASK_CLOCK_PAUSE_OWNERS, tuple) and all(o in owners for o in TASK_CLOCK_PAUSE_OWNERS),
+         f"TASK_CLOCK_PAUSE_OWNERS must be a tuple of pause owners ({', '.join(owners)})")
+    need(isinstance(DEV_PANELS_DEFAULT, tuple) and all(isinstance(p, str) for p in DEV_PANELS_DEFAULT),
+         "DEV_PANELS_DEFAULT must be a tuple of panel names")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

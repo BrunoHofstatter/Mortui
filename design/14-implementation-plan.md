@@ -12,7 +12,7 @@ One line per slice. **Each thread reads this first and updates its own line last
 | # | Slice | Mark | Status | Date | Notes · known bugs |
 |---|---|:-:|:-:|---|---|
 | 0 | Foundations & build test | ★ | ◐ | 2026-11-25 | Reviewed by Neon + Astra, fixes applied. Waiting for the user's check. Frame ~1.6–1.9 ms (headless, flying over the full map), startup ~1.5 s, exe folder 34.4 MB. Window: fractional scaling forced on through SDL (ctypes), min 320×180 |
-| 1 | Console & commands | ★ | ☐ | | |
+| 1 | Console & commands | ★ | ◐ | 2026-11-25 | Building |
 | 2 | Scenarios & automation | ★ | ☐ | | |
 | 3 | Player | ★ | ☐ | | |
 | 4 | Pistol, knife & firing lane | ★ | ☐ | | |
