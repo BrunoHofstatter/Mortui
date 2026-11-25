@@ -10,6 +10,8 @@ TILE CHARACTERS
     #        wall
     O        obstacle that blocks bullets   (blocks walking too)
     +        obstacle that bullets pass over (blocks walking too)
+             4-connected O / + tiles form one obstacle group; a "prop" object (a kind + one tile)
+             tags the whole group (doc 00 §4, PROP_KINDS)
     ,        floor that does not belong to any room yet
     a - z    floor of room a, b, c, ...
 """
@@ -40,6 +42,10 @@ def is_room_floor(ch: str) -> bool:
     return ch in ROOM_LETTERS
 
 
+def is_obstacle(ch: str) -> bool:
+    return ch == OBSTACLE_SOLID or ch == OBSTACLE_LOW
+
+
 # --------------------------------------------------------------------------
 # Objects
 # --------------------------------------------------------------------------
@@ -60,6 +66,45 @@ OBJECT_TYPES: dict[str, dict] = {
     "clue":              {"label": "Clue note",           "size": (1, 1), "rotations": 1, "props": {}},
     "boss_spot":         {"label": "Boss spot (R20 blob)", "size": (3, 3), "rotations": 1, "props": {}},
     "rota_fortunae":     {"label": "Rota Fortunae",       "size": (3, 3), "rotations": 1, "props": {}},
+    "prop":              {"label": "Prop tag",            "size": (1, 1), "rotations": 1, "props": {"kind": ""}},
+}
+
+# Prop tags (doc 00 §4, doc 02 §7): a prop tag = a kind + ONE tile of an obstacle group. The group is the
+# 4-connected set of `O` and `+` tiles from that tile, so the piano body + keyboard, the fountain basin +
+# statue and the bed headboard + mattress are one prop; every tile keeps its own `O` / `+` behavior.
+# kind -> (label, the room doc 02 §7 puts it in). Labels are for the editor and test mode only.
+PROP_KINDS: dict[str, tuple[str, str]] = {
+    "piano":           ("Grand piano + keyboard & bench", "Music Room"),
+    "harp":            ("Standing harp", "Music Room"),
+    "gramophone":      ("Gramophone cabinet", "Music Room"),
+    "podium":          ("Conductor's podium", "Music Room"),
+    "music_table":     ("Violin & sheet-music table", "Music Room"),
+    "pillar":          ("Marble colonnade pillar", "Ballroom"),
+    "credenza":        ("Champagne credenza", "Ballroom"),
+    "banquet_table":   ("Royal banquet table", "Dining Room"),
+    "china_cabinet":   ("China cabinet", "Dining Room"),
+    "prep_counter":    ("Prep counter & copper pots", "Kitchen"),
+    "range":           ("Cast-iron range & hood", "Kitchen"),
+    "knight_armor":    ("Suit of armor on a plinth", "Trophy Room"),
+    "trophy_monolith": ("Gilded trophy pedestal", "Trophy Room"),
+    "display_case":    ("Glass display case", "Trophy Room"),
+    "reception_desk":  ("Reception desk", "Reception Hall"),
+    "column":          ("Marble promenade column", "Reception Hall"),
+    "sofa":            ("Velvet waiting sofa", "Reception Hall"),
+    "bookshelf":       ("Oak bookshelf stack", "Library"),
+    "study_table":     ("Scholar's study table", "Library"),
+    "fountain":        ("Fountain basin + statue", "Garden"),
+    "hedge":           ("Boxwood hedge row", "Garden"),
+    "gazebo_column":   ("Gazebo column / topiary", "Garden"),
+    "bear_diorama":    ("Grizzly bear diorama", "Taxidermy Room"),
+    "specimen_table":  ("Specimen glass table", "Taxidermy Room"),
+    "crate_rack":      ("Specimen crate rack", "Taxidermy Room"),
+    "bed":             ("Four-poster bed (headboard + mattress)", "Master Bedroom"),
+    "armoire":         ("Dressing armoire", "Master Bedroom"),
+    "armchair":        ("Reading armchair", "Master Bedroom"),
+    "tea_table":       ("Round tea table", "Master Bedroom"),
+    "potion_bench":    ("Potion-brewing workbench", "Alchemy Lab"),
+    "copper_column":   ("Copper distillation column", "Alchemy Lab"),
 }
 
 # Doors store a price TIER; the real prices live in balance.py
@@ -196,6 +241,48 @@ class Room:
     color: tuple[int, int, int]
 
 
+@dataclass
+class PropGroup:
+    """One obstacle group (4-connected `O` / `+` tiles) and the prop tags on it."""
+    index: int
+    tiles: list[tuple[int, int]]            # reading order (y, then x)
+    tall: list[tuple[int, int]]             # its `O` tiles
+    low: list[tuple[int, int]]              # its `+` tiles
+    room: str | None                        # the room it sits in (most common floor neighbor)
+    tags: list[MapObject] = field(default_factory=list)
+
+    @property
+    def tag(self) -> MapObject | None:
+        return self.tags[0] if self.tags else None
+
+    @property
+    def kind(self) -> str | None:
+        """The first tag's kind, or None for an untagged group (drawn as a plain block)."""
+        return (self.tags[0].props.get("kind") or None) if self.tags else None
+
+    def looks(self) -> dict[str, str | None]:
+        """part ("low" / "tall") -> its art key, None = plain block (untagged). The tall part (or the only part)
+        uses prop_<kind>; the low part of a mixed group prop_<kind>_low (render/props.py)."""
+        kind = self.kind
+        out: dict[str, str | None] = {}
+        if self.low:
+            out["low"] = None if not kind else (f"prop_{kind}_low" if self.tall else f"prop_{kind}")
+        if self.tall:
+            out["tall"] = None if not kind else f"prop_{kind}"
+        return out
+
+    @property
+    def rect(self) -> tuple[int, int, int, int]:
+        xs = [t[0] for t in self.tiles]
+        ys = [t[1] for t in self.tiles]
+        return min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+
+    @property
+    def center(self) -> tuple[float, float]:
+        x, y, w, h = self.rect
+        return x + w / 2, y + h / 2
+
+
 # 26 distinct, readable room colors.
 ROOM_COLORS = [
     (178, 64, 64), (64, 120, 178), (88, 160, 80), (190, 140, 50), (140, 80, 170),
@@ -330,6 +417,9 @@ class MapData:
             return rooms.pop() if len(rooms) == 1 else None
         if obj.type in ("door", "gate"):
             return None
+        if obj.type == "prop":
+            tiles = self.obstacle_group(obj.x, obj.y)
+            return self.group_room(tiles) if tiles else self.room_at(obj.x, obj.y)
         rooms = [self.room_at(*t) for t in obj.tiles()]
         rooms = [r for r in rooms if r]
         return max(set(rooms), key=rooms.count) if rooms else None
@@ -341,6 +431,60 @@ class MapData:
             rooms = {self.room_at(*t) for t in side}
             result.append(rooms.pop() if len(rooms) == 1 and None not in rooms else None)
         return result[0], result[1]
+
+    # ---- prop groups (obstacles) ------------------------------------------
+    def obstacle_group(self, x: int, y: int) -> list[tuple[int, int]]:
+        """The 4-connected `O` / `+` tiles from (x, y), mixed `O` / `+` included, in reading order.
+        Empty if (x, y) isn't an obstacle."""
+        if not is_obstacle(self.get(x, y)):
+            return []
+        seen = {(x, y)}
+        queue = deque([(x, y)])
+        while queue:
+            cx, cy = queue.popleft()
+            for n in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                if n not in seen and is_obstacle(self.get(*n)):
+                    seen.add(n)
+                    queue.append(n)
+        return sorted(seen, key=lambda t: (t[1], t[0]))
+
+    def obstacle_groups(self) -> tuple[list[list[tuple[int, int]]], dict[tuple[int, int], int]]:
+        """Every obstacle group (in reading order of its first tile) and tile -> group index."""
+        groups: list[list[tuple[int, int]]] = []
+        index: dict[tuple[int, int], int] = {}
+        for y, row in enumerate(self.grid):
+            for x, ch in enumerate(row):
+                if (ch == OBSTACLE_SOLID or ch == OBSTACLE_LOW) and (x, y) not in index:
+                    tiles = self.obstacle_group(x, y)
+                    for t in tiles:
+                        index[t] = len(groups)
+                    groups.append(tiles)
+        return groups, index
+
+    def group_room(self, tiles) -> str | None:
+        """The room a tile group sits in: the most common room among its floor neighbors (ties: letter)."""
+        inside = set(tiles)
+        counts: dict[str, int] = {}
+        for x, y in tiles:
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n not in inside:
+                    r = self.room_at(*n)
+                    if r:
+                        counts[r] = counts.get(r, 0) + 1
+        return min(counts, key=lambda r: (-counts[r], r)) if counts else None
+
+    def prop_groups(self) -> list[PropGroup]:
+        """Every obstacle group with the prop tags on it (tags sorted by id; the first one counts)."""
+        groups, index = self.obstacle_groups()
+        out = [PropGroup(i, tiles, [t for t in tiles if self.get(*t) == OBSTACLE_SOLID],
+                         [t for t in tiles if self.get(*t) == OBSTACLE_LOW], self.group_room(tiles))
+               for i, tiles in enumerate(groups)]
+        for obj in sorted(self.objects, key=lambda o: o.id):
+            if obj.type == "prop":
+                gi = index.get((obj.x, obj.y))
+                if gi is not None:
+                    out[gi].tags.append(obj)
+        return out
 
     # ---- save / load -----------------------------------------------------
     def save(self, base_path: str):
@@ -498,6 +642,25 @@ def check_map(m: MapData) -> list[Issue]:
                 reported.add((other.id, obj.id))
                 err(f"{OBJECT_TYPES[obj.type]['label']} overlaps {OBJECT_TYPES[other.type]['label']}", t)
             owner[t] = obj
+
+    # --- prop tags (doc 00 §4) --------------------------------------------
+    for obj in m.objects:
+        if obj.type != "prop" or not m.in_bounds(obj.x, obj.y):
+            continue
+        kind = obj.props.get("kind") or ""
+        if not is_obstacle(m.get(obj.x, obj.y)):
+            warn(f"Prop tag #{obj.id} ({kind or 'no kind'}) is not on an obstacle (O / +) tile", (obj.x, obj.y))
+        elif kind not in PROP_KINDS:
+            warn(f"Prop tag #{obj.id} has " + (f"an unknown kind '{kind}'" if kind else "no kind"), (obj.x, obj.y))
+    for g in m.prop_groups():
+        x, y, w, h = g.rect
+        if len(g.tags) > 1:
+            ids = ", ".join(f"#{t.id}" for t in g.tags)
+            warn(f"Obstacle group at {x},{y} has {len(g.tags)} prop tags ({ids}); only the first is used",
+                 (g.tags[1].x, g.tags[1].y))
+        elif not g.tags:
+            warn(f"Obstacle group {w}x{h} in {m.room_name(g.room)} has no prop tag (drawn as a plain block)",
+                 g.tiles[0])
 
     # --- reachability & starting room -------------------------------------
     if len(starts) == 1:

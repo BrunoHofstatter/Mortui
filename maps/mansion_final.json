@@ -2,7 +2,7 @@
   "version": 1,
   "width": 374,
   "height": 218,
-  "next_id": 153,
+  "next_id": 208,
   "rooms": {
     "a": {
       "name": "Music Room",
@@ -1419,6 +1419,556 @@
       "y": 62,
       "rot": 0,
       "props": {}
+    },
+    {
+      "id": 153,
+      "type": "prop",
+      "x": 13,
+      "y": 150,
+      "rot": 0,
+      "props": {
+        "kind": "copper_column"
+      }
+    },
+    {
+      "id": 154,
+      "type": "prop",
+      "x": 20,
+      "y": 157,
+      "rot": 0,
+      "props": {
+        "kind": "potion_bench"
+      }
+    },
+    {
+      "id": 155,
+      "type": "prop",
+      "x": 29,
+      "y": 158,
+      "rot": 0,
+      "props": {
+        "kind": "copper_column"
+      }
+    },
+    {
+      "id": 156,
+      "type": "prop",
+      "x": 13,
+      "y": 166,
+      "rot": 0,
+      "props": {
+        "kind": "copper_column"
+      }
+    },
+    {
+      "id": 157,
+      "type": "prop",
+      "x": 206,
+      "y": 88,
+      "rot": 0,
+      "props": {
+        "kind": "credenza"
+      }
+    },
+    {
+      "id": 158,
+      "type": "prop",
+      "x": 185,
+      "y": 97,
+      "rot": 0,
+      "props": {
+        "kind": "pillar"
+      }
+    },
+    {
+      "id": 159,
+      "type": "prop",
+      "x": 226,
+      "y": 97,
+      "rot": 0,
+      "props": {
+        "kind": "pillar"
+      }
+    },
+    {
+      "id": 160,
+      "type": "prop",
+      "x": 185,
+      "y": 122,
+      "rot": 0,
+      "props": {
+        "kind": "pillar"
+      }
+    },
+    {
+      "id": 161,
+      "type": "prop",
+      "x": 226,
+      "y": 122,
+      "rot": 0,
+      "props": {
+        "kind": "pillar"
+      }
+    },
+    {
+      "id": 162,
+      "type": "prop",
+      "x": 206,
+      "y": 131,
+      "rot": 0,
+      "props": {
+        "kind": "credenza"
+      }
+    },
+    {
+      "id": 163,
+      "type": "prop",
+      "x": 262,
+      "y": 48,
+      "rot": 0,
+      "props": {
+        "kind": "china_cabinet"
+      }
+    },
+    {
+      "id": 164,
+      "type": "prop",
+      "x": 294,
+      "y": 48,
+      "rot": 0,
+      "props": {
+        "kind": "china_cabinet"
+      }
+    },
+    {
+      "id": 165,
+      "type": "prop",
+      "x": 278,
+      "y": 60,
+      "rot": 0,
+      "props": {
+        "kind": "banquet_table"
+      }
+    },
+    {
+      "id": 166,
+      "type": "prop",
+      "x": 175,
+      "y": 42,
+      "rot": 0,
+      "props": {
+        "kind": "gazebo_column"
+      }
+    },
+    {
+      "id": 167,
+      "type": "prop",
+      "x": 196,
+      "y": 42,
+      "rot": 0,
+      "props": {
+        "kind": "gazebo_column"
+      }
+    },
+    {
+      "id": 168,
+      "type": "prop",
+      "x": 185,
+      "y": 53,
+      "rot": 0,
+      "props": {
+        "kind": "fountain"
+      }
+    },
+    {
+      "id": 169,
+      "type": "prop",
+      "x": 152,
+      "y": 52,
+      "rot": 0,
+      "props": {
+        "kind": "hedge"
+      }
+    },
+    {
+      "id": 170,
+      "type": "prop",
+      "x": 218,
+      "y": 52,
+      "rot": 0,
+      "props": {
+        "kind": "hedge"
+      }
+    },
+    {
+      "id": 171,
+      "type": "prop",
+      "x": 152,
+      "y": 61,
+      "rot": 0,
+      "props": {
+        "kind": "hedge"
+      }
+    },
+    {
+      "id": 172,
+      "type": "prop",
+      "x": 218,
+      "y": 61,
+      "rot": 0,
+      "props": {
+        "kind": "hedge"
+      }
+    },
+    {
+      "id": 173,
+      "type": "prop",
+      "x": 332,
+      "y": 55,
+      "rot": 0,
+      "props": {
+        "kind": "prep_counter"
+      }
+    },
+    {
+      "id": 174,
+      "type": "prop",
+      "x": 339,
+      "y": 66,
+      "rot": 0,
+      "props": {
+        "kind": "prep_counter"
+      }
+    },
+    {
+      "id": 175,
+      "type": "prop",
+      "x": 328,
+      "y": 70,
+      "rot": 0,
+      "props": {
+        "kind": "range"
+      }
+    },
+    {
+      "id": 176,
+      "type": "prop",
+      "x": 132,
+      "y": 93,
+      "rot": 0,
+      "props": {
+        "kind": "bookshelf"
+      }
+    },
+    {
+      "id": 177,
+      "type": "prop",
+      "x": 148,
+      "y": 93,
+      "rot": 0,
+      "props": {
+        "kind": "bookshelf"
+      }
+    },
+    {
+      "id": 178,
+      "type": "prop",
+      "x": 122,
+      "y": 110,
+      "rot": 0,
+      "props": {
+        "kind": "study_table"
+      }
+    },
+    {
+      "id": 179,
+      "type": "prop",
+      "x": 132,
+      "y": 126,
+      "rot": 0,
+      "props": {
+        "kind": "bookshelf"
+      }
+    },
+    {
+      "id": 180,
+      "type": "prop",
+      "x": 148,
+      "y": 126,
+      "rot": 0,
+      "props": {
+        "kind": "bookshelf"
+      }
+    },
+    {
+      "id": 181,
+      "type": "prop",
+      "x": 73,
+      "y": 53,
+      "rot": 0,
+      "props": {
+        "kind": "armchair"
+      }
+    },
+    {
+      "id": 182,
+      "type": "prop",
+      "x": 83,
+      "y": 55,
+      "rot": 0,
+      "props": {
+        "kind": "tea_table"
+      }
+    },
+    {
+      "id": 183,
+      "type": "prop",
+      "x": 74,
+      "y": 72,
+      "rot": 0,
+      "props": {
+        "kind": "bed"
+      }
+    },
+    {
+      "id": 184,
+      "type": "prop",
+      "x": 100,
+      "y": 74,
+      "rot": 0,
+      "props": {
+        "kind": "armoire"
+      }
+    },
+    {
+      "id": 185,
+      "type": "prop",
+      "x": 265,
+      "y": 103,
+      "rot": 0,
+      "props": {
+        "kind": "podium"
+      }
+    },
+    {
+      "id": 186,
+      "type": "prop",
+      "x": 298,
+      "y": 105,
+      "rot": 0,
+      "props": {
+        "kind": "piano"
+      }
+    },
+    {
+      "id": 187,
+      "type": "prop",
+      "x": 298,
+      "y": 115,
+      "rot": 0,
+      "props": {
+        "kind": "harp"
+      }
+    },
+    {
+      "id": 188,
+      "type": "prop",
+      "x": 264,
+      "y": 117,
+      "rot": 0,
+      "props": {
+        "kind": "music_table"
+      }
+    },
+    {
+      "id": 189,
+      "type": "prop",
+      "x": 286,
+      "y": 118,
+      "rot": 0,
+      "props": {
+        "kind": "gramophone"
+      }
+    },
+    {
+      "id": 190,
+      "type": "prop",
+      "x": 151,
+      "y": 158,
+      "rot": 0,
+      "props": {
+        "kind": "column"
+      }
+    },
+    {
+      "id": 191,
+      "type": "prop",
+      "x": 169,
+      "y": 158,
+      "rot": 0,
+      "props": {
+        "kind": "column"
+      }
+    },
+    {
+      "id": 192,
+      "type": "prop",
+      "x": 198,
+      "y": 158,
+      "rot": 0,
+      "props": {
+        "kind": "column"
+      }
+    },
+    {
+      "id": 193,
+      "type": "prop",
+      "x": 216,
+      "y": 158,
+      "rot": 0,
+      "props": {
+        "kind": "column"
+      }
+    },
+    {
+      "id": 194,
+      "type": "prop",
+      "x": 183,
+      "y": 167,
+      "rot": 0,
+      "props": {
+        "kind": "reception_desk"
+      }
+    },
+    {
+      "id": 195,
+      "type": "prop",
+      "x": 163,
+      "y": 175,
+      "rot": 0,
+      "props": {
+        "kind": "sofa"
+      }
+    },
+    {
+      "id": 196,
+      "type": "prop",
+      "x": 203,
+      "y": 175,
+      "rot": 0,
+      "props": {
+        "kind": "sofa"
+      }
+    },
+    {
+      "id": 197,
+      "type": "prop",
+      "x": 74,
+      "y": 139,
+      "rot": 0,
+      "props": {
+        "kind": "crate_rack"
+      }
+    },
+    {
+      "id": 198,
+      "type": "prop",
+      "x": 87,
+      "y": 150,
+      "rot": 0,
+      "props": {
+        "kind": "bear_diorama"
+      }
+    },
+    {
+      "id": 199,
+      "type": "prop",
+      "x": 77,
+      "y": 161,
+      "rot": 0,
+      "props": {
+        "kind": "specimen_table"
+      }
+    },
+    {
+      "id": 200,
+      "type": "prop",
+      "x": 99,
+      "y": 161,
+      "rot": 0,
+      "props": {
+        "kind": "specimen_table"
+      }
+    },
+    {
+      "id": 201,
+      "type": "prop",
+      "x": 258,
+      "y": 150,
+      "rot": 0,
+      "props": {
+        "kind": "display_case"
+      }
+    },
+    {
+      "id": 202,
+      "type": "prop",
+      "x": 298,
+      "y": 150,
+      "rot": 0,
+      "props": {
+        "kind": "display_case"
+      }
+    },
+    {
+      "id": 203,
+      "type": "prop",
+      "x": 266,
+      "y": 159,
+      "rot": 0,
+      "props": {
+        "kind": "knight_armor"
+      }
+    },
+    {
+      "id": 204,
+      "type": "prop",
+      "x": 292,
+      "y": 159,
+      "rot": 0,
+      "props": {
+        "kind": "knight_armor"
+      }
+    },
+    {
+      "id": 205,
+      "type": "prop",
+      "x": 310,
+      "y": 159,
+      "rot": 0,
+      "props": {
+        "kind": "trophy_monolith"
+      }
+    },
+    {
+      "id": 206,
+      "type": "prop",
+      "x": 258,
+      "y": 168,
+      "rot": 0,
+      "props": {
+        "kind": "display_case"
+      }
+    },
+    {
+      "id": 207,
+      "type": "prop",
+      "x": 298,
+      "y": 168,
+      "rot": 0,
+      "props": {
+        "kind": "display_case"
+      }
     }
   ]
 }
