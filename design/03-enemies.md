@@ -131,7 +131,7 @@ effective_defense = defense × (1 − armor_pierce)
 reduction         = min(effective_defense × DEFENSE_PER_POINT, MAX_DAMAGE_REDUCTION)
 final_damage      = raw_damage × (1 − reduction)
 ```
-Default `armor_pierce` is `0.0`. Higher values sit on Tanks, Splashers, explosions, Latching Hounds, and bosses so full 60% armor stays valuable without making late rounds trivial.
+Default `armor_pierce` is `0.0`. Higher values sit on Tanks, Splashers, explosions and Latching Hounds so full 60% armor stays valuable without making late rounds trivial. Bosses have **no** armor pierce (`armor_pierce` 0).
 
 ### Status & drain ticks
 Periodic damage from **Poison** and **Latching Hound drain**:

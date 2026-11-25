@@ -17,7 +17,7 @@ Test mode has three jobs:
 - **Same functions.** Every command calls the game's own plain functions (`give_weapon`, `set_round`, `spawn`, `power_on`, `teleport`, `00-general-design.md` §3). Test mode never has its own copy of a rule.
 - **Setting up is not testing.** `weapon raygun u2` only **prepares** a scene. To test the Upgrade Machine, you set up coins and power, then **really buy** at the machine. Commands skip the boring part; the feature itself is always tested through its real path.
 - **Test mode never changes the game.** Overlays, panels and the inspector only **read**. They never use a random draw, never mark a clue or map icon as seen, never move anything.
-- **Hidden in the final build.** Without the launch flag (§2) there is no console, no dev keys and no overlay.
+- **Hidden in the final build.** Without the launch flag (§2) there is no console, no dev keys and no overlay. **Exception:** Presentation mode turns the dev layer on while it runs, and off again when it ends.
 - **Every new feature ships with** (checklist for every slice, doc 14):
   1. its **commands** to set it up (§13),
   2. its **state** in the inspector or a panel,

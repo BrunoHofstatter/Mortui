@@ -85,6 +85,7 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
 ### 3.7 +1 Perk Slot — 0.4×
 - Gives **+1 perk slot**, but it **takes up a slot itself**: net zero. A joke / bait perk, cheap on purpose.
 - **It can never be replaced.** It doesn't appear in the replace screen, so once bought it stays for the whole match. (Otherwise replacing it would leave 4 perks in 3 slots.)
+- **It can always be bought, even with all 3 slots full.** No replace screen: it adds the slot it takes.
 - The station's description doesn't warn you *(default)*. That's the joke.
 
 ### 3.8 Energy Shield — 2×
@@ -137,7 +138,7 @@ Sorted by price: +1 Perk Slot 0.4× · Slow Bullets, Heaven's TP 0.75× · Barri
   - From the center outward, the wall **stops at the first wall or obstacle** on each side, so it fits flared corridors and doorways and never jumps through walls.
   - Tiles with a creature (or the player) on them are left as **gaps**.
   - It can't be built on barricade plank rows, closets, stations, machines or the chest; those tiles count as blocked.
-- **Planks:** **2 per tile** like a barricade (18 in total). **Pathing:** the flow field treats wall planks as **walkable but expensive** (`BOB_WALL_PATH_COST` = 20 extra tiles per plank tile). If a way around is shorter, creatures take it. Otherwise their path goes through the wall: they walk up to it and break a **2-tile opening** (4 planks), using their normal `plank_time`, like a barricade. One Zombie takes about 4.8 s, a Tank about 2 s; several attackers are faster. Flow fields update when the wall appears and when planks break.
+- **Planks:** **2 per tile** like a barricade (18 in total). **Pathing:** the flow field treats wall planks as **walkable but expensive** (`BOB_WALL_PATH_COST` = 20 extra tiles per plank tile). If a way around is shorter, creatures take it. Otherwise their path goes through the wall: they walk up to it and break the **same opening as at a barricade** (1 tile / 2 planks for 1-tile creatures, 2 tiles / 4 planks for the others), using their normal `plank_time`, like a barricade. One Zombie takes about 4.8 s, a Tank about 2 s; several attackers are faster. Flow fields update when the wall appears and when planks break.
 - **Solid:** it counts as a solid obstacle, so it **blocks Bats** too (they break planks like everyone else), and it **blocks shots both ways**: Skeleton and Splasher shots, and yours.
 - **Lasts 20 s** (`BOB_WALL_TIME`), then crumbles. **45 s cooldown** counted from when you build it (`BOB_COOLDOWN`). HUD shows the cooldown next to the perk icon.
 - **No coins:** breaking it gives creatures nothing, and you can't repair it.

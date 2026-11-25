@@ -329,7 +329,7 @@ Slime coins follow its damage like every weapon (0.5 per HP removed).
 
 | Weapon | U2 | U3 |
 |---|---|---|
-| **Pistol** | **Double barrel:** each click fires 2 bullets, 0.05 s apart *(default)*. The 2nd deals **50%** damage. Uses 2 ammo | The 2nd bullet deals **full** damage |
+| **Pistol** | **Double barrel:** each shot fires 2 bullets, 0.05 s apart *(default)*; with automatic fire, every shot is a pair (with 1 bullet left, only 1 fires). The 2nd deals **50%** damage. Uses 2 ammo | The 2nd bullet deals **full** damage |
 | **Rifle** | **Faster fire:** `fire_interval` 0.10 → **0.08** | **Lone target:** **+45%** damage, **−15% per other creature** within **3 tiles** of the target (3+ neighbors = no bonus) |
 | **Rainbow Rifle** | **Slow trail:** every **4th** burst leaves a trail | **Speed trail:** a second trail every 4th burst, **offset by 2 bursts** from the slow trail |
 | **Shotgun** | **+2 pellets:** 8 → **10** in the same 60° fan (6.7° apart; max knockback per blast 1.5) | **Glancing stun:** a creature that survives being hit by **1–2 pellets** of one blast is **stunned 0.6 s** |

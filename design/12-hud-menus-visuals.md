@@ -63,7 +63,7 @@ One meaning per color across the whole game. Important signals never rely on col
 ### A6. Lighting
 - **Overall dim** mansion, in both power states.
 - **Power off vs on: small difference.** Off is a little darker and cooler; on is a little brighter and warmer (about 80% vs 100%, tune in testing).
-- **Light sources:** chandeliers, lamps and candles drawn as soft glows. Power on lights them up, so "on" is visible even with a small brightness change.
+- **Light sources:** chandeliers, lamps and candles drawn as soft glows. Their positions are `light` objects in the map, placed in the map editor (a script proposes them per room; the user checks them). Power on lights them up, so "on" is visible even with a small brightness change.
 - **Power-on moment:** the lights **flicker on** over about 1.5 s (`POWER_ON_FLICKER_TIME`), with a sound.
 - **Garden:** outdoors, **moonlight blue**, not affected by the power.
 - **Light from effects:** muzzle flashes, explosions and the Ray Gun briefly light up their surroundings (additive glow images).
