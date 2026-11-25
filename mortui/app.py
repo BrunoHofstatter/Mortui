@@ -73,6 +73,7 @@ def build_registry() -> Registry:
     from mortui.creatures import dummy, registry as creatures
     from mortui.scenes import match
     from mortui.systems import barricades, doors, economy, interact, player, spawner
+    from mortui.ui import messages, minimap
     from mortui.world import visibility
     from mortui.weapons import base as weapons
     reg = Registry()
@@ -96,6 +97,8 @@ def build_registry() -> Registry:
     interact.register_commands(reg)
     barricades.register_commands(reg)
     spawner.register_commands(reg)
+    messages.register_commands(reg)
+    minimap.register_commands(reg)
     inspector.register_commands(reg)
     perf.register_commands(reg)
     register_app_commands(reg)
@@ -116,7 +119,7 @@ class App:
         self.clock = Clocks()
         self.events = EventBus(lambda: self.clock.now)
         self.input = InputRouter()
-        self.save = save_mod.Save()            # in memory; save.json arrives in slice 9 (never in test mode)
+        self.save = save_mod.Save() if test_mode else save_mod.Save.for_play()
         self.scenes: list = []
         self.running = True
         self.frame_count = 0
@@ -150,7 +153,7 @@ class App:
             self.startup_checks()
             self._first_load(scenario or sc_mod.DEFAULT_ID)
         else:
-            self.start_play(difficulty or sc_mod.DIFFICULTIES[0])
+            self.open_start_menu()
 
     def match_seed(self) -> int:
         """--seed, else a fresh one (normal play; no global random)."""
@@ -239,9 +242,29 @@ class App:
             self.dev.on_match_start()
         self.start_log(sc)
 
-    def restart_match(self) -> list[str]:
-        """Death screen Restart / the `restart` command: test mode loads the scenario again (F9); normal
-        play starts a fresh match with the same difficulty and a new seed."""
+    def open_start_menu(self) -> None:
+        """Start screen (Play Easy / Play Hard / Quit)."""
+        from mortui.scenes.start import StartScene
+        while self.scenes:
+            self.pop()
+        self.clock.reset_match()
+        self.push(StartScene(self))
+        self.events.emit("dev", "opened start screen")
+
+    def open_stats(self, summary, timers=None) -> None:
+        """End-of-match stats screen (after Death or Victory, or `screen stats`)."""
+        from mortui.scenes.stats import StatsScene
+        while self.scenes:
+            self.pop()
+        self.clock.resume("menu")
+        self.clock.resume("pause")
+        self.push(StatsScene(self, summary, timers=timers))
+        self.events.emit("dev", f"stats screen ({summary.outcome}): round {summary.round_reached}, "
+                                f"kills {summary.kills}, earned {summary.coins_earned}, spent {summary.coins_spent}")
+
+    def restart_match(self, difficulty: str | None = None) -> list[str]:
+        """Play again / `restart`: test mode loads the scenario again (F9); normal play starts a fresh match
+        with the same difficulty and a new seed."""
         if self.test_mode:
             try:
                 return self.reset_scenario()
@@ -249,14 +272,22 @@ class App:
                 if self.dev is not None:
                     self.dev.problem(str(e))
                 raise
-        world = getattr(self.scene, "world", None)
-        difficulty = world.difficulty if world is not None else (self.difficulty_override or sc_mod.DIFFICULTIES[0])
+        if difficulty is None:
+            world = getattr(self.scene, "world", None)
+            summary = getattr(self.scene, "summary", None)
+            if world is not None:
+                difficulty = world.difficulty
+            elif summary is not None:
+                difficulty = summary.difficulty
+            else:
+                difficulty = self.difficulty_override or sc_mod.DIFFICULTIES[0]
         self.start_play(difficulty)
         return ["New match."]
 
     def start_play(self, difficulty: str) -> None:
         """Normal play: a fresh match, then the round director starts Round 1 after the grace (doc 04 §1)."""
         self.start_match(Scenario("play", "Play", "Normal play.", difficulty, self.match_seed()))
+        audio.play("match_start")
         world = self.scene.world
         world.rounds.start_game(world.spawn_env)
 
@@ -645,6 +676,27 @@ def register_app_commands(reg) -> None:
     def restart(ctx):
         return ctx.restart_match()
 
+    def screen_(ctx, which):
+        from mortui.scenes.stats import StatsScene
+        if which == "menu":
+            ctx.open_start_menu()
+            return "Opened start screen."
+        if which == "stats":
+            if isinstance(ctx.scene, StatsScene):
+                return "Already on the stats screen."
+            scene = ctx.require_match()
+            outcome = "victory" if scene.world.rounds.phase == "won" else "death"
+            ctx.open_stats(scene.build_summary(outcome, record_save=False))
+            return f"Opened stats screen ({outcome})."
+        scene = ctx.require_match()
+        scene.begin_ending(which, instant=True)
+        return f"Showing {which} screen (click or press Enter / Space for Stats)."
+
+    from mortui.core.commands import CHOICE
     reg.add("quit", quit_, help="close the game")
     reg.add("restart", restart, help="restart the match (test mode: the scenario again, like F9)")
+    reg.add("screen", screen_, args=[Arg("which", CHOICE, choices=["death", "victory", "stats", "menu"],
+                                         what="screen")],
+            help="show the death, victory, stats or start screen with the current match's stats",
+            example="screen victory")
     reg.add("audio", audio_show, help="sound system state (a silent stub until slice 10)")

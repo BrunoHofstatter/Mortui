@@ -459,6 +459,49 @@ SCENARIOS = {
         ],
         "overlays": ["hitboxes"],
     },
+    "hud_extremes": {
+        "name": "HUD extremes",
+        "about": "Slice 9: tests HUD layout and overlaps with the parts that exist: Roman Round XVIII + banner, "
+                 "queued announcement, huge coins + merged +25 gain, broken-chunk hearts (13.2 HP), full strong armor "
+                 "(5 shields), 2 gun slots + holstered reload bar + Q melee, seen minimap icons, bottom-center door "
+                 "prompt. Try holding Tab (full map), Esc (pause menu), 'screen death|victory|stats|menu'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "tp 275.5 95.4",
+            "aim 275.5 110",
+            "coins 987654",
+            "damage 6.8",
+            "god on",
+            "armor strong",
+            "weapon pistol slot=2",
+            "ammo 5",
+            "reload",
+            "select 1",
+            "seen all",
+            "round 18",
+            "skipbreak",
+            'announce "Max Ammo!"',
+            "dummy hp=100 dist=4 angle=90 pin=on",
+            "after 0.2 click",
+            "after 0.45 click",
+        ],
+    },
+    "minimap_seen": {
+        "name": "Minimap seen vs announced",
+        "about": "Slice 9: Music Room starts unlocked; its stations become seen only when on screen in a visible "
+                 "room. Garden's lucky chest (#52) is announced in a locked unseen room: it shows on the Tab full "
+                 "map while Garden's other stations stay hidden. Hold Tab (or 'fullmap on') to inspect.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "panel room on",
+            "seen none",
+            "seen announce #52",
+        ],
+    },
     "map_check": {
         "name": "Map check",
         "about": "Tile kinds and map objects with their #id, zoomed out over the Music Room.",

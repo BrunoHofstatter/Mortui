@@ -293,12 +293,35 @@ def check_art(report: Report) -> None:
         report.ok.append(f"art: {len(required_looks())} required looks found")
 
 
+def check_texts(report: Report) -> None:
+    """Slice 9: player-facing texts exist for every built weapon, Roman numerals 1-20, stats & announcements."""
+    from mortui.data import texts
+    errors = []
+    for key in balance.WEAPONS:
+        if not texts.WEAPON_NAMES.get(key):
+            errors.append(f"texts.WEAPON_NAMES missing weapon {key!r}")
+    romans = [texts.roman(i) for i in range(1, 21)]
+    if any(not r for r in romans) or len(set(romans)) != 20:
+        errors.append("texts.roman(1..20) must return 20 distinct non-empty numerals")
+    for name in ("round", "kills", "earned", "spent", "time", "favorite"):
+        if not texts.STATS_LABELS.get(name):
+            errors.append(f"texts.STATS_LABELS missing {name!r}")
+    if not texts.ANNOUNCEMENTS.get("round_start"):
+        errors.append("texts.ANNOUNCEMENTS missing 'round_start'")
+    if errors:
+        report.errors += [f"texts: {e}" for e in errors]
+    else:
+        report.ok.append(f"texts: {len(texts.WEAPON_NAMES)} weapon names, 20 Roman numerals, "
+                         f"{len(texts.ANNOUNCEMENTS)} announcements OK")
+
+
 def run_all(registry, ctx, scenarios=None) -> Report:
     """In the game: the scenarios were just read by the app (its problems are already shown)."""
     report = Report()
     check_balance(report)
     check_map(report)
     check_art(report)
+    check_texts(report)
     check_creatures(report)
     check_barricades(report)
     check_doors(report)

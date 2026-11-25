@@ -262,24 +262,7 @@ class Minimap:
         scale = self._full_scale
         ox0, oy0 = self._full_rect.left, self._full_rect.top
 
-        # Seen + announced station icons
-        vis = world.visibility
-        shown_ids = vis.map_icon_ids()
-        for obj in vis.seen_objects:
-            if obj.id not in shown_ids:
-                continue
-            cx, cy = obj.center
-            sx = round(ox0 + cx * scale)
-            sy = round(oy0 + cy * scale)
-            ann_only = obj.id in vis.announced and obj.id not in vis.seen
-            _draw_station_icon(target, obj.type, sx, sy, balance.FULLMAP_ICON_PX, ann_only)
-
-        # Player arrow
-        p = world.player
-        if p is not None and not p.dead:
-            _draw_arrow(target, ox0 + p.x * scale, oy0 + p.y * scale, p.facing, balance.FULLMAP_ARROW_PX)
-
-        # All 11 rooms named from the start (unlocked bright, locked muted gray)
+        # All 11 rooms named from the start (unlocked bright, locked muted gray); drawn under icons & player
         assets = self.app.assets
         data = world.map.data
         for letter, (lx, ly) in sorted(self._label_points.items()):
@@ -292,6 +275,23 @@ class Minimap:
             bg.fill((*balance.COLOR_MINIMAP_BG, 165))
             target.blit(bg, pill)
             target.blit(surf, rect)
+
+        # Seen + announced station icons (drawn on top of labels)
+        vis = world.visibility
+        shown_ids = vis.map_icon_ids()
+        for obj in vis.seen_objects:
+            if obj.id not in shown_ids:
+                continue
+            cx, cy = obj.center
+            sx = round(ox0 + cx * scale)
+            sy = round(oy0 + cy * scale)
+            ann_only = obj.id in vis.announced and obj.id not in vis.seen
+            _draw_station_icon(target, obj.type, sx, sy, balance.FULLMAP_ICON_PX, ann_only)
+
+        # Player arrow on top
+        p = world.player
+        if p is not None and not p.dead:
+            _draw_arrow(target, ox0 + p.x * scale, oy0 + p.y * scale, p.facing, balance.FULLMAP_ARROW_PX)
 
 
 # ---- commands (test tool) ------------------------------------------------------------------------

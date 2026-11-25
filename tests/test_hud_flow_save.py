@@ -185,3 +185,26 @@ def test_announced_icons_separate_from_seen():
     assert chest.id not in vis.map_icon_ids()
     # Music room objects are not affected by announce/clear
     assert any(data.object_room(o) == music for o in vis.seen_objects)
+
+
+# ---- Message queue priority & timing (doc 12 C6) -------------------------------------------------
+def test_message_queue_announcements_go_before_hints():
+    from mortui.ui.messages import MessageQueue
+    q = MessageQueue()
+    q.push("Hold E to repair", kind="hint", duration=6.0, tag="repair")
+    q.push("Round VII", kind="banner", duration=2.5)
+    q.push("Max Ammo!", kind="announce", duration=2.0)
+
+    # First up: the banner (announcement priority beats hint even though hint was pushed earlier)
+    assert q.update(0.0).text == "Round VII"
+    # Still active during its duration
+    assert q.update(2.4).text == "Round VII"
+    assert q.alpha(1.0) == pytest.approx(1.0)
+    # After 2.5 s -> next announcement
+    assert q.update(2.5).text == "Max Ammo!"
+    # After 2.0 s more -> hint finally shows
+    assert q.update(4.5).text == "Hold E to repair"
+    # Dismissing the hint early clears it immediately
+    q.dismiss_hint("repair")
+    assert q.update(4.6) is None
+

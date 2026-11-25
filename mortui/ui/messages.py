@@ -113,14 +113,14 @@ class Messages:
                 if r:
                     self.queue.push(texts.fill(texts.ANNOUNCEMENTS["round_start"], {"r": r}), kind="banner")
         elif ev.kind == "announce":
-            kind = ev.data.get("kind", "announce")
+            msg_kind = ev.data.get("msg_kind", "announce")
             key = ev.data.get("key")
             args = ev.data.get("args") or {}
             if key and key in texts.ANNOUNCEMENTS:
-                text = texts.fill(texts.ANNOUNCEMENTS[key], args)
+                body = texts.fill(texts.ANNOUNCEMENTS[key], args)
             else:
-                text = ev.data.get("text") or ev.text
-            self.queue.push(text, kind=kind, duration=ev.data.get("duration"), tag=ev.data.get("tag", ""))
+                body = ev.data.get("body") or ev.text
+            self.queue.push(body, kind=msg_kind, duration=ev.data.get("duration"), tag=ev.data.get("tag", ""))
 
     def draw(self, target: pygame.Surface, now: float) -> None:
         msg = self.queue.update(now)
@@ -176,8 +176,9 @@ def register_commands(reg) -> None:
 
     def announce(ctx, text, kind="announce"):
         world = ctx.require_world()
-        world.emit("announce", text, kind=kind, text=text)
-        return f"Queued {kind}: {text}"
+        body = text.strip().strip('"')
+        world.emit("announce", body, msg_kind=kind, body=body)
+        return f"Queued {kind}: {body}"
 
     reg.add("announce", announce,
             args=[Arg("text", REST, help="message text to show in the upper-middle message queue")],

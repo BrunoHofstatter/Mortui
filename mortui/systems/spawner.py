@@ -230,15 +230,20 @@ def register_commands(reg) -> None:
 
     def expect(ctx, what):
         """Test tool: a failed expectation is an `error` event, so an automated run fails (exit code 1)."""
-        _world, d = director(ctx)
+        from mortui.scenes.stats import StatsScene
         words = what.split()
-        if words == ["won"]:
-            ok, text = d.phase == "won", f"phase {d.phase}, round {d.round}"
-        elif words[0] == "cleared":
-            ok, text = any(h["round"] == int(words[1]) for h in d.history), \
-                f"cleared {[h['round'] for h in d.history] or 'none'}"
+        if words == ["won"] and isinstance(ctx.scene, StatsScene):
+            ok = ctx.scene.summary.won
+            text = f"stats ({ctx.scene.summary.outcome}), round {ctx.scene.summary.round_reached}"
         else:
-            ok, text = d.round == int(words[1]), f"round {d.round} ({d.phase})"
+            _world, d = director(ctx)
+            if words == ["won"]:
+                ok, text = d.phase == "won", f"phase {d.phase}, round {d.round}"
+            elif words[0] == "cleared":
+                ok, text = any(h["round"] == int(words[1]) for h in d.history), \
+                    f"cleared {[h['round'] for h in d.history] or 'none'}"
+            else:
+                ok, text = d.round == int(words[1]), f"round {d.round} ({d.phase})"
         if not ok:
             ctx.emit("error", f"rounds expect {what}: FAILED ({text})")
             raise CommandError(f"Expected {what}, but {text}.")

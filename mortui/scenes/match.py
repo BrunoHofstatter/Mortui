@@ -1,25 +1,11 @@
-"""Match scene: the World (pure state), its renderer and the camera.
+"""Match scene: the World (pure state), its renderer, camera, HUD, minimap, messages, pause menu and ending flow.
 
-Slice 0: the sandbox map with a free camera (WASD / arrows, Shift = faster).
-Slice 1: the World with its seed and rng streams; game steps from the clock; the camera runs on real
-time so it keeps working while the game is frozen; `cam` and `reload map` commands.
-Slice 2: built from a Scenario (id, difficulty, seed) by App.start_match, the one way a match starts.
-Building a scene has no side effects: the app swaps it in, then opens the log and resets the clocks.
-Slice 3: the player. Keys (WASD, Shift) and the mouse become the player's Intent before every game step;
-the camera follows the player and leans toward the mouse (`cam free` flies it again, the player then
-stands still); Shift + middle click teleports (test mode); the death screen; player sound hooks.
-Slice 4: weapons input (left click / hold, R, 1 / 2 / 3, Q, mouse wheel) through the plain functions of
-weapons/base.py; the crosshair + ammo HUD; shot effects and weapon / hit sound hooks from events.
-Gameplay presses are ignored while the game clock is paused (frozen), like movement.
-Slice 6: E held -> Intent.use (hold-E repair through systems/interact.py), the interaction prompt
-(ui/prompts.py), barricade events -> the plank look and sound hooks.
-Slice 7: round sound hooks from `round` events; F5 refreshes the round director (spawner.refresh); the
-round number under the title (slice 9 makes the real HUD).
-Slice 8: E presses buy doors and armor (systems/interact.py); door / gate / armor sound hooks from events; every
-game step the camera's view marks map icons "seen" in visible rooms (world.visibility.mark_seen; the free test
-camera never marks anything).
-Slice 5: middle click (test mode) inspects what is under the mouse (`inspect at x y`); creature sound
-hooks (wind-up, attack, death) from events; F5 refreshes the creatures' copied HP.
+Slice 0-8: map chunks, free/follow camera, player, weapons, creatures & flow field, barricades & repair,
+round director, doors / gates / armor / room visibility & seen tracking.
+Slice 9: full HUD (round numeral, coins + merged gains, broken-chunk hearts, shields, weapon boxes + holstered
+reload bar, crosshair ring), corner minimap & Hold-Tab full map, upper-middle message queue (round banners,
+announcements, rumors, hints), Esc pause menu (Resume / Quit match + confirm), match fade-in, death slow-mo +
+fade + "Mortuus es" -> Stats screen, victory fade + gold "Vicisti" -> Stats screen, match stats tracking.
 """
 
 from __future__ import annotations
@@ -41,8 +27,12 @@ from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
 from mortui.systems import player as player_sys
 from mortui.systems import spawner
-from mortui.ui.death import DeathScreen
+from mortui.systems import stats as stats_mod
+from mortui.ui import widgets
 from mortui.ui.hud import Hud
+from mortui.ui.menus.pause import PauseMenu
+from mortui.ui.messages import Messages
+from mortui.ui.minimap import Minimap
 from mortui.ui.prompts import Prompts
 from mortui.weapons import base as weapons
 from mortui.world.mapstate import MapState
@@ -61,12 +51,13 @@ SOUNDS = ("player_hurt", "player_death", "player_regen", "weapon_switch", "gun_e
                                    for s in (("shot", "reload", "reloaded") if w["type"] == "gun" else ("swing", "hit")))
 SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
 SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
-SOUNDS += ("round_start", "wave_start", "round_end", "victory")
+SOUNDS += ("round_start", "wave_start", "round_end", "victory", "match_start")
 SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
 _SLOT_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}
+_END_SKIP_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_ESCAPE)
 
 
 class MatchScene(Scene):
@@ -89,16 +80,23 @@ class MatchScene(Scene):
         else:
             self.camera.center_on(p.x * px, p.y * px)
         self.camera.mode = "follow"
-        app.assets.font("title", balance.FONT_SIZE_TITLE)   # load now, not on the first frame
+        app.assets.font("title", balance.FONT_SIZE_TITLE)
         app.assets.font("title", balance.FONT_SIZE_DEATH)
-        self.death = DeathScreen(app)
-        app.add_menu_layer(self.death)
+        self.stats = stats_mod.MatchStats()
         self.hud = Hud(app)
+        self.minimap = Minimap(app, self.world)
+        self.messages = Messages(app)
         self.prompts = Prompts(app)
+        self.pause_menu = PauseMenu(app, self)
+        app.add_menu_layer(self.pause_menu)
+        self.fade_in = 0.0 if (app.test_mode or view is not None) else float(balance.MATCH_FADE_IN_TIME)
+        self.ending: dict | None = None              # death / victory transition -> StatsScene
+        self._recorded_best = False
         self.timers: list[tuple[float, int, str]] = []    # `after`: (game time, order, command line)
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy"))
+        app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event, kinds=("weapon",))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
         app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
@@ -106,6 +104,8 @@ class MatchScene(Scene):
     def _on_reload(self, changed: list[str]) -> None:
         """F5: values this scene copied at creation."""
         self.renderer.refresh(changed)
+        self.hud.refresh(changed)
+        self.minimap.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
         if any(n in changed for n in ("CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX")):
@@ -164,20 +164,69 @@ class MatchScene(Scene):
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
+        self.hud.load()
+        self.minimap.bake()
         self.app.assets.font("title", balance.FONT_SIZE_TITLE)
         self.app.assets.font("title", balance.FONT_SIZE_DEATH)
 
     def close(self) -> None:
         loader.remove_refresh_hook(self._on_reload)
         self.app.events.unsubscribe(self._on_event)
+        self.app.events.unsubscribe(self.stats.on_event)
         self.app.events.unsubscribe(self.renderer.effects.on_event)
         self.app.events.unsubscribe(self.renderer.barricades.on_event)
         self.app.events.unsubscribe(self.renderer.objects.on_event)
-        self.death.close()
+        if self.ending is not None and self.ending.get("manual"):
+            self.app.clock.resume("menu")
+        self.pause_menu.close()
+        self.messages.close()
         self.hud.close()
+
+    # ---- ending transitions (doc 12 D2 steps 4-5) ------------------------------------------------
+    def build_summary(self, outcome: str, record_save: bool = False) -> stats_mod.MatchSummary:
+        r = stats_mod.round_reached(self.world)
+        if record_save and not self._recorded_best:
+            self._recorded_best = True
+            new_best = self.app.save.record_round(self.world.difficulty, r)
+        else:
+            prev = int(self.app.save.get(f"best_round_{self.world.difficulty}") or 0)
+            new_best = r > 0 and r > prev
+        return self.stats.build_summary(self.world, outcome, new_best=new_best)
+
+    def begin_ending(self, outcome: str, instant: bool = False) -> None:
+        """Start death ('Mortuus es') or victory ('Vicisti') sequence. `instant=True` for `screen death|victory`."""
+        if self.ending is not None and not instant:
+            return
+        if self.pause_menu.is_open():
+            self.pause_menu.hide()
+        summary = self.build_summary(outcome, record_save=not instant)
+        self.ending = {
+            "outcome": outcome,
+            "summary": summary,
+            "elapsed": float(balance.DEATH_FADE_TO_BLACK) if instant else 0.0,
+            "manual": instant,
+        }
+        if instant:
+            self.app.clock.pause("menu")
+
+    def _finish_ending(self) -> None:
+        end = self.ending
+        if end is None:
+            return
+        if end.get("manual"):
+            self.app.clock.resume("menu")
+        self.app.open_stats(end["summary"], timers=self.timers)
 
     # ---- input -----------------------------------------------------------------------------------
     def handle_event(self, event) -> bool:
+        if self.ending is not None:
+            can_skip = self.ending["manual"] or self.ending["elapsed"] >= balance.DEATH_FADE_TO_BLACK * 0.5
+            if can_skip and (
+                (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1)
+                or (event.type == pygame.KEYDOWN and event.key in _END_SKIP_KEYS)
+            ):
+                self._finish_ending()
+            return True
         if (event.type == pygame.MOUSEBUTTONDOWN and event.button == 2 and self.app.dev is not None
                 and pygame.key.get_mods() & pygame.KMOD_SHIFT):
             x, y = self.mouse_tile()
@@ -226,6 +275,8 @@ class MatchScene(Scene):
 
     def read_intent(self) -> player_sys.Intent:
         """WASD (opposite keys cancel), Shift, the mouse. Free camera: the keys fly the camera instead."""
+        if self.ending is not None:
+            return player_sys.Intent()
         inp = self.app.input
         aim = self.mouse_tile()
         if self.camera.mode == "free":
@@ -238,6 +289,12 @@ class MatchScene(Scene):
     # ---- per frame -------------------------------------------------------------------------------
     def update(self, dt: float) -> None:
         """One game step (only while the game clock runs)."""
+        if self.ending is not None:
+            # Death slow-motion runs world updates slowly during DEATH_SLOWMO_TIME; afterwards only timers tick.
+            if self.ending["outcome"] == "death" and self.ending["elapsed"] < balance.DEATH_SLOWMO_TIME:
+                self.world.update(dt * balance.DEATH_SLOWMO_SCALE)
+            self._run_timers()
+            return
         player_sys.set_intent(self.world.player, self.read_intent())
         self.world.update(dt)
         if self.camera.mode == "follow":
@@ -245,24 +302,36 @@ class MatchScene(Scene):
             cam = self.camera
             self.world.visibility.mark_seen(self.world, cam.x / px, cam.y / px, (cam.x + cam.w) / px,
                                             (cam.y + cam.h) / px)
+        self._run_timers()
+        if self.world.player.dead:
+            self.begin_ending("death")
+        elif self.world.rounds.phase == "won":
+            self.begin_ending("victory")
+
+    def _run_timers(self) -> None:
         while self.timers and self.world.time >= self.timers[0][0] - balance.TIME_EPSILON:
             _due, _n, line = self.timers.pop(0)          # `after`: a command at a game time (scenarios)
             ok, out = self.app.run_command(line, source="after")
             if self.app.dev is not None:
                 for text in out:
                     self.app.dev.message(text, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
-        if self.world.player.dead and not self.death.open:
-            self.death.show()
 
     def update_view(self, dt: float) -> None:
-        """Every frame on real (capped) time, also while frozen: the camera. Also gives the flow field
-        its budget for the next frame."""
+        """Every frame on real (capped) time, also while frozen: camera, menus, fades, flow budget."""
         self.world.begin_frame()
+        if self.fade_in > 0:
+            self.fade_in = max(0.0, self.fade_in - dt)
+        self.pause_menu.update(dt)
+        if self.ending is not None and not self.ending["manual"]:
+            self.ending["elapsed"] += dt
+            if self.ending["elapsed"] >= balance.DEATH_FADE_TO_BLACK + balance.END_TITLE_HOLD:
+                self._finish_ending()
+                return
         inp = self.app.input
         if self.camera.mode == "follow":
             p = self.world.player
             _window, (mx, my) = self.app.screen.mouse()
-            lean = (0.0, 0.0) if p.dead else self.camera.lean(mx, my)
+            lean = (0.0, 0.0) if (p.dead or self.ending is not None) else self.camera.lean(mx, my)
             px = balance.TILE_PX
             self.camera.follow(p.x * px, p.y * px, lean, dt)
             return
@@ -280,29 +349,51 @@ class MatchScene(Scene):
         dev = self.app.dev
         overlays = dev.world_overlay_drawer(self) if dev is not None else None
         self.renderer.draw(target, self.camera, overlays)
-        menu_open = self.death.open or self.app.input.modal_open() is not None
+
+        if self.ending is not None:
+            self.hud.set_cursor(True)
+            self._draw_ending(target)
+            return
+
+        menu_open = self.pause_menu.is_open() or self.app.input.modal_open() is not None
+        full_open = not menu_open and self.minimap.fullmap_open()
         if not menu_open:
             self.prompts.draw(target, self.world)
         self.hud.draw(target, self.world, menu_open)
-        # Placeholder title until the HUD / start screen exist (slice 9). Shows the title font works.
-        title = self.app.assets.text("title", balance.FONT_SIZE_TITLE, texts.GAME_TITLE, balance.COLOR_TITLE_TEXT)
-        target.blit(title, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN))
-        label = self.round_label()
-        if label:
-            surf = self.app.assets.text("ui", balance.FONT_SIZE_UI, label, balance.COLOR_TITLE_TEXT)
-            target.blit(surf, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN + title.get_height()))
-        self.death.draw(target)
+        if not full_open:
+            self.minimap.draw_corner(target)
+        self.messages.draw(target, self.world.time)
+        if full_open:
+            self.minimap.draw_full(target)
+        if self.fade_in > 0 and balance.MATCH_FADE_IN_TIME > 0:
+            widgets.draw_dim(target, round(255 * (self.fade_in / balance.MATCH_FADE_IN_TIME)))
+        self.pause_menu.draw(target)
 
-    def round_label(self) -> str:
-        """Placeholder round text until the HUD's round counter (slice 9)."""
-        d = self.world.rounds
-        if d.phase == "off":
-            return ""
-        if d.phase == "won":
-            return texts.ROUND_TEXTS["won"]
-        if d.phase in ("grace", "break"):
-            return texts.ROUND_TEXTS["next"].format(r=texts.roman(d.round), s=math.ceil(d.time_left()))
-        return texts.ROUND_TEXTS["round"].format(r=texts.roman(d.round))
+    def _draw_ending(self, target: pygame.Surface) -> None:
+        end = self.ending
+        k = min(1.0, end["elapsed"] / balance.DEATH_FADE_TO_BLACK) if balance.DEATH_FADE_TO_BLACK > 0 else 1.0
+        widgets.draw_dim(target, round(balance.DEATH_OVERLAY_ALPHA * k))
+        if k <= 0.1:
+            return
+        title_alpha = round(255 * min(1.0, (k - 0.1) / 0.9))
+        sw, sh = target.get_size()
+        assets = self.app.assets
+        won = end["outcome"] == "victory"
+        text = texts.VICTORY_TITLE if won else texts.DEATH_TITLE
+        color = balance.COLOR_VICTORY_TEXT if won else balance.COLOR_DEATH_TEXT
+        shadow = assets.text("title", balance.FONT_SIZE_DEATH, text, balance.COLOR_OUTLINE)
+        surf = assets.text("title", balance.FONT_SIZE_DEATH, text, color)
+        if title_alpha < 255:
+            shadow = shadow.copy()
+            shadow.set_alpha(title_alpha)
+            surf = surf.copy()
+            surf.set_alpha(title_alpha)
+        rect = surf.get_rect(center=(sw // 2, sh // 2))
+        target.blit(shadow, rect.move(3, 3))
+        target.blit(surf, rect)
+        if end["manual"] or k >= 0.85:
+            hint = assets.text("ui", balance.FONT_SIZE_UI, texts.END_CONTINUE, balance.COLOR_MENU_MUTED)
+            target.blit(hint, hint.get_rect(center=(sw // 2, sh // 2 + surf.get_height() // 2 + 28)))
 
     def debug_info(self) -> dict:
         cx, cy = self.camera.center
