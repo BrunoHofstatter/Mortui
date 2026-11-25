@@ -500,7 +500,7 @@ Each is added when its feature exists. **Day 1** marked ★.
 
 ## 15. Presentation mode (later)
 
-Planned **after the game is playable**, when it's clear what to show. Draft ideas stay in `00-general-design.md` §17.
+Planned **after the game is playable**, when it's clear what to show, and **designed together with the user** first (plan slice 25). No fixed order of parts is assumed. Draft ideas stay in `00-general-design.md` §17.
 What test mode already gives it, so nothing has to be rebuilt:
 - A presentation part = **a scenario id + a caption + an optional script**. Scripts are lists of the same commands (§4), plus a few presentation-only ones (camera pan, wait).
 - Scenarios load **from scratch** (§5.2), so → / ← / Backspace between parts are clean.

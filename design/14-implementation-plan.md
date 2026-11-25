@@ -24,19 +24,19 @@ One line per slice. **Each thread reads this first and updates its own line last
 | 10 | Game feel & sounds | ★ | ☐ | | |
 | 11 | Prop tags & prop drawings | ★ | ☐ | | |
 | 12 | Room look & lighting | ★ | ☐ | | |
-| 13 | Presentation mode | ★ | ☐ | | |
-| 14 | Spiders, Skeleton, Energy Shield, Max Ammo | ★ | ☐ | | |
-| 15 | Bombers, Bats & Tank | ★ | ☐ | | |
-| 16 | Shotgun, Sniper, Rifle, Rainbow Rifle | ★ | ☐ | | |
-| 17 | Ray Gun, Laser Pistol, Hammer, Red Light Saber | ★ | ☐ | | |
-| 18 | Lucky chest | ★ | ☐ | | |
-| 19 | Power switch & first tasks | ★ | ☐ | | |
-| 20 | Clue note & two more tasks | ★ | ☐ | | |
-| 21 | Side panels & simple perks | ★ | ☐ | | |
-| 22 | Upgrade Machine | ★ | ☐ | | |
-| 23 | Round 10 boss | ★ | ☐ | | |
-| 24 | Specialis & Rota Fortunae | ★ | ☐ | | |
-| 25 | Main menu & settings | ★ | ☐ | | |
+| 13 | Spiders, Skeleton, Energy Shield, Max Ammo | ★ | ☐ | | |
+| 14 | Bombers, Bats & Tank | ★ | ☐ | | |
+| 15 | Shotgun, Sniper, Rifle, Rainbow Rifle | ★ | ☐ | | |
+| 16 | Ray Gun, Laser Pistol, Hammer, Red Light Saber | ★ | ☐ | | |
+| 17 | Lucky chest | ★ | ☐ | | |
+| 18 | Power switch & first tasks | ★ | ☐ | | |
+| 19 | Clue note & two more tasks | ★ | ☐ | | |
+| 20 | Side panels & simple perks | ★ | ☐ | | |
+| 21 | Upgrade Machine | ★ | ☐ | | |
+| 22 | Round 10 boss | ★ | ☐ | | |
+| 23 | Specialis & Rota Fortunae | ★ | ☐ | | |
+| 24 | Main menu & settings | ★ | ☐ | | |
+| 25 | Presentation mode | ★ | ☐ | | |
 | 26 | Class build (submission 1) | ★ | ☐ | | |
 | 27 | Upgrades A: Shotgun, Sniper, Rifle, Rainbow | | ☐ | | |
 | 28 | Upgrades B: Ray Gun, Laser, Hammer, Saber | | ☐ | | |
@@ -100,7 +100,7 @@ A slice touches **1–3 systems**, about **1,000–2,000 new lines**, and has **
 ```
 main.py ── flags ──► App (window, loop, dt cap, timescale, scene stack, pause owners)
                        │
-                       ├── Scenes: Start / MainMenu · Match · Stats · Presentation (= Match + part list)
+                       ├── Scenes: Start / MainMenu · Match · Stats · Presentation (slice 25)
                        │
                        └── Match
                             ├── World ............ pure state: map state, doors, entities, wallet,
@@ -153,7 +153,7 @@ balance.py ◄── read by everything as balance.X (hot reload swaps values in
 
 ### 2.5 Balance & data files
 - `balance.py`, `dev/scenarios.py` and `dev/presentation.py` are loaded **from file by path** (`core/loader.py`), and the loader puts `balance` into `sys.modules` **before any `mortui` import**. Hot reload loads the new file **on the side**, runs its load checks, and only then **copies its values into the same module object**, so every `import balance` sees the new values. Refresh hooks then run (doc 13 §9).
-- **In the exe** these files sit **next to `Mortui.exe` as plain `.py` files** and are **excluded from the frozen bundle** (`--exclude-module balance --exclude-module dev`), so the copies next to the exe are the ones used. Balance values and presentation parts can be edited the night before without rebuilding (tested in slices 0, 13 and 26).
+- **In the exe** these files sit **next to `Mortui.exe` as plain `.py` files** and are **excluded from the frozen bundle** (`--exclude-module balance --exclude-module dev`), so the copies next to the exe are the ones used. Balance values and presentation parts can be edited the night before without rebuilding (tested in slices 0, 25 and 26).
 - **Rounds:** `design/04-rounds-list.py` stays the source of truth (doc 04 §8). `balance.py` loads `ROUNDS` from that file by path (in the exe: a copy named `rounds_list.py` next to the exe, made by the build). `dev.validate` checks the copy equals the source.
 - **Clues and texts:** `tools/extract_clues.py` turns `07-power-clues.md` into `mortui/data/clues.py` (id, room, style, text, display rule); `dev.validate` checks ids and counts (93, 31 per room). `mortui/data/texts.py` holds the 12b texts, started in slice 6 and grown by each slice that shows text.
 
@@ -161,8 +161,8 @@ balance.py ◄── read by everything as balance.X (hot reload swaps values in
 So that **the game is playable at the end of every slice**:
 - **Creatures:** every key in `balance.ENEMIES` exists from slice 5. A creature without its own behavior uses the **stand-in**: the basic melee chaser with **its own stats** (HP, speed, damage, hitbox, plank time, coin mult) and a labeled shape. So all 20 rounds can be played from slice 7, and each creature slice makes one more creature correct.
 - **Boss rounds before their boss exists:** round 10 plays its `counts` as 4 normal waves and round 20 plays its `custom_waves` as 4 normal waves, both using `balance.STANDIN_BOSS_WAVE_INTERVAL` because their real `wave_interval` is `None`. Round 10's gate stays shut. **Killing everything in round 20 wins** (the victory screen exists from slice 9). A log line says `stand-in boss`. Round 20 keeps this stand-in ending on the normal play path until slice 42 switches to the real one.
-- **Weapons:** the chest only offers weapons that are built. It opens in slice 18 when **8 chest weapons** exist, and still guards small pools: the no-repeat rule is skipped if it would empty the pool, Eliminate / Pick are disabled (before payment) when the pool is too small for them, and a refused roll never takes coins or a use.
-- **Upgrades:** every weapon gets its general upgrades in slice 22. A U2 / U3 whose unique effect isn't built yet is still sold (the general damage steps are what keep hits-per-kill against the HP tiers), but it shows **general-upgrade-only text** ("Hits harder, bigger magazine.") instead of the 12b line, and logs `stand-in upgrade`.
+- **Weapons:** the chest only offers weapons that are built. It opens in slice 17 when **8 chest weapons** exist, and still guards small pools: the no-repeat rule is skipped if it would empty the pool, Eliminate / Pick are disabled (before payment) when the pool is too small for them, and a refused roll never takes coins or a use.
+- **Upgrades:** every weapon gets its general upgrades in slice 21. A U2 / U3 whose unique effect isn't built yet is still sold (the general damage steps are what keep hits-per-kill against the HP tiers), but it shows **general-upgrade-only text** ("Hits harder, bigger magazine.") instead of the 12b line, and logs `stand-in upgrade`.
 - **Tasks:** the power menu offers only built tasks. With fewer than 4 built, the "new offer differs" rule (doc 07 §5) is skipped and logged.
 - **Perks:** stations of unbuilt perks show *"Coming soon"* and are not sold.
 
@@ -173,14 +173,14 @@ A plain BFS over the whole unlocked mansion (~24.8k tiles) costs **~19 ms** in p
 - **Close range:** a creature within `FLOW_DIRECT_RADIUS` tiles of the player with a clear walking line steers **straight at the player**, so a field a few frames old is never visible up close.
 - **Wave selection** needs current walking distances (doc 04 §3.2): a wave start (and a held-back release) **waits** until a field with the current root and revision is finished (a few frames).
 - **Bob wall (slice 36):** wall tiles cost `BOB_WALL_PATH_COST`, so the creature field becomes a **Dial's bucket queue**. **Spawn eligibility still uses plain walking distance** (doc 04 §3.1): while a wall exists, a second plain field is built for wave starts only.
-- **Flying field (slice 15):** the same with `+` walkable; only built while bats are alive; shares the per-frame budget.
-- **Big-body field (bosses, slices 23 and 41):** a **clearance map** (Chebyshev distance to the nearest blocked tile) is built at load and on door changes. The boss field uses only tiles with **clearance ≥ 2** (a 3 × 3 free box, which still keeps all 11 rooms and the 3-wide Alchemy tunnel connected) and is **rooted at the nearest clearance-valid tile to the player**, so it never goes empty when the player hugs a wall. Only built while a boss is alive.
+- **Flying field (slice 14):** the same with `+` walkable; only built while bats are alive; shares the per-frame budget.
+- **Big-body field (bosses, slices 22 and 41):** a **clearance map** (Chebyshev distance to the nearest blocked tile) is built at load and on door changes. The boss field uses only tiles with **clearance ≥ 2** (a 3 × 3 free box, which still keeps all 11 rooms and the 3-wide Alchemy tunnel connected) and is **rooted at the nearest clearance-valid tile to the player**, so it never goes empty when the player hugs a wall. Only built while a boss is alive.
 - **Measured on the full map:** scenario `perf_fullmap` (`door all`, the player teleported around) and the `bench flow` command log real wall-clock times (update, flow build, frame) to the log file, with diagnostics hidden. Repeated when flying and boss fields arrive.
 - **If it still doesn't fit:** the 2 × 2 coarse grid outside a per-tile window around the player (doc 00 §3 allows 2 × 2 after profiling). numpy doesn't speed up a BFS, so it isn't the fallback.
 
 ### 2.8 Random streams, save, paths, output
 - `core/rng.py`: the 8 named streams of doc 13 §8 from `zlib.crc32(f"{seed}:{name}")`. Never the global `random`. Candidates sorted by stable id before drawing. Forced results live in the same module.
-- `core/save.py`: `save.json` next to the exe (fallback `%APPDATA%/Mortui/` if that folder is read-only); test and presentation mode use an in-memory save. Started in slice 9 (best round, power hint counter), grown in slice 25 (settings, hints seen).
+- `core/save.py`: `save.json` next to the exe (fallback `%APPDATA%/Mortui/` if that folder is read-only); test and presentation mode use an in-memory save. Started in slice 9 (best round, power hint counter), grown in slice 24 (settings, hints seen).
 - `core/paths.py`: the one place that knows where files are (source run, PyInstaller `sys._MEIPASS`, exe folder).
 - **No console in the exe:** a windowed exe has `sys.stdout` / `sys.stderr` = `None`, so `main.py` redirects them to `dev/logs/stdout.log` (or `os.devnull`) before anything prints.
 - **Headless:** `--hidden` sets `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`; `audio.py` survives a failed `pygame.mixer.init()`.
@@ -333,7 +333,7 @@ Each slice lists:
 
 ### Slice 7 ★ — Rounds: first playable
 - **Read:** doc 04 §1–§5, §8, §10, §11; `design/04-rounds-list.py`; doc 11 §2; doc 13 §5.4, §12, §13.3.
-- **Adds:** `balance.ROUNDS` loaded from `design/04-rounds-list.py` (+ `SCALING_TIERS`, `SPAWN`, round globals, `STANDIN_BOSS_WAVE_INTERVAL`) with **all load checks** of doc 04 §8; the round director (3 s grace, waves, timer / early start, round end rule incl. closets, 10 s break, leave-one-alive); wave planning (`counts` split with the fitting rule, `custom_waves`); eligibility (walking distance ≤ 60 from a current field, fallback 3); selection (3 core + weighted extras, 6 max, never more than creatures); dealing (shuffle with the `spawn` stream, laps, closest first); per-barricade queues, `spawn_interval`, closet slots, `MAX_ALIVE` hold-back and re-dealing; tiers + Easy / Hard; **stand-ins** for every creature not built and for both bosses (§2.6). Bat packs, shields and Max Ammo are logged as "later" until slices 14–15. **Round report** in `dev.validate` (every round expanded per difficulty, kill coins vs doc 11 §2).
+- **Adds:** `balance.ROUNDS` loaded from `design/04-rounds-list.py` (+ `SCALING_TIERS`, `SPAWN`, round globals, `STANDIN_BOSS_WAVE_INTERVAL`) with **all load checks** of doc 04 §8; the round director (3 s grace, waves, timer / early start, round end rule incl. closets, 10 s break, leave-one-alive); wave planning (`counts` split with the fitting rule, `custom_waves`); eligibility (walking distance ≤ 60 from a current field, fallback 3); selection (3 core + weighted extras, 6 max, never more than creatures); dealing (shuffle with the `spawn` stream, laps, closest first); per-barricade queues, `spawn_interval`, closet slots, `MAX_ALIVE` hold-back and re-dealing; tiers + Easy / Hard; **stand-ins** for every creature not built and for both bosses (§2.6). Bat packs, shields and Max Ammo are logged as "later" until slices 13–14. **Round report** in `dev.validate` (every round expanded per difficulty, kill coins vs doc 11 §2).
 - **Files:** `systems/{rounds,spawner}.py`, `balance.py`, `dev/validate.py`.
 - **Balance:** `ROUNDS`, `SPAWN`, `SCALING`.
 - **Test mode:** `round`, `rounds pause|resume`, `nextwave`, `skipbreak`, `endround`, `maxalive`, `plan [n]`, **`autokill on|off`** (every creature that leaves its closet is killed through the real damage path; a test tool, not a bot); `round` panel; `spawns` overlay; scenarios **`r1_basic`**, `cap26` (now through a real round), `rounds_sim` (`god`, `autokill on`, `round 1`).
@@ -343,7 +343,7 @@ Each slice lists:
 
 ### Slice 8 ★ — Doors, armor & room visibility
 - **Read:** doc 02 §3, §6 (armor), §8; doc 12 A7, B5 (Door, Ballroom gate, Armor stand); doc 12b §4, §7; doc 11 §4.1, §4.4.
-- **Adds:** doors (tier prices, buy with E, open from either side, stay open, open animation, map state turns the footprint into floor, unlock room → barricades eligible, new map revision → flow rebuild); gates as closed walls (opening logic in slice 23); the **tile → rooms table** (§2.3); room visibility (visible = current + open neighbors, locked neighbor = very dark tease, else dark; creatures hidden in dark rooms by their tile's rooms, closet occupants by their barricade's room; fades); armor stations (8, prices from points + strong tax, strong replaces weak, "Already wearing better"); interaction priority (closest), press-only E, refusals ("Not enough coins").
+- **Adds:** doors (tier prices, buy with E, open from either side, stay open, open animation, map state turns the footprint into floor, unlock room → barricades eligible, new map revision → flow rebuild); gates as closed walls (opening logic in slice 22); the **tile → rooms table** (§2.3); room visibility (visible = current + open neighbors, locked neighbor = very dark tease, else dark; creatures hidden in dark rooms by their tile's rooms, closet occupants by their barricade's room; fades); armor stations (8, prices from points + strong tax, strong replaces weak, "Already wearing better"); interaction priority (closest), press-only E, refusals ("Not enough coins").
 - **Files:** `systems/doors.py`, `systems/economy.py` (armor prices), `world/{mapstate,visibility}.py`, `render/lighting.py` (darkness part, 32-bit surfaces), `ui/prompts.py`.
 - **Balance:** `MAP` (door prices), `ARMOR` prices, `VISUALS` (`ROOM_FADE_TIME`, darkness levels).
 - **Test mode:** `door`, `gate`, `reveal`, `seen`; `rooms` overlay.
@@ -353,7 +353,7 @@ Each slice lists:
 
 ### Slice 9 ★ — HUD, game flow & minimal save
 - **Read:** doc 12 C1, C2, C5, C6, D2, D3, D5; doc 02 §8; doc 06 §5 (moving chest icon); doc 12b §6.
-- **Adds:** HUD: round numeral (Roman, title font), coins + merged gains, hearts (broken chunks, up to 7) and shields, weapon boxes + ammo text + holstered reload bar, crosshair ring (reload / melee cooldown), minimap (top-right, north-up, arrow, room name, tints, locked gray, seen icons), Tab full map, message queue (round banner, announcements, refusals); **"seen" tracking** (on screen in a visible room) kept separate from **announced positions** (the moving chest, slice 18), so the map can show an announced icon in an unseen room; basic flow: a **start screen** (Play Easy · Play Hard · Quit) → match → death or **victory** ("Mortuus es" / gold "Vicisti") → stats (round, kills, coins earned / spent, time, favorite weapon) → Play again; pause menu (Resume · Quit match); **minimal `save.json`** (best round per difficulty, power hint counter).
+- **Adds:** HUD: round numeral (Roman, title font), coins + merged gains, hearts (broken chunks, up to 7) and shields, weapon boxes + ammo text + holstered reload bar, crosshair ring (reload / melee cooldown), minimap (top-right, north-up, arrow, room name, tints, locked gray, seen icons), Tab full map, message queue (round banner, announcements, refusals); **"seen" tracking** (on screen in a visible room) kept separate from **announced positions** (the moving chest, slice 17), so the map can show an announced icon in an unseen room; basic flow: a **start screen** (Play Easy · Play Hard · Quit) → match → death or **victory** ("Mortuus es" / gold "Vicisti") → stats (round, kills, coins earned / spent, time, favorite weapon) → Play again; pause menu (Resume · Quit match); **minimal `save.json`** (best round per difficulty, power hint counter).
 - **Files:** `ui/{hud,minimap,messages,widgets}.py`, `ui/menus/{start,pause}.py`, `scenes/{start,match,stats}.py`, `core/save.py`.
 - **Balance:** `VISUALS` (HUD sizes, fonts, `COIN_POPUP_MERGE_TIME`, `ROUND_BANNER_TIME`, death values).
 - **Test mode:** `screen death|victory|stats|menu`; scenario `hud_extremes` (the parts that exist).
@@ -383,7 +383,7 @@ Each slice lists:
 
 ### Slice 12 ★ — Room look & lighting
 - **Read:** doc 12 A4–A6, B6 (Room tints, floors), B7 (Mood details).
-- **Adds:** floor materials per room; base lighting: power-off level, Garden moonlight (not affected by power), vignette, light glows; a **`light` object type** in `mapdata.py` + editor (kind: chandelier / lamp / candle, §9 #9), proposed per room by script and checked by the user; dynamic power-on overlays (lit lights, the Alchemy Lab's amber circuits drawn on top of the chunks, not baked); mood details (dust in lamp light, candle flicker, Garden fireflies); `power on|off` switches the look only for now (the real power arrives in slice 19).
+- **Adds:** floor materials per room; base lighting: power-off level, Garden moonlight (not affected by power), vignette, light glows; a **`light` object type** in `mapdata.py` + editor (kind: chandelier / lamp / candle, §9 #9), proposed per room by script and checked by the user; dynamic power-on overlays (lit lights, the Alchemy Lab's amber circuits drawn on top of the chunks, not baked); mood details (dust in lamp light, candle flicker, Garden fireflies); `power on|off` switches the look only for now (the real power arrives in slice 18).
 - **Files:** `render/{mapbake,lighting}.py`, `mortui/mapdata.py`, `map_editor.py`, `maps/mansion_final.json`, `tools/propose_lights.py`.
 - **Balance:** `VISUALS` (light levels, vignette, mood particles).
 - **Test mode:** `power on|off` (look only for now); scenario `tour` (power on / off).
@@ -391,37 +391,27 @@ Each slice lists:
 - **Done when:** `tour` shows every room's floor and tint, the Garden is moonlit, and toggling the look between off and on is visible but small (doc 12 A6); `perf_fullmap` frame time is still within budget with lighting on.
 - **How to check:** `tour` with `power off`, then `power on`.
 
-### Slice 13 ★ — Presentation mode
-- **Read:** doc 00 §17 (Presentation mode); doc 13 §15; this plan §2.1 (dev layer), §2.5.
-- **Adds:** `dev/presentation.py` (ordered parts: scenario id + caption + optional script), **loaded from file by path like `balance.py`**; presentation-only commands (`cam pan`, `wait`, `say`); → / PageDown, ← / PageUp, Backspace reset; chapter tag (hideable); god mode + fixed seed from the scenario; the dev layer on while presenting (console for the "behind the scenes" part, F10-style clean view by default, in-memory save); a **Presentation** entry on the start screen; `--presentation [part]` for rehearsing; first parts for what exists (title, movement & combat, barricades & repair, doors & coins, behind the scenes). **Every later ★ slice appends its part** (it's in their Test mode line).
-- **Files:** `scenes/presentation.py`, `dev/presentation.py`, `dev/scenarios.py`, `ui/menus/start.py`.
-- **Balance:** `DEV` (presentation values).
-- **Test mode:** `--presentation`.
-- **pytest / validate:** every part's scenario id exists and every script line is a valid command.
-- **Done when:** all parts load from scratch in order and backwards, with no leftovers between parts; in the exe, swapping two parts and changing a caption in `dev/presentation.py` next to `Mortui.exe` shows up after a restart, without rebuilding.
-- **How to check:** start Presentation from the start screen and click through it with the arrow keys (or a clicker).
-
-### Slice 14 ★ — Spiders, Skeleton, Energy Shield, Max Ammo
+### Slice 13 ★ — Spiders, Skeleton, Energy Shield, Max Ammo
 - **Read:** doc 03 §2 (Spiders, Skeleton), §3, §5; doc 04 §6, §7; doc 05 §2 (Energy Shield); doc 12 B3 (Spiders, Skeleton), B5 (Max Ammo, Cobweb).
 - **Adds:** Spider, Web Spider (web patches slow the player), Translucent Spider (alpha + flash on hit); Skeleton (follows the field until in range **and** in line of sight, wind-up, fast non-homing bone, 20-tile flight, purple shot); enemy projectile system; player slow status (strongest wins); **Energy Shield modifier** (per-round count, random owners, absorbs one hit, shotgun rule hook, 0 coins, blocks knockback / interrupt, cyan bubble); **Max Ammo** (carrier choice, drop rules, 30 s, blink, pickup fills every gun, minimap icon, "Max Ammo!").
 - **Files:** `creatures/{spider,skeleton}.py`, `weapons/projectiles.py` (enemy part), `systems/{status,pickups}.py`.
 - **Balance:** `ENEMIES` constants (webs, translucent, projectile speeds), `MAX_AMMO`.
-- **Test mode:** `spawn … shield`, `spawn … maxammo`; scenario `shield_matrix` (pistol part); presentation part "enemy lineup" (what exists).
+- **Test mode:** `spawn … shield`, `spawn … maxammo`; scenario `shield_matrix` (pistol part).
 - **pytest / validate:** shield owner choice respects eligibility and counts; Max Ammo carrier never a Bat / Bomber / dropped Baby and always wave 2+.
 - **Done when:** rounds **3, 5 and 6** play with only real creatures; a shielded zombie takes one free hit and pays 0 for it; Max Ammo drops on rounds 3 and 6.
 - **How to check:** `round 3`, `round 5`; `shield_matrix`; `spawn skeleton 3` and strafe its shots.
 
-### Slice 15 ★ — Bombers, Bats & Tank
+### Slice 14 ★ — Bombers, Bats & Tank
 - **Read:** doc 03 §2 (Bombers, Bats, Tank); doc 04 §3.3 (bat packs); doc 12 B3 (these creatures), B7 (enemy explosions).
 - **Adds:** Bomb Skeleton + Volatile (trigger range, 0.3 s fuse while chasing, knife cancels, blast with line of sight, friendly damage + knockback, Volatile death blast); Bat + Zigzag Bat (flying field §2.7, pass over `+`, zigzag offset, 1-tile exit); **bat packs** (split, whole pack per barricade, queueing, `BAT_PACK_GAP`); Tank (rig, armor pierce, heavy knockback resistance, fast planks). Rounds 1–9 now use only real creatures.
 - **Files:** `creatures/{bomber,bat,tank}.py`, `world/flowfield.py` (flying), `systems/spawner.py` (packs).
 - **Balance:** `ENEMIES` (bomb, zigzag), `SPAWN` (`BAT_PACK_SIZE`, `BAT_PACK_GAP`).
-- **Test mode:** `flow fly` overlay; scenarios `bombers` (knife part; Hammer and Saber join in slice 17), `bats_deadend_r13h`, `stress150`; `lineup` grows.
+- **Test mode:** `flow fly` overlay; scenarios `bombers` (knife part; Hammer and Saber join in slice 16), `bats_deadend_r13h`, `stress150`; `lineup` grows.
 - **pytest:** bat pack split (20 → 10+10, 23 → 8+8+7), packs queue when there are more packs than barricades.
 - **Done when:** the knife cancels a fuse; bats cross tables but not walls; **`bats_deadend_r13h` (cap 45) keeps 60 FPS** and `perf_fullmap` with bats stays in budget (numbers in the notes).
 - **How to check:** `bombers`; `round 8`; `bats_deadend_r13h` with F2.
 
-### Slice 16 ★ — Shotgun, Sniper, Rifle, Rainbow Rifle
+### Slice 15 ★ — Shotgun, Sniper, Rifle, Rainbow Rifle
 - **Read:** doc 05 §2, §5 (these 4 guns); doc 01 §7 (slots, wheel); doc 12 B2.
 - **Adds:** mouse-wheel cycling and the full slot / swap rules; Shotgun (fixed fan, per-pellet knockback, overkill pass-through, shield rule), Sniper (pierce 1, shield counts toward pierce), Rifle, Rainbow Rifle (burst, stop on sprint / empty, longer reload); icons + held sprites + shot looks.
 - **Files:** `weapons/hitscan.py`, `systems/player.py` (slots), `ui/hud.py`.
@@ -431,7 +421,7 @@ Each slice lists:
 - **Done when:** each gun's lane **burst** number matches doc 05 §5.2 within 5%, and the shotgun distance table (doc 05 §5.2) holds.
 - **How to check:** `lane` with each gun; swap spam Sniper + Shotgun.
 
-### Slice 17 ★ — Ray Gun, Laser Pistol, Hammer, Red Light Saber
+### Slice 16 ★ — Ray Gun, Laser Pistol, Hammer, Red Light Saber
 - **Read:** doc 05 §3 (Ray, Laser), §4, §5 (these weapons); doc 12 B2, C5 (heat bar, kJ).
 - **Adds:** Ray Gun (unlimited range + pierce, beam look), Laser Pistol (heat in shots, cool delay / rate, overheat lock, cools while holstered, heat bar HUD), Hammer, Red Light Saber (battery in kJ, hilt bash when empty, no wind-up cancel, Max Ammo recharges); icons, held sprites, shot looks.
 - **Files:** `weapons/{hitscan,melee,laser}.py`, `ui/hud.py`.
@@ -441,17 +431,17 @@ Each slice lists:
 - **Done when:** lane **burst** numbers match doc 05 §5.2 (laser 189 over its 7 shots; overheat checked separately) and melee matches §5.3; the Saber doesn't cancel a fuse.
 - **How to check:** `lane` with each weapon; overheat the laser; `battery 1` and swing twice.
 
-### Slice 18 ★ — Lucky chest
+### Slice 17 ★ — Lucky chest
 - **Read:** doc 06 (all); doc 12 B5 (Lucky chest), C4; doc 12b §4, §7.
 - **Adds:** pausing centered menu framework (C4 look, dim, fade, mouse + number keys, Esc / E close); the chest (active chest at start, locked-chest message, 4 options with prices and greyed weapons, Eliminate / Pick / Exact selection grid, roll in the world: 3 s cycle / Exact instant, 20 s wait with ring + flicker, E take / F dispose, take rules incl. "Hold a gun to replace it", uses, the move rules incl. first move ≤ 1 locked door, move message + **announced** map icon); small-pool guards (§2.6).
 - **Files:** `systems/chest.py`, `ui/menus/chest.py`, `ui/widgets.py`.
 - **Balance:** `LUCKY_CHEST`.
-- **Test mode:** `chest active|uses|next|last|expire`; scenario `chest_cycle`; presentation part "lucky chest".
+- **Test mode:** `chest active|uses|next|last|expire`; scenario `chest_cycle`.
 - **pytest:** pool exclusions (owned, last rolled for random rolls only), Eliminate / Pick / Exact odds, small-pool guards (a refused roll keeps coins and uses), first-move room set (doc 06 §5 example).
 - **Done when:** every option works and pays the right price; a rolled weapon expires after 20 s; the chest moves after 3 uses to a legal room and its icon shows there even if that room is unseen, while other stations in that room stay hidden.
 - **How to check:** `chest_cycle`: try all 4 options, take, dispose, let one expire, watch it move.
 
-### Slice 19 ★ — Power switch & first tasks
+### Slice 18 ★ — Power switch & first tasks
 - **Read:** doc 07 §1, §5, §6; doc 08 §1–§3, §6; doc 12 A6 (power-on), B5 (Power switch); doc 12b §6.
 - **Adds:** power room chosen with the `setup` stream (other spots empty floor); power menu (pausing: offer of 3 kept until paid, pay on Start, 3 attempts, Try again, close after the 3rd failure, new offer never the same 3); task framework (instruction screen with real numbers, Ready, task clock, time bar, hearts, attempt X/3, solution on fail, Esc → pause menu freezes the task clock); tasks **Quick Math** and **Timing Bar** (Easy + Hard; the offer shows what is built, §2.6); power on: lights flicker on room by room from the switch (~1.5 s), message, sound; the power state later slices read.
 - **Files:** `systems/power.py`, `tasks/{base,quick_math,timing_bar}.py`, `ui/menus/power.py`, `render/lighting.py`.
@@ -461,19 +451,19 @@ Each slice lists:
 - **Done when:** paying, failing 3 times, being refused a second payment without coins, getting coins and paying again, and winning all work as doc 07 §5 says; the task clock stops under the pause menu.
 - **How to check:** `power_flow` (875 coins): open the menu, close it (same offer), start, fail three times; try again (refused), `coins +875`, pay again, win, watch the lights.
 
-### Slice 20 ★ — Clue note & two more tasks
+### Slice 19 ★ — Clue note & two more tasks
 - **Read:** doc 07 §2–§4; doc 07-power-clues (header + one room); doc 02 §6 (Clue notes); doc 08 §4, §11; doc 12 B5 (Clue note), C1; doc 12b §5–§6.
 - **Adds:** `tools/extract_clues.py` → `mortui/data/clues.py` (93 clues, display rules: capitalized first-letter sentences, numbers only); clue placement (33% Music Room / 67% Dining or Trophy, the other note disappears when the first of the two rooms opens); reveal within 7 tiles + line of sight (`#` and `O` block), fade in / out, E picks up, clue panel (C toggles, header with the 3 rooms), clue next to the Tab map; the **round-1 rumor** (first 2 matches, counter in `save.json`, dismissed with E / click); tasks **Aim Test** and **Signal Conflict** (Easy + Hard), so the full offer rule now applies.
 - **Files:** `systems/clue.py`, `tools/extract_clues.py`, `mortui/data/clues.py`, `ui/{hud,minimap}.py`, `tasks/{aim_test,signal_conflict}.py`.
 - **Balance:** `POWER` (clue values), `TASKS` (these 2).
-- **Test mode:** `clue <id>`, `clue spot`, `clue give`, `clue browse`, `hint reset`; `clue` overlay; scenario `clue_branch`; presentation part "clue + power task + lights on".
+- **Test mode:** `clue <id>`, `clue spot`, `clue give`, `clue browse`, `hint reset`; `clue` overlay; scenario `clue_branch`.
 - **pytest / validate:** extractor finds 31 clues per room with unique ids; branch rule (Dining first → Trophy note gone); Aim Test and Signal Conflict generators × 1,000.
 - **Done when:** `clue browse` shows all 93 readable in the real panel (no overflow); the note is invisible behind a bookshelf at 5 tiles; the rumor shows in the first 2 normal matches across relaunches and not in the 3rd, and test-mode matches don't count.
 - **How to check:** `clue_branch`; `clue browse`; solve one clue with the Tab map; `task aim_test hard`, `task signal_conflict`; start three normal matches.
 
-### Slice 21 ★ — Side panels & simple perks
+### Slice 20 ★ — Side panels & simple perks
 - **Read:** doc 09 §1–§3 (Quick Fire, Speed, More HP, Golden Bullets, Slow Bullets, +1 Perk Slot, Fast Hands, Barricadman), §5; doc 05 §2 (Slow, Speed bonuses); doc 10 §1; doc 12 B5 (Perk station), B7 (buying a perk), C3; doc 12b §3.
-- **Adds:** non-pausing side-panel framework (left side, move but not shoot, 1 / 2 / 3 / Q select inside, E buys on key-down, walking away + margin closes, Esc closes); perk stations (needs power, owned, price red, "Coming soon" for unbuilt perks); 3 slots + replace screen; the 8 simple perks; creature **slow** in `systems/status.py` (strongest wins; stun and damage over time come in slice 22); speed bonus system with caps; HUD perk icons in buy order; tonic drink animation.
+- **Adds:** non-pausing side-panel framework (left side, move but not shoot, 1 / 2 / 3 / Q select inside, E buys on key-down, walking away + margin closes, Esc closes); perk stations (needs power, owned, price red, "Coming soon" for unbuilt perks); 3 slots + replace screen; the 8 simple perks; creature **slow** in `systems/status.py` (strongest wins; stun and damage over time come in slice 21); speed bonus system with caps; HUD perk icons in buy order; tonic drink animation.
 - **Files:** `systems/{perks,status}.py`, `ui/panels.py`, `ui/menus/perk.py`, `assets/svg/perk_*.svg`.
 - **Balance:** `PERKS`.
 - **Test mode:** `perk <key>`, `perk remove`, `golden next`, `cooldowns reset`; `match` panel (Golden bag).
@@ -481,9 +471,9 @@ Each slice lists:
 - **Done when:** each of the 8 perks visibly does its thing in the `player` / `weapons` panels; walking away closes the panel without buying.
 - **How to check:** `power on`, `coins 20000`, buy each perk; fill the slots and replace one.
 
-### Slice 22 ★ — Upgrade Machine
+### Slice 21 ★ — Upgrade Machine
 - **Read:** doc 05 §2 (status effects), §6.1–§6.2, §6.3 (Pistol, Knife), §6.5; doc 10 §2; doc 11 §4.5; doc 12 B5 (Upgrade Machine); doc 12b §2.
-- **Adds:** Upgrade Machine side panel (weapon list with keys, 3-square track with arrows, bought / next / locked, MAX), prices per weapon (base × mult, rounded to 25), buying refills the weapon; **general upgrades for every weapon** (data-driven from the tables); stun and damage over time in `systems/status.py`; Pistol U2 / U3 (double barrel) and Knife U2 / U3 (light feet, stab + bleed); upgrade texts, with general-only text for unbuilt uniques (§2.6); presentation part "perks & upgrades".
+- **Adds:** Upgrade Machine side panel (weapon list with keys, 3-square track with arrows, bought / next / locked, MAX), prices per weapon (base × mult, rounded to 25), buying refills the weapon; **general upgrades for every weapon** (data-driven from the tables); stun and damage over time in `systems/status.py`; Pistol U2 / U3 (double barrel) and Knife U2 / U3 (light feet, stab + bleed); upgrade texts, with general-only text for unbuilt uniques (§2.6).
 - **Files:** `systems/{machines,status}.py`, `ui/menus/upgrade.py`, `weapons/*` (upgrade hooks), `mortui/data/texts.py`.
 - **Balance:** `WEAPONS[*]["upgrades"]`, `UPGRADE_*`, `MACHINES`.
 - **Test mode:** `weapon <key> u0-u3`, `melee <key> u0-u3`; scenario `r6_package`.
@@ -491,39 +481,46 @@ Each slice lists:
 - **Done when:** `r6_package` can buy 3 doors + power + 1 roll + 2 weak armor for real; Pistol U3 fires 2 full bullets per shot; an unbuilt unique shows general-only text.
 - **How to check:** `r6_package`; then `coins 10000` and upgrade the Pistol and Knife to U3 at the Kitchen.
 
-### Slice 23 ★ — Round 10 boss
+### Slice 22 ★ — Round 10 boss
 - **Read:** doc 04 §9 (hooks), §9.1; doc 02 §3 (gates); doc 12 B4 (Spider Queen), B5 (gate); doc 13 §13.11; doc 12b §6; this plan §2.7 (big-body field).
 - **Adds:** gates (`round_10` opens at round 10 start with the message; `after_boss` rule); waiting until the player is 3 tiles in; lock-in (both gates slam); the **Spider Queen**: drop entrance, 4 phases with HP lock + 2 s invulnerable summon, brood spawn spots (rules of §9.1) with egg sacs, `allowed_rooms = {"b"}` for barricades, web shot (slow + web patch) and bite, ranged / melee mode by brood count, no-hug bite, Max Ammo at phase 3, boss health bar, gray shimmer under the HP lock; boss death (gates rule, brood stays); no spiders after round 10; clearance map + big-body field; "Heaven is closed" hook for slice 35; boss `armor_pierce` from `balance` (§9 #6).
 - **Files:** `bosses/queen.py`, `systems/{rounds,doors}.py`, `world/flowfield.py` (big body), `ui/hud.py` (boss bar).
 - **Balance:** `BOSSES` (queen), round 10 values.
-- **Test mode:** `boss phase|hp|attack`; `boss` panel and overlay; scenarios `r10_gate`, `r10_phase3`; presentation part "round 10 boss".
+- **Test mode:** `boss phase|hp|attack`; `boss` panel and overlay; scenarios `r10_gate`, `r10_phase3`.
 - **pytest:** HP lock (damage can't skip a phase line), brood spot rules on a small grid, big-body field never empty with the player flush against a wall or pillar.
 - **Done when:** round 10 can be won on Easy with the built weapons; the queen never wedges between the pillars; the Library gate stays shut while the Library is locked.
 - **How to check:** `r10_gate` (walk in, gates close); `r10_phase3`; `round 10` with a decent loadout.
 
-### Slice 24 ★ — Specialis Machine & Rota Fortunae
+### Slice 23 ★ — Specialis Machine & Rota Fortunae
 - **Read:** doc 10 §3–§5; doc 12 B5 (Specialis, Rota), C1; doc 12b §6–§7.
 - **Adds:** Specialis panel (Ammo refill: every gun, saber battery, charges; Dragon's Wrath: kills within 12 tiles incl. closets, ignores shields, no coins, not bosses, 1 per round, fire ring); Rota Fortunae panel (wheel, color, bet steps / Max, Spin pays and closes), corner wheel panel + spinning machine sprite, result pop-up, one spin at a time, result counts anywhere; fair-odds load check; the **round-8 rumor**.
 - **Files:** `systems/{machines,gamble}.py`, `ui/menus/{specialis,rota}.py`.
 - **Balance:** `MACHINES`.
-- **Test mode:** `gamble next`, `cooldowns reset`; presentation part "Rota Fortunae".
+- **Test mode:** `gamble next`, `cooldowns reset`.
 - **pytest / validate:** fair odds (chance × payout = 1 for every wheel / color), Max bet (coins rounded down to 10, capped), Wrath target list (hitbox touching the radius, closets included, bosses excluded).
 - **Done when:** a spin pays out while you're in another room; Wrath can't be bought twice in a round; the round-8 rumor shows when round 8 ends.
 - **How to check:** `power on`, `coins 10000`, `tp alchemy`, spin both wheels; `gate all open`, `tp ballroom`, buy Wrath near a crowd.
 
-### Slice 25 ★ — Main menu & settings
+### Slice 24 ★ — Main menu & settings
 - **Read:** doc 12 D1, D4, D5; doc 00 §14 (menus).
-- **Adds:** main menu replacing the start screen (title, Play → Easy / Hard, Presentation, Settings, Controls, Quit; background: the dim Music Room view with a slow drift, using the normal renderer); settings (3 volumes, window / fullscreen, hints, shake, FPS) applied at once and saved; controls page; pause menu gets Settings; "New best!" on the stats screen; `save.json` grows (settings, hints seen).
+- **Adds:** main menu replacing the start screen (title, Play → Easy / Hard, Settings, Controls, Quit (slice 25 adds Presentation); background: the dim Music Room view with a slow drift, using the normal renderer); settings (3 volumes, window / fullscreen, hints, shake, FPS) applied at once and saved; controls page; pause menu gets Settings; "New best!" on the stats screen; `save.json` grows (settings, hints seen).
 - **Files:** `scenes/main_menu.py`, `ui/menus/{settings,main}.py`, `core/save.py`.
 - **Balance:** `VISUALS` (menu values).
 - **Test mode:** `save show|set|reset`, `screen menu`.
 - **pytest:** save round-trip with settings; older saves gain the new fields.
-- **Done when:** settings survive a restart; fullscreen toggles cleanly; Presentation still starts from the menu.
+- **Done when:** settings survive a restart; fullscreen toggles cleanly.
 - **How to check:** change the volume and fullscreen, quit, start again; beat your best round and see "New best!".
+
+### Slice 25 ★ — Presentation mode (discuss first, then build)
+- **Start with a talk, not code.** This is the last slice before the class presentation. The thread first asks the user what they want to show, in what form, and how they want to move between parts, using doc 00 §17 and doc 13 §15 as **ideas only**, plus the scenarios that exist by now (`dev/scenarios.py`). It writes the agreed design into this slice's section, the user confirms, and only then it builds.
+- **Fixed by the plan:** the presentation uses the same scenarios, commands and dev layer as test mode (§2.1, §9 #8), so it needs no new game code; the parts live in an editable file next to the exe (`dev/presentation.py`, loaded by path like `balance.py`, §2.5), so the talk can be changed the night before without rebuilding; god mode + fixed seed per part; an in-memory save; started from the main menu, plus `--presentation` for rehearsing.
+- **Not fixed:** the parts, their order (there may be no fixed order at all, e.g. a part picker), the keys, captions, scripts and the look. Decided in the talk.
+- **Done when:** what was agreed works from the main menu and in the exe; editing `dev/presentation.py` next to `Mortui.exe` shows up after a restart; every part loads from scratch with no leftovers from the part before.
+- **How to check:** as agreed in the talk; at least: start Presentation from the main menu and go through every part, in a different order than written.
 
 ### Slice 26 ★ — Class build (submission 1)
 - **Read:** doc 00 §17–§19; this plan §7 (R3).
-- **Adds:** final `tools/build_exe.py` (onedir, icon, version, windowed, test mode only with `--test`), a short `README.txt` (how to start, controls), zip of `dist/Mortui/`; the presentation parts finished and in order (doc 00 §17 draft, with what is built); test on **another Windows PC (or a clean virtual machine) without Python**; fix path / font / SVG / save / audio issues; the user rehearses and records the **backup video**.
+- **Adds:** final `tools/build_exe.py` (onedir, icon, version, windowed, test mode only with `--test`), a short `README.txt` (how to start, controls), zip of `dist/Mortui/`; the presentation from slice 25 working in the exe; test on **another Windows PC (or a clean virtual machine) without Python**; fix path / font / SVG / save / audio issues; the user rehearses and records the **backup video**.
 - **Done when:** the zip unpacks and runs on the other PC: a full match (won by the stand-in round 20 if the blob isn't built), the presentation, settings saved; the status notes list the exe size and anything odd.
 - **How to check:** copy the zip to the other PC, play a round, run the whole presentation.
 
@@ -533,23 +530,23 @@ Short rows. The first commit of each expands its row into the full template (§1
 
 | # | Slice | Needs | Read | Adds | Scenario / check |
 |---|---|---|---|---|---|
-| 27 | Upgrades A | 22 | doc 05 §6.3–§6.5 | Unique U2 / U3: Shotgun (+2 pellets, glancing stun), Sniper (pierce 3, headshot crit + "CRIT"), Rifle (faster, lone target), Rainbow (slow / speed trails) | `lane` at `u2` / `u3`; pytest: crit zone, lone-target bonus |
-| 28 | Upgrades B | 22 | doc 05 §6.3–§6.5 | Ray Gun (rear shot), Laser (heat damage, heat speed), Hammer (360°, stun), Saber (block, reflect) | `lane`; reflect a Skeleton bone |
-| 29 | Poison Zombie & Splasher | 14 | doc 03 §2, §4; doc 12 B3 | Poison (DoT on the player, regen reset, no i-frames, refresh), Splasher (14-tile flask, splash on wall / max range, player only) | rounds 11 and 14 |
-| 30 | Carrier / Baby & Hound | 14 | doc 03 §2; doc 12 B3 | Carrier drops a Baby (cap-free, 1-tile exit, no shield); Hound (pounce, latch cap 3, drain, slow by count, circling, re-latch cooldown, knife detaches) | `hounds5`, `closet_lab`; rounds 15–17 |
-| 31 | Pulse Cannon | 22 | doc 05 §3, §6 | Swept projectiles; 7 points cut by walls, widening, pierce cap, charge U2, recall U3 | `lane`; pytest: point cut-off |
+| 27 | Upgrades A | 21 | doc 05 §6.3–§6.5 | Unique U2 / U3: Shotgun (+2 pellets, glancing stun), Sniper (pierce 3, headshot crit + "CRIT"), Rifle (faster, lone target), Rainbow (slow / speed trails) | `lane` at `u2` / `u3`; pytest: crit zone, lone-target bonus |
+| 28 | Upgrades B | 21 | doc 05 §6.3–§6.5 | Ray Gun (rear shot), Laser (heat damage, heat speed), Hammer (360°, stun), Saber (block, reflect) | `lane`; reflect a Skeleton bone |
+| 29 | Poison Zombie & Splasher | 13 | doc 03 §2, §4; doc 12 B3 | Poison (DoT on the player, regen reset, no i-frames, refresh), Splasher (14-tile flask, splash on wall / max range, player only) | rounds 11 and 14 |
+| 30 | Carrier / Baby & Hound | 13 | doc 03 §2; doc 12 B3 | Carrier drops a Baby (cap-free, 1-tile exit, no shield); Hound (pounce, latch cap 3, drain, slow by count, circling, re-latch cooldown, knife detaches) | `hounds5`, `closet_lab`; rounds 15–17 |
+| 31 | Pulse Cannon | 21 | doc 05 §3, §6 | Swept projectiles; 7 points cut by walls, widening, pierce cap, charge U2, recall U3 | `lane`; pytest: point cut-off |
 | 32 | Slime Gun | 31 | doc 05 §3, §6 | Bounces, damage per bounce, fire U2, spreading fire U3 | `lane`; pytest: bounce damage table |
 | 33 | Tech Charge | 31 | doc 05 §3, §6 | Throw, land, right-click detonate, LOS blast, self-damage, chain Volatile, mini charge U2, double blast U3, removal when replaced | `lane`, `shield_matrix` |
 | 34 | Robotic Boomerang | 31 | doc 05 §3, §6 | Throw / park / recall through walls, throw & catch timing, spin U2, vortex U3, removal when replaced | `lane` |
-| 35 | Hard perks | 21, 33, 34 | doc 09 §3.4, §3.8, §3.9, §3.11 | Energy Shield (player bubble, recharge ring), Heaven's TP (T, invuln, "Heaven is closed"), +1 Weapon Slot (slot 3, highest-slot loss), Sacrifice of Arms (gun choice, ×1.5, 3 → 1 case) | `slot_swap` (full version needs 33 and 34) |
-| 36 | Bob the Builder? | 21 | doc 09 §3.13; doc 04 §3.1 | Wall placement (snap, stop at walls, gaps), planks, weighted field + plain distance for spawns (§2.7), blocks shots and bats, **same opening as at barricades** (1 tile / 2 planks for 1-tile creatures, 4 planks for the others; §9 #5), bosses break it in one hit, no coins, 20 s life, 45 s cooldown | `bob_corridor`; pytest: placement on hand-made grids |
-| 37 | Tasks A | 20 | doc 08 §8, §9 | Color Sequence (patterns + tones, idle warning), Code Lock (Wordle hints, digit strip) | `task <name> hard`; 1,000-instance validate |
-| 38 | Tasks B | 20 | doc 08 §7, §10 | Box Count, Typing (30 sentences, charge bar) + `typing browse` | same |
-| 39 | Task C | 20 | doc 08 §5 | Integral (∫ drawing with limits, whole answers, double integral on Hard) | same |
-| 40 | Task D | 20 | doc 08 §12 | Relay Logic (layered gates, columns without crossings, TEST, lit wires) | same; pytest: re-roll rules |
-| 41 | Round 20 blob A | 23 | doc 04 §9.2; doc 12 B4 | Boss spot choice, ooze entrance, hunt on the big-body field, Line / Explosion / Pull (walking path) + parry, attack rules and fallbacks. **The normal round 20 keeps its stand-in ending**; the blob is reached through `r20_tunnel` only | `r20_tunnel` |
+| 35 | Hard perks | 20, 33, 34 | doc 09 §3.4, §3.8, §3.9, §3.11 | Energy Shield (player bubble, recharge ring), Heaven's TP (T, invuln, "Heaven is closed"), +1 Weapon Slot (slot 3, highest-slot loss), Sacrifice of Arms (gun choice, ×1.5, 3 → 1 case) | `slot_swap` (full version needs 33 and 34) |
+| 36 | Bob the Builder? | 20 | doc 09 §3.13; doc 04 §3.1 | Wall placement (snap, stop at walls, gaps), planks, weighted field + plain distance for spawns (§2.7), blocks shots and bats, **same opening as at barricades** (1 tile / 2 planks for 1-tile creatures, 4 planks for the others; §9 #5), bosses break it in one hit, no coins, 20 s life, 45 s cooldown | `bob_corridor`; pytest: placement on hand-made grids |
+| 37 | Tasks A | 19 | doc 08 §8, §9 | Color Sequence (patterns + tones, idle warning), Code Lock (Wordle hints, digit strip) | `task <name> hard`; 1,000-instance validate |
+| 38 | Tasks B | 19 | doc 08 §7, §10 | Box Count, Typing (30 sentences, charge bar) + `typing browse` | same |
+| 39 | Task C | 19 | doc 08 §5 | Integral (∫ drawing with limits, whole answers, double integral on Hard) | same |
+| 40 | Task D | 19 | doc 08 §12 | Relay Logic (layered gates, columns without crossings, TEST, lit wires) | same; pytest: re-roll rules |
+| 41 | Round 20 blob A | 22 | doc 04 §9.2; doc 12 B4 | Boss spot choice, ooze entrance, hunt on the big-body field, Line / Explosion / Pull (walking path) + parry, attack rules and fallbacks. **The normal round 20 keeps its stand-in ending**; the blob is reached through `r20_tunnel` only | `r20_tunnel` |
 | 42 | Round 20 blob B | 41 | doc 04 §9.2 | Split 1 at 75% (HP lock), split 2 at 25% (no HP lock, 10 s rule, skipping it allowed), 16 mini-blobs (3 kinds), crawl + fuse, kill-only fused HP, projected HP bar, event-started waves, **real victory** (everything dies with the blob, queued waves cleared). Switches round 20 to the real boss | `r20_split`: kill in the 10 s window, kill all 16 minis; win the game |
-| 43 | Menus & hints polish | 25 | doc 12 C6, D1; doc 12b §5 | Living main-menu background (zombie shambling past), first-time hints (once per save, setting) + `hints on|off`, `hud_extremes` complete, `text browse` | `hud_extremes`, fresh save |
+| 43 | Menus & hints polish | 24 | doc 12 C6, D1; doc 12b §5 | Living main-menu background (zombie shambling past), first-time hints (once per save, setting) + `hints on|off`, `hud_extremes` complete, `text browse` | `hud_extremes`, fresh save |
 | 44 ◆ | Feature freeze & final submission build | 29, 30, 41, 42 (+ whatever else is done) | doc 11 §3; doc 13 §14 | `r18_build`, balance pass on both difficulties (round report vs doc 11 §2), final presentation parts, final exe on another PC or a clean VM, won by killing the blob on Easy and Hard | full Easy and Hard runs |
 | 45 | Final art & sound | 26 | doc 00 §15–§16 | Model comparison on the 3 test assets in game, style lock, art pipeline script, PNG swaps in batches, sounds and music (`15-audio.md`) | `art png` vs `art svg`, `lineup`, `crowd` |
 
@@ -561,7 +558,7 @@ If the deadline is close, a good order toward the full game (slice 44) is: **30 
 
 | # | Risk | What the plan does |
 |---|---|---|
-| R1 | **Flow field cost**: a full BFS is ~19 ms in pure Python; two to three fields with bats and bosses | Budgeted, double-buffered rebuilds with root + revision tags, close-range direct steering, wave starts wait for a current field (§2.7). **Measured on the full map in slice 5** (`perf_fullmap`, wall-clock log) and again in slices 12, 15 and 23. Fallback: 2 × 2 coarse grid outside a per-tile window |
+| R1 | **Flow field cost**: a full BFS is ~19 ms in pure Python; two to three fields with bats and bosses | Budgeted, double-buffered rebuilds with root + revision tags, close-range direct steering, wave starts wait for a current field (§2.7). **Measured on the full map in slice 5** (`perf_fullmap`, wall-clock log) and again in slices 12, 14 and 22. Fallback: 2 × 2 coarse grid outside a per-tile window |
 | R2 | **Drawing cost**: up to 45 creatures made of parts, effects, lighting and room darkness | Chunked map, `fblits`, 5° rotation cache, quantized rig angles, darkness at tile resolution in a 32-bit surface smooth-scaled once, particle counts in `VISUALS`. Stress checks in slices 5 (`cap26`), 10 (`crowd`), 12 (`perf_fullmap` + lighting), 15 (`bats_deadend_r13h`); `stress150` for diagnosis |
 | R3 | **The build**: PyInstaller with Python 3.14, the SVG loader, fonts, paths, external `.py` data files, no stdout | **Exe in slice 0**, with `balance` / `dev` excluded and loaded from next to the exe, the stdout guard, rebuilt whenever an asset type or data file is added; real test on another PC in slice 26. Onedir (fewer antivirus false alarms) zipped. One `paths.py`. If SVGs fail inside the exe, `tools/rasterize_svgs.py`. Last fallback: `requirements.txt` + `py main.py` (doc 00 §18) |
 | R4 | **Scope**: 15 creatures, 2 bosses, 14 weapons × 3 upgrades, 10 tasks, 13 perks, 3 machines, menus | Presentation-critical slices first; **stand-ins** keep all 20 rounds and both difficulties playable from slice 7; everything is data in `balance.py`; slice 26 is a full submittable build before any nice-to-have |
@@ -651,7 +648,7 @@ Listed, not changed. The user decides; until then the plan uses the reading in *
 | 10 | Round 10 brood wording: "the brood does not die with it" (must be killed) and later "the brood dies with its queen" | doc 04 §9.1 | *No conflict in the rules: the second sentence means spiders never spawn again after round 10. Worth rewording* |
 | 11 | Small text slips: 12b's door prompt example says 750 (prices are 500 / 675 / 875 / 1,175); 00 says "15 spawnable", 03 says "14 + Baby"; 00 §3 still says the map is ~11k × 6.5k px (30 px tiles; it's 7,480 × 4,360 at 20 px); 12b says "Iron Helmet" but no doc names the armor pieces | docs 00, 03, 12b | *Prompts use the real price; armor names go in `data/texts.py` as "Iron …" (weak) / "Steel …" (strong)* |
 | 12 | "Can you buy a weak piece while owning the strong one?" is still open in doc 00, but 12b already answers it ("Already wearing better") | doc 00 open questions | *Not allowed* |
-| 13 | The power offer rule ("never the same 3") needs at least 4 tasks | doc 07 §5 | *Slices 19–20 build 4 tasks; in between, the rule is skipped and logged* |
+| 13 | The power offer rule ("never the same 3") needs at least 4 tasks | doc 07 §5 | *Slices 18–19 build 4 tasks; in between, the rule is skipped and logged* |
 
 ---
 
@@ -666,7 +663,7 @@ Three drafts were written independently (Claude, Neon, Astra; `design/scratch/`)
 | **Order of the middle** | Creatures → chest + weapons → power → perks → upgrade → boss | Doors → all weapons → all creatures → power → perks → machines → bosses | Feel → explore → waves → creatures → weapons → chest → power → stations → boss | **Claude's order**, because it follows the presentation's parts and keeps each slice playable; **Neon's point** that the chest needs enough weapons moved the weapons before the chest |
 | **Unique upgrades** | With the Upgrade Machine | All U2 / U3 nice-to-have | With each weapon | **Mix:** general upgrades for all + Pistol / Knife uniques are ★ (enough to show upgrades in class); the other uniques are nice-to-have, moving-weapon uniques come with their weapon |
 | **First tasks** | Quick Math, Timing Bar, Aim Test, Code Lock | + Color Sequence, Signal Conflict | + Integral | **Quick Math, Timing Bar, Aim Test, Signal Conflict:** the four with the least UI, and 4 is the minimum for the offer rule |
-| **Menus & save** | Late, nice-to-have | ★ | ★ (with submission) | **★ but basic**: a start screen + minimal save early (slice 9), the main menu and settings in slice 25; the living background and hints are polish (43) |
+| **Menus & save** | Late, nice-to-have | ★ | ★ (with submission) | **★ but basic**: a start screen + minimal save early (slice 9), the main menu and settings in slice 24; the living background and hints are polish (43) |
 | **Round 20 blob** | Nice-to-have | ★ | Needed for the full submission | **Nice-to-have for the class build, required for the final submission (◆ 44)**: the stand-in round 20 keeps the class build winnable |
 | **Moving weapons, hard perks, late creatures** | Nice-to-have | ★ | ★ | **Nice-to-have**, same reason; stand-ins and the chest's built-only pool keep the game whole |
 | **Prop tags** | Early (game feel) | Nice-to-have, late | With exploring | **★ (slice 11)**: the "shoot over it?" rule (doc 12 B6) and the room props are what make the mansion readable in class |
@@ -683,8 +680,8 @@ Two new delegates (Neon, Astra) reviewed the first version of this plan (`design
 - **Flow field cost** (Neon 1, Astra 9, 12): a full BFS is ~19 ms, so rebuilds are budgeted and double-buffered, tagged with root + revision, wave starts wait for a current field, close range steers directly, performance is measured on the full map; numpy dropped as a fallback (§2.7).
 - **Doors, gates and planks are `#` tiles; furniture, walls and closets have no room letter** (Astra 5, Neon 2): map state with dynamic tile kinds and a tile → rooms table (§2.3).
 - **Exe traps** (Neon 3, Astra 20): `balance` / `dev` excluded from the bundle and loaded from next to the exe, stdout guard, presentation parts tested editable in the exe.
-- **Presentation needs the dev layer** (Neon 3) and **presentation mode earlier** (Astra 3): commands and scenarios are always present, Presentation turns the dev layer on (§9 #8), presentation mode moved to slice 13 and each later ★ slice appends its part.
-- **The chest with 3 weapons** (Neon 4, Astra 7): 8 chest weapons are built first (slices 16–17), plus small-pool guards.
+- **Presentation needs the dev layer** (Neon 3) and **presentation mode earlier** (Astra 3): commands and scenarios are always present, Presentation turns the dev layer on (§9 #8), presentation mode moved earlier with each ★ slice appending its part. **Later reversed by the user:** presentation mode is designed with the user and built last, in slice 25, just before the class build (doc 13 §15 already said "later").
+- **The chest with 3 weapons** (Neon 4, Astra 7): 8 chest weapons are built first (slices 15–16), plus small-pool guards.
 - **Big-body field** (Neon 5): Chebyshev clearance ≥ 2, rooted at the nearest valid tile.
 - **Slices too big** (Neon 6, Astra 13): the old slice 1 split in two (1, 2), props split from lighting (11, 12), each moving weapon and the heavy tasks get their own slice; nice-to-have rows got **Needs** and are expanded to the full template by their first commit; mixed `O` / `+` props are one group.
 - **Stand-in bosses** (Neon 7, Astra 2, 6): `STANDIN_BOSS_WAVE_INTERVAL`, victory screen in slice 9, a pure director simulation + `autokill` replace the uncheckable "long run", round 20 keeps its stand-in until slice 42, only split 1 has an HP lock.

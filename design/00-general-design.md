@@ -473,7 +473,7 @@ Built **first**, alongside the first playable slice, and grown with every featur
 - **Automation:** run a scenario, take screenshots, quit, so results can be checked without playing by hand.
 
 ### Presentation mode
-For presenting the game in class. "Playable slides": an ordered list of **parts**, each one a scenario + a caption, and optionally a short script (camera pan, spawn a horde, open a menu). After that, you play live.
+For presenting the game in class. **Designed with the user right before the class presentation** (plan slice 25); everything below is a first idea, not a spec, and the parts don't need a fixed order. "Playable slides": an ordered list of **parts**, each one a scenario + a caption, and optionally a short script (camera pan, spawn a horde, open a menu). After that, you play live.
 - **→ / PageDown** next part, **← / PageUp** previous, **Backspace** resets the current part. Clickers send these keys.
 - Small chapter tag on screen (*"Part 3/9 · Enemies"*), can be hidden.
 - **God mode on by default**, fixed seed, so nothing goes wrong mid-sentence.
