@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Classic combat knife icon, side view. -->
+  <defs>
+    <linearGradient id="blade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3f5f7"/>
+      <stop offset="0.55" stop-color="#b5bcc4"/>
+      <stop offset="1" stop-color="#737a83"/>
+    </linearGradient>
+  </defs>
+  <rect x="18" y="50" width="76" height="24" rx="8" fill="#3a2a22" stroke="#140e0c" stroke-width="3"/>
+  <rect x="30" y="54" width="6" height="16" fill="#241912"/>
+  <rect x="48" y="54" width="6" height="16" fill="#241912"/>
+  <rect x="66" y="54" width="6" height="16" fill="#241912"/>
+  <rect x="92" y="38" width="12" height="48" rx="3" fill="#4a4f56" stroke="#140e0c" stroke-width="3"/>
+  <path d="M104 48 L190 48 Q214 52 226 64 L190 76 L104 76 Z" fill="url(#blade)" stroke="#2a2d31" stroke-width="3"/>
+  <path d="M110 54 L186 54" stroke="#ffffff" stroke-width="2" opacity="0.7"/>
+</svg>

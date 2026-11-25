@@ -8,6 +8,9 @@ Building a scene has no side effects: the app swaps it in, then opens the log an
 Slice 3: the player. Keys (WASD, Shift) and the mouse become the player's Intent before every game step;
 the camera follows the player and leans toward the mouse (`cam free` flies it again, the player then
 stands still); Shift + middle click teleports (test mode); the death screen; player sound hooks.
+Slice 4: weapons input (left click / hold, R, 1 / 2 / 3, Q, mouse wheel) through the plain functions of
+weapons/base.py; the crosshair + ammo HUD; shot effects and weapon / hit sound hooks from events.
+Gameplay presses are ignored while the game clock is paused (frozen), like movement.
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
 from mortui.systems import player as player_sys
 from mortui.ui.death import DeathScreen
+from mortui.ui.hud import Hud
+from mortui.weapons import base as weapons
 from mortui.world.mapstate import MapState
 from mortui.world.world import World
 
@@ -37,9 +42,13 @@ _UP = (pygame.K_w, pygame.K_UP)
 _DOWN = (pygame.K_s, pygame.K_DOWN)
 _FAST = (pygame.K_LSHIFT, pygame.K_RSHIFT)
 
-# Player sounds (placeholders arrive in slice 10). Played from events, never by the systems.
-SOUNDS = ("player_hurt", "player_death", "player_regen")
+# Sounds (placeholders arrive in slice 10). Played from events, never by the systems.
+SOUNDS = ("player_hurt", "player_death", "player_regen", "weapon_switch", "gun_empty", "hit_creature",
+          "kill_creature") + tuple(f"{k}_{s}" for k, w in balance.WEAPONS.items()
+                                   for s in (("shot", "reload", "reloaded") if w["type"] == "gun" else ("swing", "hit")))
 audio.register(*SOUNDS)
+
+_SLOT_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}
 
 
 class MatchScene(Scene):
@@ -66,12 +75,16 @@ class MatchScene(Scene):
         app.assets.font("title", balance.FONT_SIZE_DEATH)
         self.death = DeathScreen(app)
         app.add_menu_layer(self.death)
+        self.hud = Hud(app)
         loader.add_refresh_hook(self._on_reload)
-        app.events.subscribe(self._on_event, kinds=("hurt", "player"))
+        app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill"))
+        app.events.subscribe(self.renderer.effects.on_event, kinds=("weapon",))
 
     def _on_reload(self, changed: list[str]) -> None:
         """F5: values this scene copied at creation."""
         self.renderer.refresh(changed)
+        if "WEAPONS" in changed and self.world.player is not None:
+            weapons.refresh(self.world.player)
         if any(n in changed for n in ("CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX")):
             self.camera.set_zoom(self.camera.zoom)
 
@@ -83,6 +96,18 @@ class MatchScene(Scene):
             audio.play("player_death")
         elif ev.kind == "player" and ev.data.get("what") == "regen":
             audio.play("player_regen")
+        elif ev.kind == "weapon":
+            what, key = ev.data.get("what"), ev.data.get("weapon", "")
+            if what in ("shot", "reload", "reloaded", "swing"):
+                audio.play(f"{key}_{what}")
+            elif what == "switch":
+                audio.play("weapon_switch")
+            elif what == "dry":
+                audio.play("gun_empty")
+        elif ev.kind == "hit":
+            audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
+        elif ev.kind == "kill":
+            audio.play("kill_creature")
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
@@ -92,7 +117,9 @@ class MatchScene(Scene):
     def close(self) -> None:
         loader.remove_refresh_hook(self._on_reload)
         self.app.events.unsubscribe(self._on_event)
+        self.app.events.unsubscribe(self.renderer.effects.on_event)
         self.death.close()
+        self.hud.close()
 
     # ---- input -----------------------------------------------------------------------------------
     def handle_event(self, event) -> bool:
@@ -103,6 +130,31 @@ class MatchScene(Scene):
             for line in out:
                 self.app.dev.message(line, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
             return True
+        return self._weapon_input(event)
+
+    def _weapon_input(self, event) -> bool:
+        """Left click, R, 1 / 2 / 3, Q, the mouse wheel -> the weapons' plain functions (doc 01 §8)."""
+        world = self.world
+        p = world.player
+        if p.dead or self.app.clock.paused or self.camera.mode == "free":
+            return False
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            weapons.press_fire(world, p)
+            return True
+        if event.type == pygame.MOUSEWHEEL and event.y:
+            weapons.cycle(world, p, -event.y)
+            return True
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_r:
+                weapons.press_reload(world, p)
+                return True
+            if event.key == pygame.K_q:
+                weapons.toggle_melee(world, p)
+                return True
+            slot = _SLOT_KEYS.get(event.key)
+            if slot is not None and slot < balance.WEAPON_SLOTS:
+                weapons.select(world, p, slot)
+                return True
         return False
 
     def mouse_tile(self) -> tuple[float, float]:
@@ -119,7 +171,7 @@ class MatchScene(Scene):
             return player_sys.Intent(aim=aim)
         mx = inp.key_held(pygame.K_d) - inp.key_held(pygame.K_a)
         my = inp.key_held(pygame.K_s) - inp.key_held(pygame.K_w)
-        return player_sys.Intent(mx, my, inp.any_key_held(_FAST), aim)
+        return player_sys.Intent(mx, my, inp.any_key_held(_FAST), aim, fire=inp.mouse_held(1))
 
     # ---- per frame -------------------------------------------------------------------------------
     def update(self, dt: float) -> None:
@@ -153,6 +205,7 @@ class MatchScene(Scene):
         dev = self.app.dev
         overlays = dev.world_overlay_drawer(self) if dev is not None else None
         self.renderer.draw(target, self.camera, overlays)
+        self.hud.draw(target, self.world, self.death.open or self.app.input.modal_open() is not None)
         # Placeholder title until the HUD / start screen exist (slice 9). Shows the title font works.
         title = self.app.assets.text("title", balance.FONT_SIZE_TITLE, texts.GAME_TITLE, balance.COLOR_TITLE_TEXT)
         target.blit(title, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN))

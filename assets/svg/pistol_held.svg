@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 95 34" width="95" height="34">
+  <!-- Pistol, top view, pointing right (+x). Shiny metallic gray slide, dark grip under the hands. -->
+  <defs>
+    <linearGradient id="slide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9dde2"/>
+      <stop offset="0.45" stop-color="#9aa1aa"/>
+      <stop offset="1" stop-color="#5d636b"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="9" width="30" height="16" rx="4" fill="#2b2a2c" stroke="#141214" stroke-width="2"/>
+  <rect x="22" y="7" width="70" height="20" rx="4" fill="url(#slide)" stroke="#1b1216" stroke-width="2"/>
+  <rect x="30" y="15" width="56" height="4" rx="2" fill="#4a4f56"/>
+  <rect x="86" y="13" width="6" height="8" rx="1" fill="#1b1216"/>
+</svg>

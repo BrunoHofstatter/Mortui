@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 24" width="90" height="24">
+  <!-- Combat knife, top view, pointing right (+x): dark handle, guard, steel blade. -->
+  <defs>
+    <linearGradient id="blade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f1f3f5"/>
+      <stop offset="0.5" stop-color="#b8bec6"/>
+      <stop offset="1" stop-color="#7d848d"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="7" width="30" height="10" rx="3" fill="#3a2a22" stroke="#140e0c" stroke-width="2"/>
+  <rect x="30" y="3" width="6" height="18" rx="2" fill="#4a4f56" stroke="#140e0c" stroke-width="1.5"/>
+  <path d="M36 6 L76 6 L88 12 L76 18 L36 18 Z" fill="url(#blade)" stroke="#2a2d31" stroke-width="1.5"/>
+</svg>

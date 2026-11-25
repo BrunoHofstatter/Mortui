@@ -2,7 +2,7 @@
 
 - balance.py: its load checks (they already ran when it loaded; a failing file never gets this far).
 - the map: `check_map` (mortui/mapdata.py) errors and warnings, and the map state builds.
-- art: every look the game needs has a PNG or SVG (slice 3: the player's parts).
+- art: every look the game needs has a PNG or SVG (player parts, weapons, creatures).
 - dev/scenarios.py: the file runs, every scenario is well formed, every setup line and overlay name
   passes the command registry's check, every dev key is valid.
 Errors are shown and the game still starts.
@@ -102,7 +102,10 @@ def check_scenarios(report: Report, registry, ctx, scenarios=None, keys=None) ->
 def required_looks() -> list[str]:
     """Look keys the game draws that must have real art (PNG or SVG), not the labeled-shape fallback."""
     look = balance.PLAYER_LOOK
-    return [f"{look}_body", f"{look}_head", f"{look}_arm"]
+    looks = [f"{look}_body", f"{look}_head", f"{look}_arm", balance.DUMMY_LOOK]
+    for key in balance.WEAPONS:
+        looks.extend((f"{key}_held", f"{key}_icon"))
+    return looks
 
 
 def check_art(report: Report) -> None:

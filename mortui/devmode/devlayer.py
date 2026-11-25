@@ -17,6 +17,7 @@ import balance
 from mortui.core import loader
 from mortui.core.commands import ONOFF, Arg
 from mortui.devmode.console import OK, Console
+from mortui.devmode.lane import Lane
 from mortui.devmode.overlays import Overlays
 from mortui.devmode.panels import Panels
 
@@ -103,6 +104,9 @@ class DevLayer:
         self.console = Console(app)
         self.panels = Panels(app)
         self.overlays = Overlays(app)
+        self.lane = Lane()                                   # firing-lane numbers (doc 13 §13.5)
+        app.events.subscribe(self.lane.on_event, kinds=("hit", "weapon"))
+        app.events.subscribe(self.overlays.on_event, kinds=("hit", "weapon"))
         self.keys = DevKeys(self)
         app.input.add_layer(self.console, 0)
         app.input.add_layer(self.keys, 1)
@@ -117,6 +121,11 @@ class DevLayer:
             self.panels.on = {n for n in self.panels.funcs if n in balance.DEV_PANELS_DEFAULT}
         if any(n.startswith("OVERLAY_") or n in ("TILE_PX", "CHUNK_TILES") for n in changed):
             self.overlays.clear_caches()
+
+    def on_match_start(self) -> None:
+        """A fresh match: nothing of the old one's measurements survives."""
+        self.lane.reset()
+        self.overlays.clear_traces()
 
     def load_keys(self, keys) -> list[str]:
         problems = self.keys.load(self.app, keys)

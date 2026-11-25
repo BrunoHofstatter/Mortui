@@ -155,8 +155,8 @@ class Lane:
                                  f"{sum(k.coins):g} ({', '.join(k.weapons)})")
         else:
             info["last kill"] = "-"
-        info["since reset"] = (f"ammo {self.ammo} · shots {self.shots} · swings {self.swings} · hits {self.hit_count}"
-                               f" · coins {self.coins:g}")
+        info["shots · ammo"] = f"{self.shots} shots ({self.ammo} ammo)  ·  {self.swings} swings"
+        info["hits · coins"] = f"{self.hit_count} hits  ·  {self.coins:g} coins"
         return info
 
 

@@ -21,12 +21,65 @@ Keys of later slices (added with their features): F2 performance (slice 5).
 SCENARIOS = {
     "sandbox": {
         "name": "Sandbox",
-        "about": "Default for trying things: Easy, Music Room, no rounds, power off.",
+        "about": "Default for trying things: Easy, Music Room, no rounds, power off, 200 coins.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
-            # The player starts in the Music Room. 200 coins arrive with the wallet (slice 4): "coins 200".
+            # The player starts in the Music Room with STARTING_COINS (200), Pistol and Knife.
         ],
+    },
+    "lane": {
+        "name": "Firing lane",
+        "about": "Slice 4: 100-HP target east (4 pistol hits = 12.5 x4), infinite pinned target NE (burst 125), "
+                 "close knife target SE, line of 5 north, and distance markers (1.8 / 2.7 / 5 / 8).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "dummy hp=100 dist=5 angle=0",           # east: 4 pistol hits -> kill, coins 12.5 x4 = 50
+            "dummy hp=inf dist=5 angle=330 pin=on",  # NE: empty a mag -> burst DPS 125
+            "dummy hp=100 dist=1.2 angle=35",        # SE: inside knife reach (1.6)
+            "dummy 5 dist=3 angle=270",              # north: a line of 5 (pierce / crowd)
+            "dummy hp=100 dist=1.8 angle=155",       # SW..S: doc 13 §14 distance markers
+            "dummy hp=100 dist=2.7 angle=180",
+            "dummy hp=100 dist=5 angle=200",
+            "dummy hp=100 dist=8 angle=90",
+        ],
+        "overlays": ["hitboxes", "shots"],
+    },
+    "lane_burst": {
+        "name": "Lane burst (Pistol)",
+        "about": "Fires a full Pistol magazine into an infinite-HP dummy (checks burst DPS 125, tracers, sparks).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "dummy hp=inf dist=5 angle=0 pin=on",
+            "aim 290 110",
+            "trigger on",
+        ],
+        "overlays": ["hitboxes", "shots"],
+    },
+    "lane_knife": {
+        "name": "Lane knife",
+        "about": "Swings the Knife at close dummies (checks arc, hit delay, knockback, coins, cooldown).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "dummy hp=100 dist=1.2 angle=335",
+            "dummy hp=100 dist=1.2 angle=25",
+            "aim 290 110",
+            "select q",
+            "trigger spam",
+        ],
+        "overlays": ["hitboxes", "shots"],
     },
     "player": {
         "name": "Player",

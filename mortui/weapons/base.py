@@ -59,7 +59,7 @@ class Gun:
         s = stats(key)
         self.mag = s["magazine"]
         self.reserve = s["reserve"]
-        self.next_fire = 0.0                    # game time it may fire again
+        self.next_fire = -1.0                   # game time it may fire again (< 0 = ready since before t=0)
         self.reload_end: float | None = None
         self.reload_start: float | None = None
         self.last_shot = -1.0
@@ -81,7 +81,7 @@ class Gun:
 class MeleeWeapon:
     def __init__(self, key: str):
         self.key = key
-        self.next_swing = 0.0
+        self.next_swing = -1.0
         self.swing_at: float | None = None      # the pending swing lands at this game time
         self.swing_angle = 0.0
         self.swing_start = -1.0                 # for the rig's arm sweep
@@ -103,7 +103,7 @@ class Loadout:
         self.melee = MeleeWeapon(balance.STARTING_MELEE)
         self.held: int | str = 0
         self.last_gun = 0
-        self.switch_end = 0.0
+        self.switch_end = -1.0
         self.press_time: float | None = None     # a fire press waiting (click buffer)
         self.trigger = False                     # fire button held (from the input, every step)
         self.forced_trigger: str | None = None   # test tool `trigger on|spam`
@@ -130,6 +130,16 @@ class Loadout:
 def create() -> Loadout:
     """The starting loadout (doc 01 §1): the Pistol in slot 1, the Knife in the melee slot."""
     return Loadout()
+
+
+def refresh(p) -> None:
+    """After F5 balance reload (doc 13 §9): clamp every gun's magazine to the new magazine size."""
+    lo = getattr(p, "weapons", None)
+    if lo is None:
+        return
+    for _i, gun in lo.guns():
+        if gun.key in balance.WEAPONS:
+            gun.mag = min(gun.mag, stats(gun.key)["magazine"])
 
 
 def _emit(world, text: str, **data) -> None:
@@ -281,7 +291,7 @@ def set_trigger(p, held: bool) -> None:
 
 def ready_time(lo: Loadout, w) -> float:
     if isinstance(w, Gun):
-        return max(w.next_fire, lo.switch_end, w.reload_end if w.reloading else 0.0)
+        return max(w.next_fire, lo.switch_end, w.reload_end if w.reloading else -1.0)
     return max(w.next_swing, lo.switch_end)
 
 
@@ -386,7 +396,7 @@ def _land_swing(world, p, m: MeleeWeapon) -> None:
     result = melee_mod.resolve(world, p, m.key, s, m.swing_angle, m.swing_id)
     _emit(world, f"{m.key} swing #{m.swing_id} lands: {len(result['landed'])} hit(s)", what="swing_hit",
           weapon=m.key, shot=m.swing_id, x=p.x, y=p.y, angle=m.swing_angle, arc=s["arc"], reach=s["reach"],
-          hits=len(result["landed"]))
+          radius=p.hitbox + s["reach"], hits=len(result["landed"]))
 
 
 # ---- what the HUD, rig and panels read -----------------------------------------------------------

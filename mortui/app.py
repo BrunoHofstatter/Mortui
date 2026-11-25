@@ -227,6 +227,8 @@ class App:
         self.shot_requests.clear()
         if self.dev is not None and view is None:      # `reload map` (keeps the view) keeps the overlays too
             self.dev.overlays.on.clear()
+        if self.dev is not None:
+            self.dev.on_match_start()
         self.start_log(sc)
 
     def restart_match(self) -> list[str]:

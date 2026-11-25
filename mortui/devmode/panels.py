@@ -38,7 +38,10 @@ class Panels:
     def _on_event(self, ev: Event) -> None:
         if self.tail.maxlen != balance.DEV_LOG_TAIL:
             self.tail = deque(self.tail, maxlen=balance.DEV_LOG_TAIL)
-        if self.log_kinds is None or ev.kind in self.log_kinds:
+        if self.log_kinds is None:
+            if ev.kind not in balance.DEV_LOG_TAIL_QUIET:
+                self.tail.append(ev)
+        elif ev.kind in self.log_kinds:
             self.tail.append(ev)
 
     # ---- drawing ---------------------------------------------------------------------------------
@@ -163,8 +166,59 @@ def _player_panel(app) -> dict | list:
     return info
 
 
+def _weapons_panel(app) -> list:
+    """Doc 13 §6.3 `weapons`: every owned weapon, held or not, with its timers; the wallet."""
+    from mortui.systems import economy
+    from mortui.weapons import base as wb
+    world = getattr(app.scene, "world", None)
+    p = getattr(world, "player", None)
+    if p is None or p.weapons is None:
+        return ["no player"]
+    lo = p.weapons
+    now = world.time
+    rows = wb.describe(world, p)
+    extra = []
+    if lo.switching(now):
+        extra.append(f"switching {lo.switch_end - now:.2f} s")
+    if lo.press_time is not None:
+        extra.append(f"click buffered {now - lo.press_time:.2f} s ago")
+    if lo.infammo:
+        extra.append("infammo")
+    if lo.forced_trigger:
+        extra.append(f"trigger {lo.forced_trigger}")
+    if p.sprinting:
+        extra.append("sprinting: guns can't fire")
+    rows.append("  ·  ".join(extra) if extra else "ready to act")
+    w = world.wallet
+    rows.append(f"coins {w.coins:g} (shown {economy.shown(w.coins)})  ·  earned {w.earned:g}  ·  spent {w.spent:g}")
+    return rows
+
+
+def _dummy_panel(app) -> dict | list:
+    """Doc 13 §13.5 firing lane: burst / DPS, the last kill (hits, time, coins), ammo used."""
+    world = getattr(app.scene, "world", None)
+    dev = app.dev
+    if world is None or dev is None:
+        return ["no match"]
+    dummies = [c for c in world.creatures if c.family == "dummy"]
+    p = world.player
+    info = dev.lane.lines(world.time, p.weapons.held_key() if p is not None and p.weapons else "")
+    if not dummies:
+        info["dummies"] = "none ('dummy' places one in front of you)"
+        return info
+    near = sorted(dummies, key=lambda c: ((c.x - p.x) ** 2 + (c.y - p.y) ** 2, c.id))[:3]
+    for c in near:
+        edge = max(0.0, ((c.x - p.x) ** 2 + (c.y - p.y) ** 2) ** 0.5 - c.hitbox - p.hitbox)
+        hp = "dead" if c.dead else ("inf" if c.max_hp == float("inf") else f"{c.hp:g}/{c.max_hp:g}")
+        info[f"#{c.id}"] = f"hp {hp}  ·  {edge:.2f} tiles (edge)  ·  life {c.lives}"
+    if len(dummies) > len(near):
+        info["more"] = f"{len(dummies) - len(near)} other dummies"
+    return info
+
+
 # name -> fn(app). The order here is the order on screen.
-PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel}
+PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
+          "dummy": _dummy_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

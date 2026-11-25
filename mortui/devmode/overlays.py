@@ -5,6 +5,8 @@ F10 (`hideall`) hides them all. They are drawn into the world view by the render
 camera and zoom), plus an optional legend in screen space.
 
 Slice 3: `hitboxes` (F3): the player's collision circle, interact radius and aim line.
+Slice 4: `hitboxes` adds creature circles; `shots`: each shot's ray and each melee arc, kept
+DEV_SHOT_TRACE_TIME of game time, with the creatures it hit numbered in hit order (from events).
 Slice 2: `tiles` (what every tile IS right now, from world/mapstate.py) and `objects` (map objects with
 their #id, footprint, barricade plank row / closet / front tiles). Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
@@ -14,6 +16,7 @@ without a running game.
 from __future__ import annotations
 
 import math
+from collections import deque
 
 import pygame
 
@@ -25,7 +28,8 @@ from mortui.world import mapstate as ms
 OVERLAYS = {
     "tiles": "every tile's kind right now: # wall, O tall, + low, doors, plank rows, closets",
     "objects": "map objects with their #id and footprint; barricade planks / closet / front tiles",
-    "hitboxes": "real collision circles (the player), the interact radius and the aim line (F3)",
+    "hitboxes": "real collision circles (player, creatures), the interact radius and the aim line (F3)",
+    "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
 }
 
 # Tile kind -> (balance.OVERLAY_TILE_COLORS key, letter drawn on the tile)
@@ -54,6 +58,33 @@ class Overlays:
         self._tile_chunks: dict[tuple[int, int], tuple[int, int, pygame.Surface]] = {}  # -> (state id, rev, surf)
         self._fills: dict[tuple, pygame.Surface] = {}
         self._labels: dict[tuple, pygame.Surface] = {}
+        self.traces: deque = deque(maxlen=256)           # `shots`: {"kind", "time", "data", "hits"}
+        self._trace_by_shot: dict[int, dict] = {}
+        self._pending: dict[int, list] = {}
+
+    # ---- `shots` traces (events -> what to draw) -------------------------------------------------
+    def on_event(self, ev) -> None:
+        d = ev.data
+        if ev.kind == "weapon" and d.get("what") in ("shot", "swing_hit"):
+            trace = {"kind": "ray" if d["what"] == "shot" else "arc", "time": ev.time, "data": d, "hits": []}
+            if len(self.traces) == self.traces.maxlen:
+                old = self.traces[0]
+                self._trace_by_shot.pop(old["data"].get("shot"), None)
+            self.traces.append(trace)
+            self._trace_by_shot[d.get("shot")] = trace
+            for x, y in self._pending.pop(d.get("shot"), []):     # hits that landed before the swing event
+                trace["hits"].append((x, y))
+        elif ev.kind == "hit" and "shot" in d:
+            trace = self._trace_by_shot.get(d["shot"])
+            if trace is not None and trace["kind"] == "ray":
+                trace["hits"].append((d["x"], d["y"]))
+            else:
+                self._pending.setdefault(d["shot"], []).append((d["x"], d["y"]))
+
+    def clear_traces(self) -> None:
+        self.traces.clear()
+        self._trace_by_shot.clear()
+        self._pending = {}
 
     def clear_caches(self) -> None:
         self._tile_chunks.clear()
@@ -75,6 +106,8 @@ class Overlays:
             self._draw_objects(target, cam, state)
         if "hitboxes" in self.on:
             self._draw_hitboxes(target, cam, getattr(scene, "world", None))
+        if "shots" in self.on:
+            self._draw_shots(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -179,6 +212,45 @@ class Overlays:
         reach = (balance.INTERACT_RADIUS * px)
         end = (center[0] + math.cos(p.facing) * reach, center[1] + math.sin(p.facing) * reach)
         pygame.draw.line(target, balance.OVERLAY_FACING_COLOR, center, end, 1)
+        w, h = target.get_size()
+        for c in world.creatures:
+            sx, sy = cam.world_to_screen(c.x * px, c.y * px)
+            r = round(c.hitbox * px)
+            if -r < sx < w + r and -r < sy < h + r:
+                pygame.draw.circle(target, balance.OVERLAY_CREATURE_COLOR, (sx, sy), r, 1 if c.dead else lw)
+
+    # `shots`: rays (start -> where they stopped), hits numbered in order, melee arcs (reach to the edge).
+    def _draw_shots(self, target, cam, world) -> None:
+        if world is None or not self.traces:
+            return
+        now = world.time
+        px = balance.TILE_PX
+        keep = balance.DEV_SHOT_TRACE_TIME
+        labels = []
+        for tr in self.traces:
+            if not 0 <= now - tr["time"] <= keep:
+                continue
+            d = tr["data"]
+            if tr["kind"] == "ray":
+                a = cam.world_to_screen(d["x0"] * px, d["y0"] * px)
+                b = cam.world_to_screen(d["x1"] * px, d["y1"] * px)
+                pygame.draw.line(target, balance.OVERLAY_SHOT_COLOR, a, b, 1)
+                if d.get("stop") != "creature":
+                    pygame.draw.circle(target, balance.OVERLAY_SHOT_WALL_COLOR, b, 3, 1)
+            else:
+                c = cam.world_to_screen(d["x"] * px, d["y"] * px)
+                r = d.get("radius", balance.PLAYER_HITBOX_RADIUS + d["reach"]) * px
+                half = math.radians(d["arc"]) / 2
+                pts = [c] + [(c[0] + math.cos(d["angle"] - half + 2 * half * i / 12) * r,
+                              c[1] + math.sin(d["angle"] - half + 2 * half * i / 12) * r) for i in range(13)] + [c]
+                pygame.draw.lines(target, balance.OVERLAY_MELEE_COLOR, False, pts, 1)
+            for i, (hx, hy) in enumerate(tr["hits"], 1):
+                hp = cam.world_to_screen(hx * px, hy * px)
+                pygame.draw.circle(target, balance.OVERLAY_SHOT_HIT_COLOR, hp, 4)
+                labels.append((str(i), hp))
+        for text, (x, y) in labels:
+            surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, balance.OVERLAY_SHOT_HIT_COLOR)
+            target.blit(surf, (x + 5, y - surf.get_height()))
 
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)

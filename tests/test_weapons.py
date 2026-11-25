@@ -188,7 +188,7 @@ def test_guns_never_hit_creatures_inside_a_barricade_but_melee_does():
 def test_pistol_burst_over_a_magazine_on_an_infinite_dummy_is_125():
     s = Sim()
     d = s.dummy(12, 4.5, hp=float("inf"))
-    s.face(d.x, d.y)
+    s.p.forced_aim = (d.x, d.y)                     # firing from t=0 (frame 1) must still keep 0.20 s spacing
     s.p.weapons.forced_trigger = "on"
     s.run(1.9)
     streak = s.lane.burst("pistol")
@@ -373,11 +373,11 @@ def test_fill_all_ends_running_reloads():
 
 # ---- knife (doc 01 §6) ---------------------------------------------------------------------------
 def test_knife_arc_and_reach():
-    # reach is to the creature's EDGE: 1.6 + r
-    assert melee.in_arc(0, 0, 0, 90, 1.6, 2.3, 0, 0.8)
-    assert not melee.in_arc(0, 0, 0, 90, 1.6, 2.5, 0, 0.8)
-    assert not melee.in_arc(0, 0, 0, 90, 1.6, -1.5, 0, 0.8)        # behind
-    assert melee.in_arc(0, 0, 0, 90, 1.6, 1.2, 1.2, 0.8)           # 45 degrees: on the arc's edge
+    # reach is edge-to-edge (doc 03 §4): player_r (0.6) + reach (1.6) + creature_r (0.8) = 3.0 center-to-center
+    assert melee.in_arc(0, 0, 0, 90, 1.6, 2.9, 0, 0.8, origin_r=0.6)
+    assert not melee.in_arc(0, 0, 0, 90, 1.6, 3.1, 0, 0.8, origin_r=0.6)
+    assert not melee.in_arc(0, 0, 0, 90, 1.6, -1.5, 0, 0.8, origin_r=0.6)     # behind
+    assert melee.in_arc(0, 0, 0, 90, 1.6, 1.8, 1.8, 0.8, origin_r=0.6)        # 45 degrees: on the arc's edge
 
 
 class _Target:
@@ -467,3 +467,34 @@ def test_dummy_stands_up_again():
     assert d.dead
     s.run(balance.DUMMY_RESPAWN_TIME + 0.05)
     assert not d.dead and d.hp == 25 and d.lives == 2
+
+
+def test_refresh_clamps_magazine_after_balance_reload():
+    s = Sim()
+    gun = s.p.weapons.slots[0]
+    assert gun.mag == 10
+    old = balance.WEAPONS["pistol"]["magazine"]
+    try:
+        balance.WEAPONS["pistol"]["magazine"] = 6
+        wb.refresh(s.p)
+        assert gun.mag == 6
+    finally:
+        balance.WEAPONS["pistol"]["magazine"] = old
+
+
+def test_dummy_command_defaults_work_through_registry():
+    from mortui.core.commands import Registry
+
+    class Ctx:
+        def __init__(self, world):
+            self._world = world
+        def require_world(self):
+            return self._world
+
+    s = Sim()
+    reg = Registry()
+    dummy_mod.register_commands(reg)
+    out = reg.run("dummy hp=100 dist=5 angle=0", Ctx(s.world))
+    assert len(s.world.creatures) == 1
+    d = s.world.creatures[0]
+    assert d.hp == 100 and d.coin_mult == 1.0 and d.kb_resist == 0.0 and out

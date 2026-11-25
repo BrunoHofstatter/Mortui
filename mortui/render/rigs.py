@@ -13,7 +13,11 @@ Animation by state (doc 12 B1):
     sprint  weapon lowered (hands back at the sides), bigger sway: shows you can't shoot
     hurt    white flash + a small shove along the push
     dead    drawn darker (death animation: slice 9-10)
-Shoot / reload / melee swing poses arrive with the weapons (slice 4).
+Slice 4, the held weapon (<key>_held.svg, attached to the hands):
+    shoot   recoil kick: hands and gun jump back RECOIL_KICK, settling over RECOIL_TIME
+    reload  the gun tilts RELOAD_TILT and the hands pull in RELOAD_DIP while that gun reloads
+    sprint  the gun is lowered and turned outward (you can't shoot)
+    melee   the right hand holds the knife; a swing sweeps it across the arc in SWING_ANIM_TIME
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import math
 import pygame
 
 import balance
+from mortui.weapons import base as wb
 
 
 def _rot(local: tuple[float, float], angle: float) -> tuple[float, float]:
@@ -38,7 +43,7 @@ class PlayerRig:
 
     # Values that change the rig's images: F5 rebuilds it.
     NAMES = ("PLAYER_LOOK", "PLAYER_BODY_SIZE", "PLAYER_HEAD_SIZE", "PLAYER_ARM_SIZE", "RIG_ANGLE_STEP",
-             "RIG_SCALE_STEPS", "TILE_PX", "SVG_SCALE", "COLOR_PLAYER_DEAD_TINT")
+             "RIG_SCALE_STEPS", "TILE_PX", "SVG_SCALE", "COLOR_PLAYER_DEAD_TINT", "WEAPON_HELD_SIZE", "WEAPONS")
 
     def load(self) -> None:
         px = balance.TILE_PX
@@ -52,6 +57,9 @@ class PlayerRig:
             "arm_r": self.assets.image(f"{look}_arm", (round(aw * px), round(ah * px))),
         }
         base["arm_l"] = pygame.transform.flip(base["arm_r"], False, True)
+        for key in balance.WEAPONS:                    # every built weapon's held sprite
+            length, thick = balance.WEAPON_HELD_SIZE[key]
+            base[f"w:{key}"] = self.assets.image(f"{key}_held", (round(length * px), round(thick * px)))
         self.step = balance.RIG_ANGLE_STEP
         self.n_angles = 360 // self.step
         self.scales = tuple(balance.RIG_SCALE_STEPS)
@@ -78,11 +86,12 @@ class PlayerRig:
         if name != "body":
             si = self.unit
         key = (name, ai, si, white)
-        if not dead:
-            return self.cache[key]
+        base = self.cache.get(key)
+        if base is None or not dead:
+            return base
         surf = self.dead_cache.get(key)
         if surf is None:                               # made once, at death
-            surf = self.cache[key].copy()
+            surf = base.copy()
             surf.fill(balance.COLOR_PLAYER_DEAD_TINT, special_flags=pygame.BLEND_RGB_MULT)
             self.dead_cache[key] = surf
         return surf
@@ -101,15 +110,43 @@ class PlayerRig:
         if state == "idle":
             breath = 1.0 + math.sin(now * 2 * math.pi / balance.PLAYER_BREATH_PERIOD) * balance.PLAYER_BREATH_SCALE
         si = min(range(len(self.scales)), key=lambda i: abs(self.scales[i] - breath))
-        hands = balance.PLAYER_HANDS_SPRINT if state == "sprint" else balance.PLAYER_HANDS
+        hands, weapon = self._hands(p, now, state, swing)
         flash_left = 0.0
         if p.last_hit is not None and not p.dead:
             flash_left = balance.PLAYER_HURT_FLASH - (now - p.last_hit["time"])
         shove = 0.0
         if flash_left > 0:
             shove = balance.PLAYER_HURT_SHOVE * flash_left / balance.PLAYER_HURT_FLASH
-        return {"facing": math.degrees(p.facing), "sway": sway, "swing": swing, "scale_index": si, "hands": hands,
+        return {"facing": math.degrees(p.facing), "sway": sway, "scale_index": si, "hands": hands, "weapon": weapon,
                 "white": flash_left > 0, "shove": (p.last_push[0] * shove, p.last_push[1] * shove)}
+
+    def _hands(self, p, now: float, state: str, swing: float) -> tuple[dict, tuple | None]:
+        """Hand points (player frame: +x forward, +y right) and the held weapon (key, grip point, angle in
+        degrees relative to the facing)."""
+        lo = getattr(p, "weapons", None)
+        w = lo.held_weapon() if lo is not None else None
+        hx, hy = balance.PLAYER_HANDS
+        if isinstance(w, wb.MeleeWeapon):
+            offset = wb.held_angle_offset(p, now)
+            right = _rot(balance.PLAYER_HANDS_MELEE, math.radians(offset))
+            left = balance.PLAYER_HANDS_MELEE_LEFT
+            if state == "sprint":
+                right = balance.PLAYER_HANDS_SPRINT
+            return {"arm_l": (left[0] - swing, left[1]), "arm_r": (right[0] + swing, right[1])}, (w.key, right, offset)
+        if state == "sprint":
+            sx, sy = balance.PLAYER_HANDS_SPRINT
+            hands = {"arm_l": (sx - swing, -sy), "arm_r": (sx + swing, sy)}
+            return hands, ((w.key, (sx, sy), balance.SPRINT_WEAPON_TURN) if w is not None else None)
+        tilt = 0.0
+        if isinstance(w, wb.Gun):
+            kick_t = now - w.last_shot
+            if 0 <= kick_t < balance.RECOIL_TIME:
+                hx -= balance.RECOIL_KICK * (1 - kick_t / balance.RECOIL_TIME)
+            if w.reloading:
+                hx -= balance.RELOAD_DIP
+                tilt = balance.RELOAD_TILT
+        hands = {"arm_l": (hx - swing, -hy), "arm_r": (hx + swing, hy)}
+        return hands, ((w.key, (hx, 0.0), tilt) if w is not None else None)
 
     def draw(self, target: pygame.Surface, cam, p, now: float) -> None:
         px = balance.TILE_PX
@@ -121,12 +158,22 @@ class PlayerRig:
         oy = p.y + pose["shove"][1]
         white, dead = pose["white"], p.dead
         blits = []
+        weapon = pose["weapon"]
+        if weapon is not None:
+            key, grip, rel = weapon
+            ang = f + math.radians(rel)
+            g = _rot(grip, f)
+            fwd = balance.WEAPON_HELD_GRIP.get(key, 0.0)
+            cx = ox + g[0] + math.cos(ang) * fwd
+            cy = oy + g[1] + math.sin(ang) * fwd
+            img = self._img(f"w:{key}", math.degrees(ang), 0, white, dead)
+            if img is not None:
+                blits.append((img, _centered(img, cam, cx * px, cy * px)))
         arm_len = balance.PLAYER_ARM_SIZE[0]
-        hx, hy = pose["hands"]
         sx, sy = balance.PLAYER_SHOULDER
         for name, side in (("arm_l", -1), ("arm_r", 1)):
             shoulder = _rot((sx, sy * side), body)
-            hand = _rot((hx + pose["swing"] * side, hy * side), f)
+            hand = _rot(pose["hands"][name], f)
             dx, dy = hand[0] - shoulder[0], hand[1] - shoulder[1]
             ang = math.atan2(dy, dx)
             # The hand end of the arm sits on the hand point; the shoulder end hides under the body.
