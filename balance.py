@@ -7,8 +7,8 @@ Rules (CLAUDE.md, doc 00 §3):
 - In the exe this file sits next to Mortui.exe as plain text, so it can be edited without rebuilding.
 - Keep it plain Python: builtins and `os` only (the exe has no extra modules for this file).
 
-Sections: VISUALS · CAMERA · PLAYER · ARMOR · MAP · ROUNDS · DEV · SAVE · load checks.
-More sections (KNIFE, WEAPONS, ENEMIES, ...) arrive with their slices.
+Sections: VISUALS · CAMERA · PLAYER · PHYSICS · ARMOR · WEAPONS · CREATURES · ECONOMY · MAP · ROUNDS · DEV ·
+SAVE · load checks. More sections (ENEMIES, SPAWN, ...) arrive with their slices.
 """
 
 import os
@@ -131,6 +131,11 @@ OVERLAY_HITBOX_COLOR = (90, 230, 255)   # `hitboxes` (F3): the player's collisio
 OVERLAY_INTERACT_COLOR = (255, 230, 120)    # `hitboxes`: interact radius
 OVERLAY_FACING_COLOR = (255, 255, 255)  # `hitboxes`: the aim line
 OVERLAY_LABEL_ALPHA = 170               # 0-255, dark box behind object labels
+OVERLAY_CREATURE_COLOR = (255, 130, 90) # `hitboxes`: creature circles
+OVERLAY_SHOT_COLOR = (255, 240, 120)    # `shots`: rays
+OVERLAY_SHOT_HIT_COLOR = (255, 90, 70)  # `shots`: hit points (numbered in hit order)
+OVERLAY_SHOT_WALL_COLOR = (170, 170, 170)   # `shots`: where a ray stopped (wall / range)
+OVERLAY_MELEE_COLOR = (150, 220, 255)   # `shots`: melee arcs
 
 # Death screen (slice 3 stand-in for doc 12 D2 step 4; slow motion, fade and stats arrive in slices 9-10)
 COLOR_DEATH_TEXT = (0xA8, 0x32, 0x3C)   # "Mortuus es" (title font)
@@ -168,6 +173,57 @@ PLAYER_ARM_SWING = 0.12                 # tiles the hands move forward / back wi
 PLAYER_HURT_FLASH = 0.12                # s the player is drawn white after a hit
 PLAYER_HURT_SHOVE = 0.25                # tiles: visual shove along the push, shrinking over the flash
 COLOR_PLAYER_DEAD_TINT = (120, 110, 110)    # multiplied into the rig once dead
+
+# Weapons look (doc 12 B2). Held sprites: top view, drawn pointing right (+x), <key>_held.svg; icons
+# (side view, <key>_icon.svg) are for the HUD and menus (slice 9). Sizes in tiles: length, thickness.
+WEAPON_HELD_SIZE = {"pistol": (0.95, 0.34), "knife": (0.9, 0.24)}
+WEAPON_HELD_GRIP = {"pistol": 0.22, "knife": 0.3}   # tiles from the sprite's center back to the grip (in the hand)
+WEAPON_ICON_SIZE = (2.4, 1.2)
+PLAYER_HANDS_MELEE = (0.78, 0.36)       # right hand holding a melee weapon
+PLAYER_HANDS_MELEE_LEFT = (0.5, -0.46)  # left hand resting while the right one holds the melee weapon
+RECOIL_KICK = 0.14                      # tiles the hands and gun jump back on a shot
+RECOIL_TIME = 0.08                      # s the kick takes to settle
+RELOAD_TILT = 40                        # degrees the held gun tilts while it reloads (it also dips)
+RELOAD_DIP = 0.2                        # tiles the hands pull in while reloading
+SPRINT_WEAPON_TURN = 55                 # degrees the lowered gun turns outward while sprinting
+SWING_ANIM_TIME = 0.2                   # s the melee arm sweep takes (the hit lands at the weapon's hit_delay)
+
+# Shot effects (doc 12 B2, B7): every player shot has a white-gold core; the weapon's color is the glow.
+TRACER_TIME = 0.05                      # s a tracer stays
+TRACER_CORE_PX = 1
+TRACER_GLOW_PX = 3
+COLOR_SHOT_CORE = (0xFF, 0xF4, 0xD6)
+SHOT_GLOW = {"pistol": (0xE6, 0xBE, 0x5A)}          # per weapon; missing = COLOR_SHOT_GLOW_DEFAULT
+COLOR_SHOT_GLOW_DEFAULT = (0xE6, 0xBE, 0x5A)
+MUZZLE_FORWARD = 1.15                   # tiles from the player's center to the muzzle (visual only)
+MUZZLE_FLASH_TIME = 0.05
+MUZZLE_FLASH_RADIUS = 0.45              # tiles
+COLOR_MUZZLE_FLASH = (0xFF, 0xE0, 0x9A)
+SPARK_TIME = 0.12                       # s the spark where a shot lands stays
+SPARK_COUNT = 5
+SPARK_LENGTH = 0.35                     # tiles
+COLOR_SPARK = (0xFF, 0xDC, 0x96)
+COLOR_SPARK_WALL = (0xC8, 0xB4, 0x96)   # sparks + dust on walls / tall obstacles
+SWING_ARC_TIME = 0.14                   # s the pale knife arc stays
+SWING_ARC_PX = 3
+COLOR_SWING_ARC = (0xE6, 0xE1, 0xD2)
+EFFECTS_MAX = 240                       # live effects kept (the oldest go first)
+CREATURE_HIT_FLASH = 0.08               # s a creature is drawn white after a hit
+
+# Crosshair + minimal ammo text (doc 12 C1, C2; the full HUD is slice 9). Pixel sizes.
+CROSSHAIR_DOT_PX = 2
+CROSSHAIR_RING_PX = 10
+CROSSHAIR_RING_WIDTH = 2
+COLOR_CROSSHAIR = (0xF2, 0xD7, 0x8A)    # white-gold
+COLOR_CROSSHAIR_RING_BG = (0x5A, 0x50, 0x3C)
+HUD_MARGIN = 18
+FONT_SIZE_AMMO = 30
+COLOR_AMMO_TEXT = (0xEF, 0xE4, 0xCC)
+COLOR_AMMO_EMPTY = (0xC8, 0x50, 0x46)
+
+# Firing-lane dummy (doc 13 §13.5): a round target, no rotation
+DUMMY_LOOK = "dummy"
+COLOR_DUMMY_DEAD_TINT = (90, 80, 70)    # multiplied in while it waits to stand up again
 
 # ==================================================================================================
 # CAMERA  (doc 01 §9)
@@ -221,6 +277,57 @@ DEFENSE_PER_POINT = 0.03        # damage blocked per defense point
 MAX_DAMAGE_REDUCTION = 0.60     # safety cap (applied after armor pierce)
 
 # ==================================================================================================
+# WEAPONS  (doc 05 §2, §5, §7; doc 01 §6-§7) — damage in HP, times in s, distances in tiles
+# ==================================================================================================
+GUN_MAX_RANGE = 30.0            # default range of instant-hit shots (about the screen edge)
+RELOAD_TIME_DEFAULT = 1.2       # shared reload time; a gun's "reload_time" overrides it
+CLICK_BUFFER = 0.1              # a click this early before the weapon is ready is remembered
+WEAPON_SWITCH_TIME = 0.1        # (0.01 with Fast Hands, slice 20)
+WEAPON_SLOTS = 2                # gun slots (3 with +1 Weapon Slot, slice 20)
+STARTING_GUNS = ("pistol",)     # slot 1, slot 2 ... (doc 01 §1)
+STARTING_MELEE = "knife"
+
+# Per weapon (doc 05 §5). "type": "gun" | "melee".
+# Guns: "fire_mode" auto | semi, "shot" hitscan, "fire_interval" start-to-start, "magazine", "reserve" (what
+# a fresh gun comes with), "reload_time" (None = RELOAD_TIME_DEFAULT), "range" (None = GUN_MAX_RANGE),
+# "pierce" (creatures it goes through after the first), "knockback" (tiles of push on kb_resist 0).
+# Melee (doc 01 §6 names them KNIFE_*): "arc" (degrees), "reach" (tiles, measured to the creature's edge),
+# "cooldown" (from the swing; counts while holstered), "hit_delay", "interrupts" (cancels wind-ups).
+# Only built weapons are listed: the chest and the `weapon` command offer exactly these.
+WEAPONS = {
+    "pistol": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 25, "fire_interval": 0.20,
+               "magazine": 10, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
+               "knockback": 0.0},
+    "knife": {"type": "melee", "damage": 15, "knockback": 3.0, "arc": 90, "reach": 1.6, "cooldown": 2.0,
+              "hit_delay": 0.10, "interrupts": True},
+}
+
+# ==================================================================================================
+# CREATURES  (doc 05 §2 knockback; the full ENEMIES table arrives in slice 5)
+# ==================================================================================================
+CREATURE_KNOCKBACK_DECAY = 8.0  # 1/s: a push of D tiles starts at D x this tiles / s and slows by e^(-decay t)
+CREATURE_KNOCKBACK_STOP = 0.05  # pushes slower than this (tiles / s) stop
+
+# Firing-lane dummy (doc 13 §13.5): a target that doesn't move or attack (knockback still pushes it).
+DUMMY_HP = 100                  # a round-1 Zombie
+DUMMY_HITBOX_RADIUS = 0.8       # a Zombie's (1.6 tiles across, doc 05 §5.2)
+DUMMY_RESPAWN_TIME = 1.0        # s after a kill until it stands up again with full HP (respawn=off: it stays dead)
+DUMMY_SPAWN_DISTANCE = 3.0      # `dummy` with no dist=: tiles edge to edge in front of the player
+DUMMY_LINE_GAP = 0.6            # `dummy n=5`: tiles between neighbors, edge to edge
+DUMMY_SEARCH = 6                # tiles to look for a free spot
+DUMMY_MAX = 60                  # dummies alive at once
+LANE_DPS_WINDOWS = (3.0, 10.0)  # s: the `dummy` panel's damage-per-second windows
+LANE_STREAK_SLACK = 1.5         # a burst streak breaks when two hits are further apart than interval x this
+LANE_HITS_KEEP = 2000           # hits the lane remembers
+
+# ==================================================================================================
+# ECONOMY  (doc 11 §1, §5)
+# ==================================================================================================
+COINS_PER_HP = 0.5              # coins per HP a hit actually removes (x the creature's coin_mult)
+STARTING_COINS = 200
+LEDGER_KEEP = 500               # coin ledger lines kept in memory (the log file keeps all of them)
+
+# ==================================================================================================
 # MAP
 # ==================================================================================================
 MAP_NAME = "mansion_final"      # maps/<name>.txt + .json
@@ -269,6 +376,8 @@ DEV_CONSOLE_HISTORY_MAX = 300   # command lines kept in dev/console_history.txt
 DEV_CONSOLE_LINES_MAX = 600     # console scrollback lines
 DEV_CONSOLE_FREEZE = True       # the console pauses the game while open (`console_freeze off`)
 DEV_PANELS_DEFAULT = ("player",)    # panels shown at start (F4 hides / shows them all)
+DEV_LOG_TAIL_QUIET = ("weapon", "coins")   # kinds the on-screen log tail skips (shots, ledger) unless
+                                           # `log filter` names them; the log file always has everything
 # The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
 # The console too, so typing a command never uses up task time.
 TASK_CLOCK_PAUSE_OWNERS = ("pause", "console")
@@ -451,8 +560,106 @@ def load_checks():
          "BUTTON_SIZE must be (w, h) in px")
     for name in ("OVERLAY_HITBOX_COLOR", "OVERLAY_INTERACT_COLOR", "OVERLAY_FACING_COLOR"):
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    # Weapons, creatures, economy (slice 4)
+    for name in ("GUN_MAX_RANGE", "RELOAD_TIME_DEFAULT", "CREATURE_KNOCKBACK_DECAY", "CREATURE_KNOCKBACK_STOP",
+                 "DUMMY_HP", "DUMMY_HITBOX_RADIUS", "DUMMY_SPAWN_DISTANCE", "COINS_PER_HP", "LANE_STREAK_SLACK",
+                 "TRACER_TIME", "MUZZLE_FLASH_TIME", "MUZZLE_FLASH_RADIUS", "SPARK_TIME", "SPARK_LENGTH",
+                 "SWING_ARC_TIME", "CREATURE_HIT_FLASH", "RECOIL_TIME", "SWING_ANIM_TIME"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("CLICK_BUFFER", "WEAPON_SWITCH_TIME", "DUMMY_RESPAWN_TIME", "DUMMY_LINE_GAP", "STARTING_COINS",
+                 "RECOIL_KICK", "RELOAD_TILT", "RELOAD_DIP", "SPRINT_WEAPON_TURN", "MUZZLE_FORWARD"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("WEAPON_SLOTS", "DUMMY_SEARCH", "DUMMY_MAX", "LANE_HITS_KEEP", "LEDGER_KEEP", "EFFECTS_MAX",
+                 "SPARK_COUNT", "TRACER_CORE_PX", "TRACER_GLOW_PX", "SWING_ARC_PX", "CROSSHAIR_DOT_PX",
+                 "CROSSHAIR_RING_PX", "CROSSHAIR_RING_WIDTH", "HUD_MARGIN", "FONT_SIZE_AMMO"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(isinstance(LANE_DPS_WINDOWS, tuple) and len(LANE_DPS_WINDOWS) > 0
+         and all(is_num(v) and v > 0 for v in LANE_DPS_WINDOWS), "LANE_DPS_WINDOWS must be a tuple of seconds > 0")
+    need(isinstance(DEV_LOG_TAIL_QUIET, tuple) and all(isinstance(k, str) for k in DEV_LOG_TAIL_QUIET),
+         "DEV_LOG_TAIL_QUIET must be a tuple of event kinds")
+    need(isinstance(DUMMY_LOOK, str) and DUMMY_LOOK, "DUMMY_LOOK must be a look key")
+    for name in ("OVERLAY_CREATURE_COLOR", "OVERLAY_SHOT_COLOR", "OVERLAY_SHOT_HIT_COLOR", "OVERLAY_SHOT_WALL_COLOR",
+                 "OVERLAY_MELEE_COLOR"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    need(isinstance(SHOT_GLOW, dict) and all(is_rgb(c) for c in SHOT_GLOW.values()),
+         "SHOT_GLOW values must be (r, g, b) tuples")
+    weapon_errors = check_weapons(WEAPONS)
+    errors += weapon_errors
+    if not weapon_errors:
+        guns = [k for k, w in WEAPONS.items() if w["type"] == "gun"]
+        melees = [k for k, w in WEAPONS.items() if w["type"] == "melee"]
+        need(isinstance(STARTING_GUNS, tuple) and 0 < len(STARTING_GUNS) <= WEAPON_SLOTS
+             and all(k in guns for k in STARTING_GUNS),
+             f"STARTING_GUNS must be 1..WEAPON_SLOTS gun keys from WEAPONS ({', '.join(guns)})")
+        need(STARTING_MELEE in melees, f"STARTING_MELEE must be a melee key from WEAPONS ({', '.join(melees)})")
+        for key in WEAPONS:
+            for table in ("WEAPON_HELD_SIZE", "WEAPON_HELD_GRIP"):
+                need(key in g[table], f"{table} has no entry for weapon {key!r}")
+    for key, size in WEAPON_HELD_SIZE.items():
+        need(isinstance(size, tuple) and len(size) == 2 and all(is_num(v) and v > 0 for v in size),
+             f"WEAPON_HELD_SIZE[{key!r}] must be (length, thickness) in tiles")
+    for key, grip in WEAPON_HELD_GRIP.items():
+        need(is_num(grip), f"WEAPON_HELD_GRIP[{key!r}] must be a number (tiles)")
+    for name in ("PLAYER_HANDS_MELEE", "PLAYER_HANDS_MELEE_LEFT", "WEAPON_ICON_SIZE"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (x, y) in tiles")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
          "ROUNDS not found (design/04-rounds-list.py, or rounds_list.py next to the exe)")
+    return errors
+
+
+def check_weapons(table):
+    """WEAPONS rows (doc 05 §5 per-gun fields). Returns error strings."""
+    errors = []
+
+    def num(v, low=0.0, strict=False):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return ok and (v > low if strict else v >= low)
+
+    if not isinstance(table, dict) or not table:
+        return ["WEAPONS must be a dict of weapon key -> stats"]
+    gun_fields = {"type", "fire_mode", "shot", "damage", "fire_interval", "magazine", "reserve", "reload_time",
+                  "range", "pierce", "knockback"}
+    melee_fields = {"type", "damage", "knockback", "arc", "reach", "cooldown", "hit_delay", "interrupts"}
+    for key, w in table.items():
+        where = f"WEAPONS[{key!r}]"
+        if not isinstance(w, dict) or w.get("type") not in ("gun", "melee"):
+            errors.append(f"{where} must be a dict with type 'gun' or 'melee'")
+            continue
+        need_fields = gun_fields if w["type"] == "gun" else melee_fields
+        missing = sorted(need_fields - set(w))
+        if missing:
+            errors.append(f"{where} is missing {', '.join(missing)}")
+            continue
+        if not num(w["damage"], strict=True):
+            errors.append(f"{where}['damage'] must be a number > 0")
+        if not num(w["knockback"]):
+            errors.append(f"{where}['knockback'] must be a number >= 0")
+        if w["type"] == "gun":
+            if w["fire_mode"] not in ("auto", "semi"):
+                errors.append(f"{where}['fire_mode'] must be 'auto' or 'semi'")
+            if w["shot"] != "hitscan":
+                errors.append(f"{where}['shot'] must be 'hitscan' (moving shots arrive with their guns)")
+            if not num(w["fire_interval"], strict=True):
+                errors.append(f"{where}['fire_interval'] must be a number > 0")
+            for field in ("magazine", "reserve", "pierce"):
+                v = w[field]
+                low = 1 if field == "magazine" else 0
+                if not (isinstance(v, int) and not isinstance(v, bool) and v >= low):
+                    errors.append(f"{where}['{field}'] must be a whole number >= {low}")
+            for field in ("reload_time", "range"):
+                if w[field] is not None and not num(w[field], strict=True):
+                    errors.append(f"{where}['{field}'] must be None (the shared default) or a number > 0")
+        else:
+            if not (num(w["arc"], strict=True) and w["arc"] <= 360):
+                errors.append(f"{where}['arc'] must be 0..360 degrees")
+            if not (num(w["reach"]) and w["reach"] >= 1.5):
+                errors.append(f"{where}['reach'] must be >= 1.5 tiles (doc 05 §4: Bomb Skeleton trigger range)")
+            for field in ("cooldown", "hit_delay"):
+                if not num(w[field], strict=True):
+                    errors.append(f"{where}['{field}'] must be a number > 0")
+            if not isinstance(w["interrupts"], bool):
+                errors.append(f"{where}['interrupts'] must be True or False")
     return errors

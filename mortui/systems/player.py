@@ -33,11 +33,13 @@ TIERS = ("none", "weak", "strong")
 @dataclass
 class Intent:
     """What the player wants this step: a move direction (any length; opposite keys already cancelled),
-    sprint held, and the aim point in tiles (None = keep facing)."""
+    sprint held, the aim point in tiles (None = keep facing) and the fire button held (automatic guns;
+    presses go through weapons.press_fire)."""
     move_x: float = 0.0
     move_y: float = 0.0
     sprint: bool = False
     aim: tuple[float, float] | None = None
+    fire: bool = False
 
 
 class Player:
@@ -53,6 +55,8 @@ class Player:
         self.invuln_until = -1.0
         self.state = "idle"
         self.state_time = 0.0
+        self.sprinting = False                  # sprint held AND moving this step (no gun fires)
+        self.weapons = None                     # weapons/base.Loadout, set by the World
         self.stride = 0.0                       # tiles walked (for the rig's sway)
         self.intent = Intent()
         self.pending: list[Hit] = []            # hits queued this step
@@ -192,6 +196,7 @@ def update(world, p: Player, dt: float) -> None:
     now = world.time
     if p.dead:
         p.pending.clear()
+        p.sprinting = False
         _set_state(p, "dead", dt)
         return
     it = p.intent
@@ -201,6 +206,7 @@ def update(world, p: Player, dt: float) -> None:
     length = math.hypot(mx, my)
     moving = length > 1e-9
     sprinting = sprint and moving                       # sprint only counts while moving
+    p.sprinting = sprinting
     mults = speed_multipliers(p)
     top = balance.PLAYER_SPEED * (mults["sprint"] if sprinting else mults["walk"])
     if moving:

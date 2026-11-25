@@ -145,6 +145,11 @@ class MapState:
     def blocks_shots(self, x: int, y: int) -> bool:
         return self.kind(x, y) not in (FLOOR, DOOR_OPEN, LOW)
 
+    def blocks_melee(self, x: int, y: int) -> bool:
+        """Melee swings stop at walls, closed doors and tall obstacles, but reach over `+` and through the
+        plank row into the closet (doc 01 §6: melee reaches into barricades)."""
+        return self.kind(x, y) in (OUTSIDE, WALL_KIND, TALL, DOOR_CLOSED)
+
     # ---- changes ---------------------------------------------------------------------------------
     def set_door_open(self, door_id: int, is_open: bool) -> bool:
         """Open / close a door or gate footprint. Returns True if anything changed."""

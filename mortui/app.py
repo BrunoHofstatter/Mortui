@@ -70,8 +70,10 @@ class SceneLayer:
 def build_registry() -> Registry:
     """Every command of the game, with no window needed (the App and dev/validate.py both use this)."""
     from mortui.devmode import console, devlayer, overlays, panels
+    from mortui.creatures import dummy
     from mortui.scenes import match
-    from mortui.systems import player
+    from mortui.systems import economy, player
+    from mortui.weapons import base as weapons
     reg = Registry()
     clock_mod.register_commands(reg)
     rng_mod.register_commands(reg)
@@ -84,6 +86,9 @@ def build_registry() -> Registry:
     bugrecord.register_commands(reg)
     match.register_commands(reg)
     player.register_commands(reg)
+    economy.register_commands(reg)
+    weapons.register_commands(reg)
+    dummy.register_commands(reg)
     register_app_commands(reg)
     return reg
 

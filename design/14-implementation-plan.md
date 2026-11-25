@@ -15,7 +15,7 @@ One line per slice. **Each thread reads this first and updates its own line last
 | 1 | Console & commands | ★ | ✅ | 2026-11-25 | 120 pytest green, checked headless and by the user. Frame work ~2.3 ms headless; exe folder 34.5 MB, runs `--test` from another folder. Dev keys now in `dev/scenarios.py` (F4–F8); `cam follow` refuses until the player exists (slice 3); Oswald has no arrow glyphs (→ ✗ ↓ show as boxes): use `->` in on-screen text |
 | 2 | Scenarios & automation | ★ | ✅ | 2026-11-25 | Checked by the user. `py -m dev.check` green (140 pytest, validate, smoke ~3.5 s for 2 scenarios). Scenario load (fresh match) ~0.2 s; exe 34.5 MB, smoke + shots + crash record work from another folder. Extra flag `--cmd "<line>"` (run a command after loading; used to test stuck pause owners and `crash`). `--hidden` with `--test` implies `--quit`. `reload map` keeps the view and overlays; F9 resets overlays to the scenario's |
 | 3 | Player | ★ | 🔍 | 2026-11-25 | `py -m dev.check` green (183 pytest, validate incl. art check, smoke 6 scenarios). Frame ~3.6 ms headless (panels on), rig build 7 ms (1,152 cached surfaces), scenario load ~0.3 s. Hitbox r 0.6 (map's narrowest gaps are 2 tiles), walk 8 t/s. Clock gives each 4× sub-step its own time (`clock.now`). Extra test tools `walk` / `aim` (automation drives the player), `restart`. Default panel now `player` (`panel clock` for the clock). A dead-center hit on a convex tile corner stops you (correct, rare) |
-| 4 | Pistol, knife & firing lane | ★ | ☐ | | |
+| 4 | Pistol, knife & firing lane | ★ | ◐ | 2026-11-25 | |
 | 5 | Zombie & flow field | ★ | ☐ | | |
 | 6 | Barricades & repair | ★ | ☐ | | |
 | 7 | Rounds — **first playable** | ★ | ☐ | | |
