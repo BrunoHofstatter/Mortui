@@ -1,6 +1,9 @@
-"""The dev layer (test mode only). Slice 0: watermark, FPS / frame time, F5 balance reload with messages.
+"""The dev layer (test mode only, doc 13): console, panels + event log tail, dev keys, watermark, FPS,
+and short messages for dev-key results.
 
-Slice 1 adds the console and the event log; this layer then shows reload results there too.
+Input: the console is the top input layer (modal while open); the dev keys come right after it, so
+they work whenever the console is closed. Each dev key runs a COMMAND LINE from dev/scenarios.py ->
+DEV_KEYS through the same registry as the console (doc 13 §4).
 """
 
 from __future__ import annotations
@@ -10,7 +13,77 @@ import time
 import pygame
 
 import balance
-from mortui.core import loader
+from mortui.core import loader, paths
+from mortui.devmode.console import OK, Console
+from mortui.devmode.panels import Panels
+
+_MODS = {"shift": pygame.KMOD_SHIFT, "ctrl": pygame.KMOD_CTRL, "alt": pygame.KMOD_ALT}
+
+
+def parse_key(name: str) -> tuple[int, frozenset[str]]:
+    """'shift+F5' -> (K_F5, {'shift'}). Raises ValueError for an unknown key or modifier."""
+    *mods, key = [p.strip() for p in name.split("+")] if name.strip() != "+" else ["+"]
+    for mod in mods:
+        if mod.lower() not in _MODS:
+            raise ValueError(f"unknown modifier '{mod}' (use shift, ctrl, alt)")
+    try:
+        code = pygame.key.key_code(key)
+    except ValueError:
+        raise ValueError(f"unknown key '{key}'") from None
+    return code, frozenset(m.lower() for m in mods)
+
+
+class DevKeys:
+    """Input layer: dev keys -> command lines. Never open, always listening."""
+    name = "devkeys"
+    modal = False
+    listens_closed = True
+
+    def __init__(self, dev):
+        self.dev = dev
+        self.bindings: dict[tuple[int, frozenset], tuple[str, str]] = {}   # -> (key name, command line)
+
+    def is_open(self) -> bool:
+        return False
+
+    def load(self, app) -> list[str]:
+        """(Re)read DEV_KEYS from dev/scenarios.py. Returns problems; bad keys are skipped, the rest bind."""
+        problems = []
+        try:
+            data = loader.load_data_file(paths.SCENARIOS_FILE, "dev/scenarios.py")
+        except loader.DataFileError as e:
+            return [f"dev keys not loaded: {e}"]
+        keys = data.get("DEV_KEYS")
+        if not isinstance(keys, dict):
+            return ["dev/scenarios.py: DEV_KEYS must be a dict of key name -> command line"]
+        bindings = {}
+        for name, line in keys.items():
+            try:
+                code, mods = parse_key(str(name))
+            except ValueError as e:
+                problems.append(f"DEV_KEYS[{name!r}]: {e}")
+                continue
+            if code in (pygame.K_F1,) or pygame.key.name(code) in ("`", "~"):
+                problems.append(f"DEV_KEYS[{name!r}]: that key opens the console")
+                continue
+            err = app.commands.check(str(line), app) if isinstance(line, str) else "must be a command line (text)"
+            if err:
+                problems.append(f"DEV_KEYS[{name!r}] = {line!r}: {err}")
+                continue
+            bindings[(code, mods)] = (str(name), line)
+        self.bindings = bindings
+        return problems
+
+    def handle_event(self, event) -> bool:
+        if event.type != pygame.KEYDOWN:
+            return False
+        held = frozenset(m for m, flag in _MODS.items() if event.mod & flag)
+        hit = self.bindings.get((event.key, held))
+        if hit is None:
+            return False
+        name, line = hit
+        self.dev.run_key(name, line)
+        return True
 
 
 class DevLayer:
@@ -20,39 +93,39 @@ class DevLayer:
         self.fps = 0.0
         self.work_ms = 0.0
         app.assets.font("ui", balance.FONT_SIZE_DEV)        # load now, not on the first frame
+        self.console = Console(app)
+        self.panels = Panels(app)
+        self.keys = DevKeys(self)
+        app.input.add_layer(self.console, 0)
+        app.input.add_layer(self.keys, 1)
+        self.console.print("Mortui test console. 'help' lists commands, Tab completes, Esc closes.", OK)
+        loader.add_refresh_hook(self._on_reload)
 
-    # ---- input -----------------------------------------------------------------------------------
-    def handle_event(self, event: pygame.event.Event) -> bool:
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_F5:
-            self.reload_balance()
-            return True
-        return False
+    def _on_reload(self, changed: list[str]) -> None:
+        """F5: values copied at start."""
+        if "DEV_CONSOLE_FREEZE" in changed:
+            self.console.set_freeze(balance.DEV_CONSOLE_FREEZE)
+        if "DEV_PANELS_DEFAULT" in changed:
+            self.panels.on = {n for n in self.panels.funcs if n in balance.DEV_PANELS_DEFAULT}
 
-    def reload_balance(self) -> loader.ReloadResult:
-        result = loader.reload_balance()
-        n = balance.DEV_RELOAD_SHOW_NAMES
+    def load_keys(self) -> list[str]:
+        problems = self.keys.load(self.app)
+        for p in problems:
+            self.problem(p)
+        return problems
 
-        def names(items):
-            return ", ".join(items[:n]) + (" ..." if len(items) > n else "")
+    def problem(self, text: str) -> None:
+        """A startup / reload problem: console (red), event log, and a message on screen."""
+        self.console.print(text, "error")
+        self.app.events.emit("error", text)
+        self.message(text, balance.COLOR_DEV_ERROR)
 
-        if not result.ok:
-            self.message(f"F5 refused, old values kept. {result.error}", balance.COLOR_DEV_ERROR)
-        else:
-            applied = [k for k in result.changed if k not in result.restart]
-            if applied:
-                self.message(f"balance reloaded: {len(applied)} changed ({names(applied)})", balance.COLOR_DEV_OK)
-            elif not result.restart:
-                self.message("balance reloaded: nothing changed", balance.COLOR_DEV_OK)
-            if result.needs_map:
-                self.message(f"baked into the map, shows after a restart: {names(result.needs_map)}",
-                             balance.COLOR_DEV_TEXT)
-            if result.restart:
-                self.message(f"needs a restart, old value kept: {names(result.restart)}", balance.COLOR_DEV_ERROR)
-            if result.error:
-                self.message(result.error, balance.COLOR_DEV_ERROR)
-        print(f"[dev] reload balance: ok={result.ok} {result.error} changed={result.changed} "
-              f"restart={result.restart} needs_map={result.needs_map}")
-        return result
+    def run_key(self, name: str, line: str) -> None:
+        ok, out = self.app.run_command(line, source=f"key {name}")
+        self.console.print(f"> {line}   [{name}]", "echo")
+        for text in out:
+            self.console.print(text, "out" if ok else "error")
+            self.message(text, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
 
     def message(self, text: str, color) -> None:
         self.messages.append((text, tuple(color), time.perf_counter() + balance.DEV_MESSAGE_TIME))
@@ -71,8 +144,10 @@ class DevLayer:
         sw = target.get_width()
 
         scene = self.app.scene
+        world = getattr(scene, "world", None)
         scenario = getattr(scene, "scenario", "-")
-        mark = assets.text("ui", size, f"TEST · {scenario}", balance.COLOR_DEV_TEXT)
+        seed = f" · seed {world.seed}" if world is not None else ""
+        mark = assets.text("ui", size, f"TEST{seed} · {scenario}", balance.COLOR_DEV_TEXT)
         target.blit(mark, mark.get_rect(midtop=(sw // 2, m // 2)))
 
         lines = [f"FPS {self.fps:4.0f}  ·  {self.work_ms:4.1f} ms"]
@@ -84,9 +159,12 @@ class DevLayer:
             target.blit(surf, surf.get_rect(topright=(sw - m, y)))
             y += surf.get_height()
 
+        top = m + mark.get_height() + m
+        self.panels.draw(target, top + (assets.font("title", balance.FONT_SIZE_TITLE).get_linesize()))
+
         now = time.perf_counter()
         self.messages = [msg for msg in self.messages if msg[2] > now]
-        y = m + mark.get_height() + m
+        y = top
         for text, color, _end in self.messages:
             surf = assets.text("ui", size, text, color)
             box = surf.get_rect(midtop=(sw // 2, y)).inflate(m * 2, m)
@@ -95,3 +173,5 @@ class DevLayer:
             target.blit(panel, box)
             target.blit(surf, surf.get_rect(center=box.center))
             y += box.height + m // 2
+
+        self.console.draw(target)

@@ -24,6 +24,8 @@ PNG_DIR = os.path.join(ASSETS_DIR, "png")
 DEV_DIR = os.path.join(ROOT, "dev")
 LOG_DIR = os.path.join(DEV_DIR, "logs")
 SCREENS_DIR = os.path.join(DEV_DIR, "screens")
+SCENARIOS_FILE = os.path.join(DEV_DIR, "scenarios.py")
+CONSOLE_HISTORY_FILE = os.path.join(DEV_DIR, "console_history.txt")
 
 
 def map_base(name: str) -> str:

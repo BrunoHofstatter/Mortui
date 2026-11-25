@@ -177,6 +177,35 @@ def _run_hooks(result: ReloadResult) -> None:
     result.error = "; ".join(errors)
 
 
+class DataFileError(Exception):
+    """A dev data file (dev/scenarios.py, later dev/presentation.py) can't be loaded."""
+
+
+def load_data_file(path: str, label: str) -> dict:
+    """Run a plain-Python data file by path (never imported, so the exe uses the copy next to it).
+    Returns its public names. Raises DataFileError with a readable message (and the line if known)."""
+    try:
+        with open(path, "rb") as f:
+            source = f.read()
+    except FileNotFoundError:
+        raise DataFileError(f"{label}: file not found ({path})") from None
+    except OSError as e:
+        raise DataFileError(f"{label}: can't read it ({e})") from None
+    try:
+        code = compile(source, path, "exec")
+    except SyntaxError as e:
+        line = f"line {e.lineno}: " if e.lineno else ""
+        raise DataFileError(f"{label} {line}{e.msg}") from None
+    except ValueError as e:
+        raise DataFileError(f"{label} can't be read as Python: {e}") from None
+    ns = {"__name__": label, "__file__": path, "__builtins__": builtins}
+    try:
+        exec(code, ns)
+    except Exception as e:  # noqa: BLE001 - any crash inside the file is the file's fault
+        raise DataFileError(f"{label} {_line_of(e, path)}{type(e).__name__}: {e}") from None
+    return {k: v for k, v in ns.items() if not k.startswith("_")}
+
+
 def add_refresh_hook(fn) -> None:
     """fn(changed_names) runs after every successful reload."""
     if fn not in _refresh_hooks:

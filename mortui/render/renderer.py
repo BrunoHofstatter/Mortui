@@ -1,7 +1,7 @@
 """Renderer: reads the world, draws it. Never changes state.
 
 Slice 0: baked map chunks, placeholder doors / gates / plank rows on top, and the test marker (the test
-SVG through the look chain) at the player start.
+SVG through the look chain) at the player start. Slice 1: camera zoom (view surface, scaled once).
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ class Renderer:
         self.assets = assets
         self.chunks = MapChunks(state)
         self.chunks_drawn = 0
+        self._view: pygame.Surface | None = None       # zoomed view (test mode `cam zoom`)
         self.marker = self._load_marker()
 
     # Values that change how already-loaded images look: F5 clears the asset caches for them.
@@ -38,6 +39,18 @@ class Renderer:
             self.marker = self._load_marker()
 
     def draw(self, target: pygame.Surface, cam: Camera) -> None:
+        """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
+        the camera's size, then scaled onto the target."""
+        if cam.zoom == 1 and (cam.w, cam.h) == target.get_size():
+            self._draw_world(target, cam)
+            return
+        size = (cam.w, cam.h)
+        if self._view is None or self._view.get_size() != size:
+            self._view = pygame.Surface(size).convert()
+        self._draw_world(self._view, cam)
+        pygame.transform.scale(self._view, target.get_size(), target)
+
+    def _draw_world(self, target: pygame.Surface, cam: Camera) -> None:
         target.fill(balance.COLOR_BACKGROUND)
         self.chunks_drawn = self.chunks.draw(target, cam.x, cam.y)
         self._draw_map_objects(target, cam)

@@ -1,7 +1,8 @@
 """Mortui — entry point.
 
     py main.py              play
-    py main.py --test       test mode: sandbox, watermark, F5 reloads balance.py
+    py main.py --test       test mode: sandbox, console (~ / F1), dev keys, panels, event log file
+    py main.py --seed 7     match seed (random streams)
     py main.py --hidden     no window, no sound (headless runs and checks)
 
 Order matters (plan §2.5, §2.8): stdout guard -> flags -> balance.py loaded by path into sys.modules
@@ -40,6 +41,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="Mortui")
     p.add_argument("--test", action="store_true", help="test mode (sandbox, dev keys, watermark)")
     p.add_argument("--hidden", action="store_true", help="no window and no sound (headless)")
+    p.add_argument("--seed", type=int, default=None, help="match seed (random streams, doc 13 §8)")
     return p.parse_args(argv)
 
 
@@ -77,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         from mortui.app import App
-        App(test_mode=args.test).run()
+        App(test_mode=args.test, seed=args.seed).run()
     except Exception:  # noqa: BLE001 - last line of defense, the exe has no console
         import pygame
         pygame.quit()                # close the window first, or it hides the error box

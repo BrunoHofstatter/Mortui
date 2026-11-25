@@ -14,7 +14,10 @@ class Scene:
         return False
 
     def update(self, dt: float) -> None:
-        pass
+        """One game step (game clock). Not called while paused."""
+
+    def update_view(self, dt: float) -> None:
+        """Every frame on real (capped) time, also while the game is paused: camera, menus' own motion."""
 
     def draw(self, target: pygame.Surface) -> None:
         pass
