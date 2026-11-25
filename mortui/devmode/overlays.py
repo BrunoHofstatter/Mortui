@@ -16,6 +16,8 @@ Slice 6: `objects` writes the planks left on every plank tile and the closet slo
 `ai` shows a creature inside a barricade with its opening (break / exit / closet steering).
 Slice 7: `spawns` (every barricade's walking distance from the finished field, eligible / far / unreachable,
 which ones the last wave or release used (core or extra), queue sizes and the held-back count).
+Slice 8: `rooms` (every room's name at its middle with visible / tease / dark and its light level, the room(s)
+under the player, map icons outlined as seen or not yet seen).
 Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
 without a running game.
@@ -42,6 +44,7 @@ OVERLAYS = {
     "flow": "ground flow field: an arrow per tile toward the player, walking distances (zoom in), its root",
     "ai": "per creature: state, steering, where it walks, wind-up timer and the attack range + leniency ring",
     "spawns": "per barricade: walking distance, eligible / far / unreachable, the last wave's picks, queue sizes",
+    "rooms": "each room: visible / tease / dark + its light, the room(s) under you, map icons seen or not",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -135,6 +138,8 @@ class Overlays:
             self._draw_ai(target, cam, getattr(scene, "world", None))
         if "spawns" in self.on:
             self._draw_spawns(target, cam, getattr(scene, "world", None))
+        if "rooms" in self.on:
+            self._draw_rooms(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -458,6 +463,43 @@ class Overlays:
                                         colors["core"])
             sx, sy = cam.world_to_screen(p.x * px, p.y * px)
             target.blit(surf, surf.get_rect(midtop=(sx, sy + 2 * px)))
+
+    def _draw_rooms(self, target, cam, world) -> None:
+        vis = getattr(world, "visibility", None)
+        if vis is None:
+            return
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_ROOM_COLORS
+        data = world.map.data
+        if not hasattr(self, "_room_points") or self._room_points[0] is not data:
+            self._room_points = (data, data.room_label_points())
+        w, h = target.get_size()
+        lw = balance.OVERLAY_LINE_PX
+        for letter, (x, y) in sorted(self._room_points[1].items()):
+            sx, sy = cam.world_to_screen(x * px, y * px)
+            if not (-200 < sx < w + 200 and -40 < sy < h + 40):
+                continue
+            here = letter in vis.here
+            status = vis.status(letter)
+            color = colors["here"] if here else colors[status]
+            lock = "" if letter in world.unlocked else " · locked"
+            text = f"{data.room_name(letter)}: {'HERE + ' if here else ''}{status} {vis.levels[letter]:.2f}{lock}"
+            surf = self.app.assets.text("ui", balance.FONT_SIZE_DEV, text, color)
+            box = surf.get_rect(center=(sx, sy)).inflate(6, 2)
+            pygame.draw.rect(target, (0, 0, 0), box)
+            target.blit(surf, surf.get_rect(center=(sx, sy)))
+        view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
+        for obj in vis.seen_objects:
+            x, y, ow, oh = obj.rect
+            r = pygame.Rect(x * px, y * px, ow * px, oh * px)
+            if not r.colliderect(view):
+                continue
+            seen = obj.id in vis.seen
+            color = colors["seen" if seen else "unseen"]
+            r.move_ip(-view.x, -view.y)
+            pygame.draw.rect(target, color, r.inflate(4, 4), lw)
+            surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, "seen" if seen else "not seen", color)
+            target.blit(surf, surf.get_rect(midtop=(r.centerx, r.bottom + 3)))
 
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)

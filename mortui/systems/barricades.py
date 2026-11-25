@@ -35,8 +35,8 @@ Plain functions (input, commands, scenarios and the round director of slice 7 ca
     set_planks(world, bid, values)     planks per tile (`planks` command)
     break_plank(world, b, slot, by)    one plank falls (creatures call it)
     attach / detach / exit_creature    occupants
-    update_repair(world, p, held)      the hold-E repair, every game step
-    prompt(world, p)                   what the interaction prompt says (ui/prompts.py draws it)
+    update_repair(world, p, held)      the hold-E repair, every game step (systems/interact.py decides
+                                       whether E is on this barricade; it also owns the prompt)
 """
 
 from __future__ import annotations
@@ -454,7 +454,6 @@ class RepairState:
         self.since = 0.0                   # when the current wind-up started
         self.next = 0.0                    # when the next plank comes back
         self.held_before = False           # E held last step (press = not held before)
-        self.refusal: tuple[str, float] | None = None   # (text key, game time) for the prompt
         self.planks = 0                    # planks repaired since the lock
         self.coins = 0.0
 
@@ -487,8 +486,8 @@ def nearest_damaged(world, p) -> Barricade | None:
 
 
 def refuse(world, key: str) -> None:
-    world.repair.refusal = (key, world.time)
-    world.emit("refusal", f"refused: {key}", what=key)
+    from mortui.systems import interact          # the prompt's refusal lives with the E key
+    interact.refuse(world, key)
 
 
 def _stop(world, r: RepairState, why: str) -> None:
@@ -580,20 +579,6 @@ def repair_one(world, b: Barricade, p, r: RepairState | None = None) -> bool:
                                     f"{b.planks_left(state)}/{b.full()})", slot=slot, plank=planks[slot],
           coins=coins, x=tx + 0.5, y=ty + 0.5, out=b.out)
     return True
-
-
-def prompt(world, p) -> tuple[str, str] | None:
-    """What the interaction prompt shows: (text key, "prompt" | "refusal"), or None. Keys are looked up in
-    data/texts.py by the UI. A fresh refusal wins for REFUSAL_TIME."""
-    r = world.repair
-    if r.refusal is not None and world.time - r.refusal[1] < balance.REFUSAL_TIME:
-        return r.refusal[0], "refusal"
-    if p is None or p.dead:
-        return None
-    b = world.barricades.get(r.bid) if r.bid is not None else nearest_damaged(world, p)
-    if b is None:
-        return None
-    return ("cant_repair" if occupied(world, b) else "repair"), "prompt"
 
 
 # ==================================================================================================

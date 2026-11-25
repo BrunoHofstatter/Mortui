@@ -122,6 +122,20 @@ class Inspector:
         if obj.id in world.map.doors:
             info["open"] = world.map.door_open[obj.id]
             info["rooms"] = " / ".join(world.map.data.room_name(r) for r in world.map.data.door_rooms(obj) if r)
+            if obj.type == "door":
+                from mortui.systems import doors
+                info["price"] = doors.price(world, obj.id)
+        if obj.id in getattr(world, "armor_stations", {}):
+            from mortui.systems import armor, economy
+            piece, tier = obj.props["piece"], obj.props["tier"]
+            p = world.player
+            info["price"] = economy.armor_price(piece, tier)
+            info["points"] = economy.armor_points(piece, tier)
+            info["player has"] = (f"{p.armor[piece]}" + (" (better or same)" if armor.owns_better(p, piece, tier)
+                                                          else "")) if p is not None else "-"
+        vis = getattr(world, "visibility", None)
+        if vis is not None and any(o.id == obj.id for o in vis.seen_objects):
+            info["seen"] = obj.id in vis.seen
         for k, v in sorted(obj.props.items()):
             info[k] = v
         return (f"#{obj.id} {obj.type}", (cx, cy), info)

@@ -1,16 +1,34 @@
-"""The E key (doc 01 §8, doc 00 §4). Pure module: no pygame.
+"""The E key (doc 01 §8, doc 00 §4, doc 12b §4, §7). Pure module: no pygame.
 
-One place decides what E does this step, so input, the `use` command and automation all go through it:
-    update(world, p)   every game step, with E held or not (p.intent.use, or `use on` = p.forced_use)
-    prompt(world, p)   what the bottom-center prompt says: (texts key, "prompt" | "refusal") or None
+One place decides what E does this step, so input, the `use` / `press` commands and automation all go
+through it:
+    update(world, p)   every game step, with E held or not (p.intent.use, `use on` = p.forced_use, `press`)
+    prompt(world, p)   what the bottom-center prompt says: (texts key, "prompt" | "refusal", args) or None
+    target(world, p)   what E would use now: ("door" | "gate" | "armor" | "barricade", id, distance) or None
 
-Slice 6: hold E repairs the nearest damaged barricade (systems/barricades.py). Slice 8 adds press-only E
-for doors and armor (the closest interactable wins); later slices add the chest, power, perks, machines.
+Slice 6: hold E repairs the nearest damaged barricade (systems/barricades.py).
+Slice 8: doors and armor stations; the CLOSEST interactable within INTERACT_RADIUS wins (ties: barricade,
+door, gate, armor, then id). Doors and armor are press-only (E going down); a repair keeps its lock while
+E is held. Refusals ("Not enough coins", "Already wearing better", "Can't repair now") show in red where the
+prompt is for REFUSAL_TIME. Later slices add the chest, power, perks, machines.
 """
 
 from __future__ import annotations
 
-from mortui.systems import barricades
+import balance
+from mortui.systems import armor, barricades, doors, economy
+
+_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3}
+
+
+class State:
+    """E's state: held last step (press = down now, up before), a queued `press`, the last refusal."""
+
+    def __init__(self):
+        self.held_before = False
+        self.press_queued = False
+        self.refusal: tuple[str, float, dict] | None = None   # (texts key, game time, format args)
+        self.last: tuple | None = None                        # last target (for the player panel)
 
 
 def held(p) -> bool:
@@ -21,16 +39,109 @@ def held(p) -> bool:
     return p.intent.use
 
 
+def refuse(world, key: str, **args) -> None:
+    """A short red refusal where the prompt is (doc 12b §7), plus its event (sound hook, log)."""
+    world.interact.refusal = (key, world.time, args)
+    world.emit("refusal", f"refused: {key}", what=key, **args)
+
+
+def candidates(world, p) -> list[tuple]:
+    """Everything E could use from where the player stands: (distance, order, kind, id), sorted."""
+    out = []
+    reach = balance.INTERACT_RADIUS
+    b = barricades.nearest_damaged(world, p)
+    if b is not None:
+        out.append((b.row_distance(p.x, p.y), _ORDER["barricade"], "barricade", b.id))
+    for did, obj in world.map.doors.items():
+        if world.map.door_open[did]:
+            continue
+        d = doors.distance(obj, p.x, p.y)
+        if d <= reach:
+            kind = "gate" if obj.type == "gate" else "door"
+            out.append((d, _ORDER[kind], kind, did))
+    for sid, obj in world.armor_stations.items():
+        d = armor.distance(obj, p.x, p.y)
+        if d <= reach:
+            out.append((d, _ORDER["armor"], "armor", sid))
+    out.sort()
+    return out
+
+
+def target(world, p) -> tuple[str, int, float] | None:
+    """What E uses now. A repair locked on keeps its barricade while E is held."""
+    if p is None or p.dead:
+        return None
+    r = world.repair
+    if r.bid is not None and r.bid in world.barricades:
+        return "barricade", r.bid, world.barricades[r.bid].row_distance(p.x, p.y)
+    got = candidates(world, p)
+    if not got:
+        return None
+    d, _o, kind, oid = got[0]
+    return kind, oid, d
+
+
 def update(world, p) -> None:
-    barricades.update_repair(world, p, held(p))
+    st = world.interact
+    h = held(p) or st.press_queued
+    pressed = h and not st.held_before
+    st.held_before = h and not st.press_queued        # a queued press is released after its step
+    st.press_queued = False
+    t = target(world, p)
+    st.last = t
+    barricades.update_repair(world, p, h and t is not None and t[0] == "barricade")
+    if t is None or not pressed:
+        return
+    kind, oid, _d = t
+    if kind == "door":
+        doors.buy(world, p, oid)
+    elif kind == "armor":
+        armor.buy(world, p, oid)
+    elif kind == "gate":
+        world.emit("map", f"gate #{oid} is locked (E does nothing)", what="gate_locked", door=oid)
 
 
-def prompt(world, p) -> tuple[str, str] | None:
-    return barricades.prompt(world, p)
+def prompt(world, p) -> tuple[str, str, dict] | None:
+    """(texts key, "prompt" | "refusal", format args) or None. A fresh refusal wins for REFUSAL_TIME."""
+    st = world.interact
+    if st.refusal is not None and world.time - st.refusal[1] < balance.REFUSAL_TIME:
+        return st.refusal[0], "refusal", st.refusal[2]
+    t = target(world, p)
+    if t is None:
+        return None
+    kind, oid, _d = t
+    if kind == "barricade":
+        b = world.barricades[oid]
+        return ("cant_repair" if barricades.occupied(world, b) else "repair"), "prompt", {}
+    if kind == "door":
+        return "door", "prompt", {"price": doors.price(world, oid)}
+    if kind == "gate":
+        return "gate_locked", "prompt", {}
+    obj = world.armor_stations[oid]
+    piece, tier = obj.props["piece"], obj.props["tier"]
+    if armor.owns_better(p, piece, tier):
+        return "armor_better", "prompt", {"piece": piece, "tier": tier}
+    return "armor", "prompt", {"piece": piece, "tier": tier, "price": economy.armor_price(piece, tier)}
 
 
 def describe(world, p) -> str:
     """The player panel's interact line."""
     got = prompt(world, p)
+    t = target(world, p)
     what = "-" if got is None else f"{got[0]} ({got[1]})"
-    return f"{what} · E {'held' if held(p) else 'up'} · repair {world.repair.debug_info(world.time)}"
+    aim = "-" if t is None else f"{t[0]} #{t[1]} at {t[2]:.2f}"
+    return (f"{what} · target {aim} · E {'held' if held(p) else 'up'} · repair "
+            f"{world.repair.debug_info(world.time)}")
+
+
+# ---- commands --------------------------------------------------------------------------------------
+def register_commands(reg) -> None:
+    def press(ctx):
+        world = ctx.require_world()
+        world.interact.press_queued = True
+        t = target(world, world.player)
+        what = "nothing in range" if t is None else f"{t[0]} #{t[1]}"
+        return f"E pressed for one step (target now: {what})."
+
+    reg.add("press", press, help="test tool: press E once (doors, armor; hold-E repair needs 'use on')",
+            example="press")

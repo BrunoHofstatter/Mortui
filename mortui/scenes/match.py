@@ -15,6 +15,9 @@ Slice 6: E held -> Intent.use (hold-E repair through systems/interact.py), the i
 (ui/prompts.py), barricade events -> the plank look and sound hooks.
 Slice 7: round sound hooks from `round` events; F5 refreshes the round director (spawner.refresh); the
 round number under the title (slice 9 makes the real HUD).
+Slice 8: E presses buy doors and armor (systems/interact.py); door / gate / armor sound hooks from events; every
+game step the camera's view marks map icons "seen" in visible rooms (world.visibility.mark_seen; the free test
+camera never marks anything).
 Slice 5: middle click (test mode) inspects what is under the mouse (`inspect at x y`); creature sound
 hooks (wind-up, attack, death) from events; F5 refreshes the creatures' copied HP.
 """
@@ -59,6 +62,7 @@ SOUNDS = ("player_hurt", "player_death", "player_regen", "weapon_switch", "gun_e
 SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
 SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
 SOUNDS += ("round_start", "wave_start", "round_end", "victory")
+SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
@@ -94,9 +98,10 @@ class MatchScene(Scene):
         self.timers: list[tuple[float, int, str]] = []    # `after`: (game time, order, command line)
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
-                                                    "refusal", "round"))
+                                                    "refusal", "round", "map", "buy"))
         app.events.subscribe(self.renderer.effects.on_event, kinds=("weapon",))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
+        app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
 
     def _on_reload(self, changed: list[str]) -> None:
         """F5: values this scene copied at creation."""
@@ -143,6 +148,15 @@ class MatchScene(Scene):
                 audio.play(sound)
         elif ev.kind == "refusal":
             audio.play("refusal")
+        elif ev.kind == "map" and ev.data.get("what") == "door" and "open" in ev.data:
+            if ev.data.get("type") == "gate":
+                audio.play("gate_open" if ev.data["open"] else "gate_slam")
+            elif ev.data["open"]:
+                audio.play("door_open")
+        elif ev.kind == "map" and ev.data.get("what") == "unlock":
+            audio.play("room_unlock")
+        elif ev.kind == "buy" and ev.data.get("what") == "armor":
+            audio.play("armor_buy")
         elif ev.kind == "round":
             sound = _ROUND_SOUNDS.get(ev.data.get("what"))
             if sound and not (sound == "wave_start" and ev.data.get("wave") == 1):   # wave 1 = the round start
@@ -158,6 +172,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self._on_event)
         self.app.events.unsubscribe(self.renderer.effects.on_event)
         self.app.events.unsubscribe(self.renderer.barricades.on_event)
+        self.app.events.unsubscribe(self.renderer.objects.on_event)
         self.death.close()
         self.hud.close()
 
@@ -225,6 +240,11 @@ class MatchScene(Scene):
         """One game step (only while the game clock runs)."""
         player_sys.set_intent(self.world.player, self.read_intent())
         self.world.update(dt)
+        if self.camera.mode == "follow":
+            px = balance.TILE_PX
+            cam = self.camera
+            self.world.visibility.mark_seen(self.world, cam.x / px, cam.y / px, (cam.x + cam.w) / px,
+                                            (cam.y + cam.h) / px)
         while self.timers and self.world.time >= self.timers[0][0] - balance.TIME_EPSILON:
             _due, _n, line = self.timers.pop(0)          # `after`: a command at a game time (scenarios)
             ok, out = self.app.run_command(line, source="after")

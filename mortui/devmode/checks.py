@@ -75,6 +75,62 @@ def check_map(report: Report) -> None:
                          f"{len(data.objects)} objects, {len(issues)} warning(s)")
 
 
+def check_doors(report: Report) -> None:
+    """Slice 8 (doc 02 §3, §6): every door joins two different rooms and has a price for its tier, every gate
+    has an 'opens' rule and a Ballroom side, the player start is in a room, and the armor stations are one per
+    piece x tier, each in a room, with a price (doc 11 §4.4)."""
+    from mortui.mapdata import MapData
+    from mortui.systems import armor, doors, economy
+    from mortui.world.mapstate import MapState
+    try:
+        state = MapState(MapData.load(paths.map_base(balance.MAP_NAME)))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    data = state.data
+    errors = []
+    total = 0
+    n_doors = n_gates = 0
+    for did, obj in sorted(state.doors.items()):
+        a, b = data.door_rooms(obj)
+        if not a or not b or a == b:
+            errors.append(f"{obj.type} #{did} doesn't join two different rooms ({a!r}, {b!r})")
+        if obj.type == "door":
+            n_doors += 1
+            try:
+                total += economy.door_price(obj.props.get("tier"))
+            except ValueError as e:
+                errors.append(f"door #{did}: {e}")
+        else:
+            n_gates += 1
+            if obj.props.get("opens") not in ("round_10", "after_boss"):
+                errors.append(f"gate #{did}: bad 'opens' rule {obj.props.get('opens')!r}")
+    if n_gates and len(set(doors.gate_labels(state).values())) != n_gates:
+        errors.append("the gates can't be told apart by the room they lead to ('gate <room>' needs that)")
+    if not doors.start_rooms(state):
+        errors.append("the player start isn't in a room (nothing would be unlocked)")
+    seen: dict[tuple, int] = {}
+    stations = armor.stations(state)
+    for sid, obj in stations.items():
+        piece, tier = obj.props.get("piece"), obj.props.get("tier")
+        if piece not in balance.ARMOR_PIECES or tier not in ("weak", "strong"):
+            errors.append(f"armor station #{sid}: bad piece / tier {piece!r} {tier!r}")
+            continue
+        if (piece, tier) in seen:
+            errors.append(f"armor stations #{seen[(piece, tier)]} and #{sid} are both {tier} {piece}")
+        seen[(piece, tier)] = sid
+        if not data.object_room(obj):
+            errors.append(f"armor station #{sid} isn't in a room")
+    missing = [f"{t} {p}" for p in balance.ARMOR_PIECES for t in ("weak", "strong") if (p, t) not in seen]
+    if missing:
+        errors.append(f"no armor station for: {', '.join(missing)}")
+    report.errors += [f"doors / armor: {e}" for e in errors]
+    if not errors:
+        sets = {t: sum(economy.armor_price(p, t) for p in balance.ARMOR_PIECES) for t in ("weak", "strong")}
+        report.ok.append(f"doors: {n_doors} doors (all {total:,} coins) + {n_gates} gates, each joins two rooms; "
+                         f"armor: {len(stations)} stations, one per piece x tier (full sets {sets['weak']:,} / "
+                         f"{sets['strong']:,})")
+
+
 def check_barricades(report: Report) -> None:
     """Slice 6 (doc 02 §4): every barricade is 2-4 wide, faces one room with floor front tiles, its closet and
     plank row are where the map state put them, and its closet fits the biggest opening a creature needs."""
@@ -149,6 +205,8 @@ def required_looks() -> list[str]:
     for key in balance.CREATURE_RIGS:
         looks.extend(f"{key}_{part}" for part in ("body", "head", "arm"))
     looks.extend(("plank_intact", "plank_cracking", "plank_fallen"))
+    looks.extend(("door_half", "gate_half", "armor_stand"))
+    looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks
 
 
@@ -243,6 +301,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_art(report)
     check_creatures(report)
     check_barricades(report)
+    check_doors(report)
     check_rounds_report(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
     return report

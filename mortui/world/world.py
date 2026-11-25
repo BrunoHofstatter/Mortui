@@ -10,7 +10,11 @@ Slice 6: the barricades (systems/barricades.py: planks in the map state, occupan
 and the player's hold-E repair (systems/interact.py), right after the weapons each step.
 Slice 7: the round director (systems/rounds.py, `rounds`) and its window onto this World
 (systems/spawner.py, `spawn_env`); it acts after the creatures each step (`autokill` first).
-Later slices add doors, perks, power...
+Slice 8: doors (systems/doors.py: bought with E, `unlocked` rooms), armor stations (systems/armor.py), the E
+key's shared state (systems/interact.py: closest target, press-only doors / armor, refusals) and room
+visibility (world/visibility.py: visible / tease / dark rooms and their fading light, "seen" map icons),
+updated every step after the E key (a door bought this step shows at once).
+Later slices add perks, power...
 """
 
 from __future__ import annotations
@@ -22,12 +26,13 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import barricades, economy, interact, rounds, spawner
+from mortui.systems import armor, barricades, doors, economy, interact, rounds, spawner
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.world import flowfield
 from mortui.world.mapstate import MapState
 from mortui.world.spatial import SpatialHash
+from mortui.world.visibility import Visibility
 
 
 class World:
@@ -53,6 +58,10 @@ class World:
         self.perf = {"flow_ms": 0.0, "flow_nodes": 0, "ai_ms": 0.0, "steps": 0}
         self.barricades = barricades.build(self)     # id -> Barricade
         self.repair = barricades.RepairState()
+        self.interact = interact.State()
+        self.unlocked: set[str] = doors.start_rooms(mapstate)    # rooms reached through bought doors
+        self.armor_stations = armor.stations(mapstate)
+        self.visibility = Visibility(mapstate)
         self.rounds = rounds.Director(difficulty)     # off until `round <n>` (test mode) or normal play starts it
         self.spawn_env = spawner.WorldEnv(self)
         self.autokill = False                   # test tool: creatures that leave their closet die at once
@@ -83,6 +92,7 @@ class World:
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
         interact.update(self, p)
+        self.visibility.update(self, dt)
         self.request_flow()
         budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
         nodes = self.flow.step(budget) if budget > 0 else 0
@@ -125,6 +135,7 @@ class World:
 
     def debug_info(self) -> dict:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
-                "map revision": self.map.revision, "creatures": len(self.creatures), "ai": self.ai_on,
+                "map revision": self.map.revision, "creatures": len(self.creatures),
+                "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
                 "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}

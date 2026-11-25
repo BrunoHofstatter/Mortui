@@ -8,7 +8,7 @@ Coins are a decimal number; the HUD shows them rounded down (`shown`).
 Every change goes through `add` / `spend` / `set_coins` and lands in the ledger with its reason and the
 exact balance after it (doc 13 §6.4). Dev grants are marked `dev`, so they never mix with income.
 Reasons: hit (damage income), repair (slice 6), golden (slice 20), gamble (slice 23), buy, dev.
-Prices (doors, armor, upgrades...) arrive with their slices.
+Prices: doors by tier and armor by points + strong tax (slice 8, doc 11 §4.1, §4.4); later slices add theirs.
 """
 
 from __future__ import annotations
@@ -50,6 +50,31 @@ def hit_coins(hp_before: float, damage: float, coin_mult: float = 1.0) -> tuple[
     An infinite-HP target (the lane dummy) loses the full damage every hit."""
     removed = max(0.0, min(damage, hp_before))
     return removed, removed * balance.COINS_PER_HP * coin_mult
+
+
+def door_price(tier) -> int:
+    """Door price by the tier the map stores (0-3): balance.DOOR_PRICE_TIER_<n>."""
+    try:
+        t = int(tier)
+    except (TypeError, ValueError):
+        raise ValueError(f"bad door tier {tier!r}") from None
+    if not 0 <= t <= 3:
+        raise ValueError(f"bad door tier {tier!r} (0-3)")
+    return getattr(balance, f"DOOR_PRICE_TIER_{t}")
+
+
+def armor_points(piece: str, tier: str) -> int:
+    """Defense points of one piece at a tier ('weak' / 'strong')."""
+    table = {"weak": balance.ARMOR_WEAK, "strong": balance.ARMOR_STRONG}.get(tier)
+    if table is None or piece not in table:
+        raise ValueError(f"bad armor {piece} {tier}")
+    return table[piece]
+
+
+def armor_price(piece: str, tier: str) -> int:
+    """Every point costs ARMOR_PRICE_PER_POINT; a strong piece adds ARMOR_STRONG_TAX (doc 11 §4.4)."""
+    price = armor_points(piece, tier) * balance.ARMOR_PRICE_PER_POINT
+    return price + (balance.ARMOR_STRONG_TAX if tier == "strong" else 0)
 
 
 def shown(coins: float) -> int:

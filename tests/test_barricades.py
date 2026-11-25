@@ -379,13 +379,14 @@ def test_releasing_e_stops():
 
 def test_prompt_texts():
     from mortui.data import texts
+    from mortui.systems import interact
     s = Sim()
     s.put_player(*_front(s))
-    assert bar.prompt(s.world, s.p) is None                  # nothing to repair
+    assert interact.prompt(s.world, s.p) is None                  # nothing to repair
     bar.set_planks(s.world, s.b.id, [1, 2, 2])
-    assert bar.prompt(s.world, s.p) == ("repair", "prompt")
+    assert interact.prompt(s.world, s.p) == ("repair", "prompt", {})
     s.inside("bat")
-    assert bar.prompt(s.world, s.p) == ("cant_repair", "prompt")
+    assert interact.prompt(s.world, s.p) == ("cant_repair", "prompt", {})
     for key in ("repair", "cant_repair"):
         assert key in texts.PROMPTS
     assert "cant_repair" in texts.REFUSALS

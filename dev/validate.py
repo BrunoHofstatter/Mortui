@@ -5,6 +5,8 @@
 - art: every required look (player parts, built weapons, rigged creatures) has a PNG or SVG,
 - creatures: every creature the rounds name exists in ENEMIES (stand-ins play the unbuilt ones),
 - barricades: widths, plank rows, closets, floor front tiles, closet slots (slice 6),
+- doors / gates / armor stations: two rooms per door, a price per tier, gate rules, one station per piece x
+  tier, all in a room (slice 8),
 - dev/scenarios.py: every scenario well formed, every setup line and overlay passes the command check,
   every dev key valid,
 - the exe's copy of the rounds file (dist/Mortui/rounds_list.py) equals design/04-rounds-list.py.
@@ -48,6 +50,7 @@ def main() -> int:
     checks.check_art(report)
     checks.check_creatures(report)
     checks.check_barricades(report)
+    checks.check_doors(report)
     round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])
     checks.check_scenarios(report, build_registry(), None)
     _check_rounds_copy(report, paths)

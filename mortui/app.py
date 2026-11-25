@@ -72,7 +72,8 @@ def build_registry() -> Registry:
     from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
     from mortui.creatures import dummy, registry as creatures
     from mortui.scenes import match
-    from mortui.systems import barricades, doors, economy, player, spawner
+    from mortui.systems import barricades, doors, economy, interact, player, spawner
+    from mortui.world import visibility
     from mortui.weapons import base as weapons
     reg = Registry()
     clock_mod.register_commands(reg)
@@ -91,6 +92,8 @@ def build_registry() -> Registry:
     dummy.register_commands(reg)
     creatures.register_commands(reg)
     doors.register_commands(reg)
+    visibility.register_commands(reg)
+    interact.register_commands(reg)
     barricades.register_commands(reg)
     spawner.register_commands(reg)
     inspector.register_commands(reg)

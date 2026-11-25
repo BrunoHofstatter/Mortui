@@ -254,9 +254,30 @@ def _round_panel(app) -> dict | list:
     return lines + rounds.live_lines(d, balance.DEV_ROUND_PANEL_ENTRIES)
 
 
+def _room_panel(app) -> dict | list:
+    """Doc 13 §6.3 `room`: the room(s) under the player, what is visible / a tease, the fading lights,
+    unlocked rooms, seen icons, the darkness image rebuilds."""
+    scene = app.scene
+    world = getattr(scene, "world", None)
+    if world is None:
+        return ["no match"]
+    vis = world.visibility
+    name = world.map.data.room_name
+    info = dict(vis.debug_info())
+    fading = [f"{name(r)} {vis.levels[r]:.2f}->{vis.target(r):.2f}" for r in vis.letters
+              if abs(vis.levels[r] - vis.target(r)) > 1e-6]
+    info["fading"] = ", ".join(fading) or "-"
+    info["unlocked"] = ", ".join(name(r) for r in sorted(world.unlocked)) or "-"
+    rend = getattr(scene, "renderer", None)
+    if rend is not None:
+        info["creatures"] = f"{rend.creatures_drawn} drawn, {rend.creatures_hidden} hidden (dark rooms)"
+        info["darkness"] = f"{rend.darkness.rebuilds} image rebuilds"
+    return info
+
+
 # name -> fn(app). The order here is the order on screen.
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
-          "dummy": _dummy_panel, "round": _round_panel}
+          "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

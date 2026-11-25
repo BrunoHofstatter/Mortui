@@ -33,8 +33,8 @@ COLOR_FLOOR = (0x5C, 0x3A, 0x24)        # wood floor
 COLOR_WALL = (0x35, 0x26, 0x2A)         # wall top
 COLOR_OUTLINE = (0x1B, 0x12, 0x16)
 COLOR_CLOSET = (0x22, 0x1A, 0x1C)       # barricade closet (creature-only space)
-COLOR_DOOR = (0x6E, 0x45, 0x29)         # placeholder closed door (wood furniture)
-COLOR_GATE = (0x5A, 0x5A, 0x60)         # placeholder closed gate (iron)
+COLOR_DOOR = (0x6E, 0x45, 0x29)         # door wood (the doors are SVGs since slice 8; kept for the minimap)
+COLOR_GATE = (0x5A, 0x5A, 0x60)         # gate iron (SVGs since slice 8; kept for the minimap)
 COLOR_PLANK = (0x8A, 0x62, 0x3A)        # plank wood (boards are SVGs since slice 6; kept for the minimap)
 
 FLOOR_CHECKER = 6               # brightness difference of the floor checker pattern (0 = flat)
@@ -133,6 +133,14 @@ OVERLAY_FACING_COLOR = (255, 255, 255)  # `hitboxes`: the aim line
 OVERLAY_LABEL_ALPHA = 170               # 0-255, dark box behind object labels
 OVERLAY_CREATURE_COLOR = (255, 130, 90) # `hitboxes`: creature circles
 OVERLAY_SHOT_COLOR = (255, 240, 120)    # `shots`: rays
+OVERLAY_ROOM_COLORS = {                 # `rooms`: room outlines by visibility
+    "here": (90, 220, 255),             # the room(s) under the player
+    "visible": (120, 230, 120),
+    "tease": (240, 180, 60),
+    "dark": (120, 120, 130),
+    "seen": (255, 230, 120),            # a map icon that counts as seen
+    "unseen": (150, 150, 150),
+}
 OVERLAY_SHOT_HIT_COLOR = (255, 90, 70)  # `shots`: hit points (numbered in hit order)
 OVERLAY_SHOT_WALL_COLOR = (170, 170, 170)   # `shots`: where a ray stopped (wall / range)
 OVERLAY_MELEE_COLOR = (150, 220, 255)   # `shots`: melee arcs
@@ -283,6 +291,28 @@ PROMPT_BG_ALPHA = 150
 PROMPT_PAD_PX = 8
 REFUSAL_TIME = 1.5                      # s a refusal stays where the prompt is
 
+# Room visibility (doc 12 A7): per-room light multiplied over the world (render/lighting.py, 32-bit BLEND_MULT)
+ROOM_FADE_TIME = 0.25                   # s for a room to fade fully in / out when it becomes (in)visible
+ROOM_LIGHT_VISIBLE = 1.0                # your room + rooms through an open door / gate (drawn normally)
+ROOM_LIGHT_TEASE = 0.20                 # a room behind a CLOSED door / gate next to yours: furniture faintly shows
+ROOM_LIGHT_DARK = 0.08                  # every other room and the empty space between rooms
+ROOM_LIGHT_CREATURE_MIN = 0.5           # creatures are drawn only while their room's light is at least this
+LIGHT_CACHE_TILES = 8                   # the darkness image is cached on a grid this many tiles wide (rebuilt
+                                        # when the camera crosses it or a room's light changes)
+
+# Doors, gates, armor stands (doc 12 B5). SVGs door_half / gate / armor_stand / armor_<piece>_<tier>
+DOOR_OPEN_TIME = 0.4                    # s for both halves to swing open into the room
+DOOR_OPEN_ANGLE = 95                    # degrees an open half stands from its closed position
+DOOR_THICKNESS = 0.45                   # tiles, a door half's thickness
+GATE_OPEN_TIME = 0.8                    # s for the gate's halves to slide into the walls
+GATE_THICKNESS = 0.6                    # tiles
+ARMOR_STAND_SIZE = 1.8                  # tiles, the stand's diameter (its station is 2 x 2)
+ARMOR_PIECE_SIZE = 1.2                  # tiles, the armor piece drawn on the stand
+COLOR_INTERACT_GLOW = (0xE8, 0xC0, 0x5A)    # gold glow on what E would use (doc 12 A5)
+INTERACT_GLOW_PX = 3                    # glow line width (doors, gates)
+INTERACT_GLOW_PULSE = 1.6               # glow pulses per second
+INTERACT_GLOW_ALPHA = (110, 200)        # glow alpha range of the pulse (0-255)
+
 # Firing-lane dummy (doc 13 §13.5): a round target, no rotation
 DUMMY_LOOK = "dummy"
 COLOR_DUMMY_DEAD_TINT = (90, 80, 70)    # multiplied in while it waits to stand up again
@@ -370,6 +400,8 @@ TIME_EPSILON = 1e-6             # s: timers count as reached this early (float s
 ARMOR_PIECES = ("helmet", "chestplate", "leggings", "boots")
 ARMOR_WEAK = {"helmet": 2, "chestplate": 4, "leggings": 4, "boots": 2}       # full set 12
 ARMOR_STRONG = {"helmet": 4, "chestplate": 6, "leggings": 6, "boots": 4}     # full set 20
+ARMOR_PRICE_PER_POINT = 175     # every defense point costs the same (doc 11 §4.4) ...
+ARMOR_STRONG_TAX = 400          # ... and a strong piece adds this flat tax (strong replaces weak, no refund)
 DEFENSE_PER_POINT = 0.03        # damage blocked per defense point
 MAX_DAMAGE_REDUCTION = 0.60     # safety cap (applied after armor pierce)
 
@@ -509,6 +541,11 @@ LEDGER_KEEP = 500               # coin ledger lines kept in memory (the log file
 # MAP
 # ==================================================================================================
 MAP_NAME = "mansion_final"      # maps/<name>.txt + .json
+# Door prices by the tier the map stores (doc 02 §3, doc 11 §4.1: 0.75 / 1 / 1.3 / 1.75 of tier 1). All 11: 8,750.
+DOOR_PRICE_TIER_0 = 500         # Dining <-> Kitchen
+DOOR_PRICE_TIER_1 = 675         # the outer ring: Music <-> Dining / Trophy, Dining <-> Garden, Trophy <-> Reception
+DOOR_PRICE_TIER_2 = 875         # into the Library, Master Bedroom, Taxidermy Room
+DOOR_PRICE_TIER_3 = 1175        # Taxidermy <-> Alchemy Lab
 
 # ==================================================================================================
 # BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
@@ -846,6 +883,32 @@ def load_checks():
     for name in ("PLAYER_HANDS_MELEE", "PLAYER_HANDS_MELEE_LEFT", "WEAPON_ICON_SIZE"):
         v = g.get(name)
         need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (x, y) in tiles")
+    # Doors, armor prices, room visibility, door / gate / stand looks (slice 8)
+    for t in range(4):
+        v = g.get(f"DOOR_PRICE_TIER_{t}")
+        need(is_int(v) and v >= 0, f"DOOR_PRICE_TIER_{t} must be a whole number >= 0")
+    for name in ("ARMOR_PRICE_PER_POINT", "ARMOR_STRONG_TAX"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    for name in ("ROOM_LIGHT_VISIBLE", "ROOM_LIGHT_TEASE", "ROOM_LIGHT_DARK", "ROOM_LIGHT_CREATURE_MIN"):
+        need(is_num(g.get(name)) and 0 <= g[name] <= 1, f"{name} must be 0..1")
+    need(is_num(ROOM_LIGHT_DARK) and is_num(ROOM_LIGHT_TEASE) and is_num(ROOM_LIGHT_VISIBLE)
+         and ROOM_LIGHT_DARK <= ROOM_LIGHT_TEASE <= ROOM_LIGHT_VISIBLE,
+         "room lights must go ROOM_LIGHT_DARK <= ROOM_LIGHT_TEASE <= ROOM_LIGHT_VISIBLE")
+    need(is_num(ROOM_LIGHT_CREATURE_MIN) and is_num(ROOM_LIGHT_TEASE) and ROOM_LIGHT_CREATURE_MIN > ROOM_LIGHT_TEASE,
+         "ROOM_LIGHT_CREATURE_MIN must be above ROOM_LIGHT_TEASE (no creatures in tease or dark rooms)")
+    for name in ("ROOM_FADE_TIME", "DOOR_OPEN_TIME", "DOOR_THICKNESS", "GATE_OPEN_TIME", "GATE_THICKNESS",
+                 "ARMOR_STAND_SIZE", "ARMOR_PIECE_SIZE", "INTERACT_GLOW_PULSE"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(DOOR_OPEN_ANGLE) and 0 < DOOR_OPEN_ANGLE <= 180, "DOOR_OPEN_ANGLE must be 1-180 degrees")
+    for name in ("LIGHT_CACHE_TILES", "INTERACT_GLOW_PX"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_rgb(COLOR_INTERACT_GLOW), "COLOR_INTERACT_GLOW must be an (r, g, b) tuple")
+    need(isinstance(INTERACT_GLOW_ALPHA, tuple) and len(INTERACT_GLOW_ALPHA) == 2
+         and all(is_int(a) and 0 <= a <= 255 for a in INTERACT_GLOW_ALPHA), "INTERACT_GLOW_ALPHA must be (low, high) 0-255")
+    need(isinstance(OVERLAY_ROOM_COLORS, dict)
+         and set(OVERLAY_ROOM_COLORS) == {"here", "visible", "tease", "dark", "seen", "unseen"}
+         and all(is_rgb(c) for c in OVERLAY_ROOM_COLORS.values()),
+         "OVERLAY_ROOM_COLORS needs an (r, g, b) for here, visible, tease, dark, seen, unseen")
     # Barricades, planks, the interaction prompt (slice 6)
     need(is_int(BARRICADE_PLANKS_PER_TILE) and 1 <= BARRICADE_PLANKS_PER_TILE <= 9,
          "BARRICADE_PLANKS_PER_TILE must be a whole number 1-9")

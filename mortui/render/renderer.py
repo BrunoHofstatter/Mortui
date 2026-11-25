@@ -9,6 +9,10 @@ whose art isn't built yet, a labeled stand-in circle; the wind-up glow (orange, 
 WINDUP_GLOW_LEVELS steps) and the death fade (the rig is drawn into a scratch surface, darkened and faded).
 Slice 6: barricades (render/barricades.py): boards over the creatures inside, fallen boards on the floor
 under the creatures, wood bits, the repair ring. Fed by "barricade" events through the scene.
+Slice 8: doors, gates and armor stands (render/objects.py: swing / slide animations from "map" events, the gold
+glow on what E would use), room darkness (render/lighting.py, multiplied over everything but the player and
+the shot effects) and hidden creatures: a creature is drawn only while its tile's rooms are lit
+(world.visibility.shows; a closet's creatures go with their barricade's room).
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
@@ -24,8 +28,11 @@ from mortui.render.assets import Assets
 from mortui.render.barricades import BarricadeLook
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
+from mortui.render.lighting import Darkness
 from mortui.render.mapbake import MapChunks
+from mortui.render.objects import ObjectLook
 from mortui.render.rigs import CreatureRig, PlayerRig
+from mortui.systems import interact
 from mortui.world.world import World
 
 
@@ -40,6 +47,9 @@ class Renderer:
         self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
         self.effects = Effects()
         self.barricades = BarricadeLook(world, assets)
+        self.objects = ObjectLook(world, assets)
+        self.darkness = Darkness(world.map)
+        self.creatures_hidden = 0
         self.creature_imgs: dict[str, tuple] = {}
         self.rigs: dict[str, CreatureRig] = {}
         self.standins: dict[str, tuple] = {}
@@ -116,12 +126,15 @@ class Renderer:
             self.player_rig.load()
             self.load_creatures()
             self.barricades.load()
+            self.objects.load()
         else:
             self.player_rig.refresh(changed)
             if any(name in changed for name in self._CREATURE_NAMES):
                 self.load_creatures()
         self.effects.refresh(changed)
         self.barricades.refresh(changed)
+        self.objects.refresh(changed)
+        self.darkness.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -147,6 +160,7 @@ class Renderer:
         self.barricades.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
         self.barricades.draw_planks(target, cam, now)
+        self.darkness.draw(target, cam, self.world.visibility)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
@@ -155,8 +169,10 @@ class Renderer:
     def _draw_creatures(self, target: pygame.Surface, cam: Camera) -> None:
         """Dying ones first (under the living), then by id. Only those on screen."""
         self.creatures_drawn = 0
+        self.creatures_hidden = 0
         if not self.world.creatures:
             return
+        vis = self.world.visibility
         px = balance.TILE_PX
         now = self.world.time
         w, h = target.get_size()
@@ -170,6 +186,9 @@ class Renderer:
         for c in sorted(self.world.creatures, key=lambda c: (not c.dead, c.id)):
             sx, sy = to_screen(c.x, c.y)
             if not (-margin < sx < w + margin and -margin < sy < h + margin):
+                continue
+            if not vis.shows(c.x, c.y):                # dark / tease room: not drawn (doc 12 A7)
+                self.creatures_hidden += 1
                 continue
             self.creatures_drawn += 1
             if c.family == "dummy":
@@ -250,17 +269,8 @@ class Renderer:
                          (sx + math.cos(c.facing) * r, sy + math.sin(c.facing) * r), balance.STANDIN_FACING_PX)
 
     def _draw_map_objects(self, target: pygame.Surface, cam: Camera) -> None:
-        """Doors and gates: drawn on top of the baked floor (they change during play). Plank rows: BarricadeLook."""
-        px = balance.TILE_PX
-        view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
-        outline = balance.COLOR_OUTLINE
-        for door_id, obj in self.state.doors.items():
-            if self.state.door_open[door_id]:
-                continue
-            x, y, w, h = obj.rect
-            r = pygame.Rect(x * px, y * px, w * px, h * px)
-            if not r.colliderect(view):
-                continue
-            r.move_ip(-view.x, -view.y)
-            target.fill(balance.COLOR_GATE if obj.type == "gate" else balance.COLOR_DOOR, r)
-            pygame.draw.rect(target, outline, r, 1)
+        """Doors, gates and armor stands, on top of the baked floor (they change during play), with the gold
+        glow on what E would use. Plank rows: BarricadeLook."""
+        p = self.world.player
+        focus = interact.target(self.world, p) if p is not None and not p.dead else None
+        self.objects.draw(target, cam, self.world.time, focus)

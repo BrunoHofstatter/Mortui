@@ -195,6 +195,7 @@ SCENARIOS = {
         "seed": 1042,
         "setup": [
             "door all open",
+            "gate all open",
             "god on",
             "spawn zombie 26 at=ring:10",
             "bench flow route",
@@ -379,6 +380,7 @@ SCENARIOS = {
         "seed": 1042,
         "setup": [
             "door all open",
+            "gate all open",
             "god on",
             "panel player off",
             "panel round on",
@@ -387,6 +389,75 @@ SCENARIOS = {
             "skipbreak",
         ],
         "overlays": ["spawns"],
+    },
+    "door_buy": {
+        "name": "Door buy",
+        "about": "Slice 8 main check: you stand south of the Music <-> Dining door (#2, tier 1 = 675) with 3,000 coins. "
+                 "Before: Dining is a dark tease, you can't walk / shoot through, its barricades are unreachable "
+                 "(spawns overlay). Press E: 675 paid, the halves swing north into the Dining Room, it fades in, "
+                 "Dining is unlocked and its barricades get walking distances. Stand in the doorway: both rooms lit.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "coins 3000",
+            "tp 275.5 95.4",
+            "aim 275.5 80",
+            "panel room on",
+        ],
+        "overlays": ["rooms", "spawns"],
+    },
+    "door_spawn": {
+        "name": "Door spawn",
+        "about": "Round 3 with the Dining door shut: no wave ever picks a Dining barricade (spawns overlay: "
+                 "unreachable). At 25 s the door opens ('after'); from the next wave the Dining barricades are "
+                 "reachable and can be picked. God on, the round panel shows the picks.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel round on",
+            "cam zoom 0.6",
+            "round 3",
+            'after 25 door "music-dining" open',
+        ],
+        "overlays": ["spawns", "rooms"],
+    },
+    "doorway": {
+        "name": "Doorway",
+        "about": "Music <-> Dining open, you stand IN the doorway: both rooms are visible (and the Garden / Kitchen "
+                 "teases beyond Dining's closed doors). A Zombie in Dining is drawn; a Zombie in Ballroom (on screen, "
+                 "behind the closed gate) and one in a Trophy Room closet (behind a closed door) are hidden. Step south "
+                 "into the Music Room: Dining stays lit (open door), the Garden / Kitchen fade to dark. 'reveal on' "
+                 "shows everything.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            'door "music-dining" open',
+            "god on",
+            "ai off",
+            "tp 275.5 93.5",
+            "spawn zombie at=275.5,85",
+            "spawn zombie at=245,108",
+            "spawn zombie at=closet:#36",
+            "cam zoom 0.6",
+            "panel room on",
+        ],
+        "overlays": ["rooms"],
+    },
+    "armor_buy": {
+        "name": "Armor buy",
+        "about": "Next to the Music Room's weak chestplate (#29, 4 points = 700) with 1,000 coins. Press E: 700 paid, "
+                 "defense 4 (12%). Press again: 'Already wearing better'. 'coins 0' + 'armor none' + E: 'Not enough "
+                 "coins'. Then 'damage 10' and read the log (8.8 after armor).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "coins 1000",
+            "tp 254 116.0",
+            "aim 254 118",
+        ],
+        "overlays": ["hitboxes"],
     },
     "map_check": {
         "name": "Map check",

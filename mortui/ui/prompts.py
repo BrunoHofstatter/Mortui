@@ -1,7 +1,8 @@
 """The interaction prompt (doc 12 C1, doc 12b §4, §7): one line bottom-center, UI font, on a soft dark box.
 
-Reads systems/interact.prompt (a texts key + "prompt" or "refusal") and draws the text from
-mortui/data/texts.py: prompts in the prompt color, refusals in red for REFUSAL_TIME. Never changes state.
+Reads systems/interact.prompt (a texts key, "prompt" or "refusal", and its values: price, armor piece) and
+draws the text from mortui/data/texts.py: prompts in the prompt color, refusals in red for REFUSAL_TIME.
+Never changes state.
 """
 
 from __future__ import annotations
@@ -13,9 +14,9 @@ from mortui.data import texts
 from mortui.systems import interact
 
 
-def text_for(key: str, kind: str) -> str:
+def text_for(key: str, kind: str, args: dict | None = None) -> str:
     table = texts.REFUSALS if kind == "refusal" else texts.PROMPTS
-    return table.get(key, key)
+    return texts.fill(table.get(key, key), args or {})
 
 
 class Prompts:
@@ -29,9 +30,9 @@ class Prompts:
         got = interact.prompt(world, p)
         if got is None:
             return
-        key, kind = got
+        key, kind, args = got
         color = balance.COLOR_PROMPT_REFUSAL if kind == "refusal" else balance.COLOR_PROMPT_TEXT
-        surf = self.app.assets.text("ui", balance.FONT_SIZE_PROMPT, text_for(key, kind), color)
+        surf = self.app.assets.text("ui", balance.FONT_SIZE_PROMPT, text_for(key, kind, args), color)
         sw, sh = target.get_size()
         pad = balance.PROMPT_PAD_PX
         rect = surf.get_rect(midbottom=(sw // 2, sh - balance.PROMPT_BOTTOM_PX))
