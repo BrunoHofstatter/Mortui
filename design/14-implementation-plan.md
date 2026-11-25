@@ -7,7 +7,7 @@
 
 ## 0. Status
 
-One line per slice. **Each thread reads this first and updates its own line last** (`☐` todo · `◐` in progress · `✅` done · `⏸` split / parked). Keep notes short; measured numbers (frame times, exe size) and known bugs go here too.
+One line per slice. **Each thread reads this first and updates its own line last** (`☐` todo · `◐` in progress · `🔍` built, waiting for the user's check · `✅` done · `⏸` split / parked). If the user says to go on without checking, finish everything else (checks green, commit) and mark `🔍` with the "How to check" list in the notes; the user checks `🔍` slices later, in order, and fixes go in a new thread. Keep notes short; measured numbers (frame times, exe size) and known bugs go here too.
 
 | # | Slice | Mark | Status | Date | Notes · known bugs |
 |---|---|:-:|:-:|---|---|
