@@ -43,6 +43,11 @@ Write **`design/14-implementation-plan.md`**: how Mortui gets built, from an emp
 - **Automated tests: yes**, `pytest` for pure logic (damage and armor, economy, spawning and waves, flow field, chest odds, Rota Fortunae payouts…), on top of test mode.
 - **Submission: a runnable `.exe`** (PyInstaller or similar). Test the build early (a tiny build test in the first week, as the roadmap says), not only at the end.
 - **Git: everything straight on `main`.** Small commits, one or more per working step.
+- **Workflow: one thread per slice.** Each slice is built in its own new thread ("Read `design/14-implementation-plan.md` and do slice N"): build it, the user plays and tests, fixes happen in that same thread, then commit and mark it done. So the plan needs:
+  - **Slices sized for one thread** (buildable, testable and fixable without running out of context).
+  - **A status line per slice** (done / notes / known bugs) that each thread updates at the end, so the next thread knows where things stand.
+  - **A `CLAUDE.md`** created in the first slice with the coding rules (logic never draws, numbers in `balance.py`, every feature ships with a test command, performance rules), so every thread follows them automatically.
+  - **Placeholders made inside each slice**, together with its code (no separate sprite step). Final art comes after the game works (roadmap step 7).
 
 ---
 
