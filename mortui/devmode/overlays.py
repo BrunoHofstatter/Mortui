@@ -11,7 +11,9 @@ Slice 5: `flow` (the ground field's arrows per tile, walking distances when zoom
 state; cached per map chunk until the next finished field) and `ai` (per creature: state + how it
 steers, the line to where it walks, wind-up timer and the attack_range + MELEE_HIT_LENIENCY ring).
 Slice 2: `tiles` (what every tile IS right now, from world/mapstate.py) and `objects` (map objects with
-their #id, footprint, barricade plank row / closet / front tiles). Later slices add their own overlays
+their #id, footprint, barricade plank row / closet / front tiles).
+Slice 6: `objects` writes the planks left on every plank tile and the closet slots used per barricade;
+`ai` shows a creature inside a barricade with its opening (break / exit / closet steering). Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
 without a running game.
 """
@@ -118,7 +120,7 @@ class Overlays:
         if "tiles" in self.on:
             self._draw_tiles(target, cam, state)
         if "objects" in self.on:
-            self._draw_objects(target, cam, state)
+            self._draw_objects(target, cam, state, getattr(scene, "world", None))
         if "hitboxes" in self.on:
             self._draw_hitboxes(target, cam, getattr(scene, "world", None))
         if "shots" in self.on:
@@ -192,7 +194,7 @@ class Overlays:
         return surf
 
     # `objects`: drawn every frame, only what is on screen.
-    def _draw_objects(self, target, cam, state) -> None:
+    def _draw_objects(self, target, cam, state, world=None) -> None:
         px = balance.TILE_PX
         view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
         lw = balance.OVERLAY_LINE_PX
@@ -212,6 +214,18 @@ class Overlays:
                 for part, tiles in (("closet", closet), ("planks", planks), ("front", front)):
                     tile = self._fill(fills[part])
                     target.fblits([(tile, (tx * px - view.x, ty * px - view.y)) for tx, ty in tiles])
+                for tx, ty in planks:                      # planks left on every plank tile
+                    n = state.planks_at(tx, ty)
+                    surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, str(n), color)
+                    target.blit(surf, surf.get_rect(center=((tx + 0.5) * px - view.x, (ty + 0.5) * px - view.y)))
+                b = getattr(world, "barricades", {}).get(obj.id) if world is not None else None
+                if b is not None:
+                    from mortui.systems import barricades as bar
+                    text = f"slots {bar.slots_used(world, b)}/{b.slots()}" + (f" · {len(b.occupants)} in"
+                                                                              if b.occupants else "")
+                    surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, color)
+                    cx, cy = b.point(b.width / 2, -2.0)
+                    target.blit(surf, surf.get_rect(center=(cx * px - view.x, cy * px - view.y)))
                 rect = pygame.Rect(x * px - view.x, y * px - view.y, w * px, h * px)
             else:
                 rect = r.move(-view.x, -view.y)
@@ -379,6 +393,8 @@ class Overlays:
                 color = balance.OVERLAY_AI_DIRECT_COLOR if c.steer == "direct" else balance.OVERLAY_AI_COLOR
                 pygame.draw.line(target, color, (sx, sy), (gx, gy), 1)
             text = f"#{c.id} {c.state} · {c.steer}"
+            if getattr(c, "barricade", None) is not None:
+                text += f" · #{c.barricade} " + ("-" if c.window is None else ",".join(str(i + 1) for i in c.window))
             if c.state == "windup":
                 ring = c.hitbox + c.reach + balance.MELEE_HIT_LENIENCY
                 pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(ring * px), 1)

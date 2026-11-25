@@ -286,6 +286,11 @@ class CreatureRig:
             left[1] -= pull_y * k
             glow = k
             white = since < balance.WINDUP_FLASH_TIME
+        elif state == "break":                          # inside a barricade: strikes at the planks
+            period = balance.PLANK_HIT_ANIM_PERIOD
+            k = math.sin(math.pi * ((now if forced else c.state_time) % period) / period)
+            right[0] += spec["strike_reach"] * k
+            left[0] += spec["strike_reach"] * (1 - k)
         elif state == "attack":
             t = (now % balance.ATTACK_STRIKE_TIME) if forced else c.state_time
             k = math.sin(math.pi * min(1.0, t / balance.ATTACK_STRIKE_TIME))

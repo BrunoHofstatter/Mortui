@@ -24,7 +24,7 @@ from typing import Callable
 import balance
 
 KINDS = ("hit", "hurt", "kill", "coins", "buy", "spawn", "round", "rng", "cmd", "error", "dev", "player", "weapon",
-         "creature", "map")
+         "creature", "map", "barricade", "refusal")
 
 
 @dataclass

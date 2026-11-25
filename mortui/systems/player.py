@@ -40,6 +40,7 @@ class Intent:
     sprint: bool = False
     aim: tuple[float, float] | None = None
     fire: bool = False
+    use: bool = False                       # E held (hold-E repair; press-only E for doors etc. from slice 8)
 
 
 class Player:
@@ -68,6 +69,7 @@ class Player:
         self.god = self.buddha = self.noclip = self.notarget = False
         self.forced_move: tuple[float, float, bool] | None = None   # `walk` (automation)
         self.forced_aim: tuple[float, float] | None = None          # `aim`
+        self.forced_use: bool | None = None                          # `use on|off` (hold E)
         self.tour: dict | None = None           # `tour`: teleport through rooms (perf_fullmap)
 
     # ---- what other systems read -----------------------------------------------------------------

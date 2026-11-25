@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 32" width="120" height="32">
+  <!-- A broken-off plank lying on the floor: darker, splintered ends, a bent nail. -->
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8e6a44"/>
+      <stop offset="1" stop-color="#5a3c22"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 6 L104 4 L110 9 L104 13 L114 18 L106 23 L110 28 L8 28 L4 22 L10 17 L4 11 Z" fill="url(#wood)" stroke="#24160c" stroke-width="2.5"/>
+  <path d="M14 12 L60 11 L96 13" fill="none" stroke="#4a3018" stroke-width="1.5"/>
+  <path d="M14 21 L56 22 L98 20" fill="none" stroke="#4a3018" stroke-width="1.5"/>
+  <path d="M22 16 L28 16 L31 12" fill="none" stroke="#3c3c42" stroke-width="2"/>
+</svg>

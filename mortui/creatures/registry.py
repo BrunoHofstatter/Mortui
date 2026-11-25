@@ -4,10 +4,11 @@ A key with its own class (CLASSES) behaves and looks like itself; every other ke
 basic melee chaser with its own stats and a labeled circle). Each creature slice adds its class here.
 
 Plain functions (input, commands, scenarios and the round director of slice 7 all call these):
-    spawn(world, key, x, y, origin)   one creature at the nearest free spot
+    spawn(world, key, x, y, origin)   one creature at the nearest free spot (on a closet tile: inside that
+                                      barricade, its slots checked; barricades.spawn_in_closet picks the spot)
     spawn_points(world, how, n, ...)  where `spawn n at=...` puts them
     kill(world, creature, cause)      a dev kill: no coins
-    killall(world)                    every creature but the lane dummies
+    killall(world, closets)           every creature outside (and inside barricades with closets=True)
     set_ai(world, on)                 `ai off`: creatures stand still (physics and hits still work)
 """
 
@@ -19,6 +20,7 @@ import balance
 from mortui.creatures.base import ANIM_STATES, Creature
 from mortui.creatures.standin import StandIn
 from mortui.creatures.zombie import Zombie
+from mortui.systems import barricades
 from mortui.world import physics
 
 CLASSES: dict[str, type[Creature]] = {"zombie": Zombie}
@@ -43,23 +45,38 @@ def create(world, key: str, x: float, y: float, origin: str = "dev") -> Creature
     return cls(world.next_id(), key, x, y, origin)
 
 
-def spawn(world, key: str, x: float, y: float, origin: str = "dev") -> Creature:
-    """One creature at (x, y) tiles or the nearest free spot. Raises ValueError (unknown key, no spot, cap)."""
+def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: int | None = None) -> Creature:
+    """One creature at (x, y) tiles or the nearest free spot. A spot on a closet tile (or `barricade` given:
+    the caller picked the spot inside) puts it INSIDE that barricade, if its closet has room. Raises ValueError
+    (unknown key, no spot, cap, closet full)."""
     if key not in balance.ENEMIES:
         raise ValueError(f"unknown creature {key!r}")
     if len(alive(world)) >= balance.CREATURE_MAX:
         raise ValueError(f"already {balance.CREATURE_MAX} creatures alive (CREATURE_MAX)")
     r = balance.ENEMIES[key]["hitbox"] / 2
-    spot = physics.nearest_free(world.map.blocks_creature, x, y, r, balance.CREATURE_SPAWN_SEARCH)
+    if barricade is None:
+        spot = physics.nearest_free(world.map.blocks_creature, x, y, r, balance.CREATURE_SPAWN_SEARCH)
+    else:
+        spot = (x, y)
     if spot is None:
         raise ValueError(f"no free spot within {balance.CREATURE_SPAWN_SEARCH} tiles of {x:.1f},{y:.1f}")
+    if barricade is None:
+        barricade = world.map.barricade_at(math.floor(spot[0]), math.floor(spot[1]))
+    b = world.barricades.get(barricade) if barricade is not None else None
+    if b is not None and barricades.free_slots(world, b) < barricades.need_of(key):
+        raise ValueError(f"closet #{b.id} is full ({barricades.slots_used(world, b)}/{b.slots()} slots)")
     c = create(world, key, spot[0], spot[1], origin)
     p = world.player
     if p is not None:
         c.facing = math.atan2(p.y - c.y, p.x - c.x)
     world.creatures.append(c)
-    world.emit("spawn", f"{c.name} ({behavior(key)}) at {c.x:.2f},{c.y:.2f}, hp {c.max_hp:g}, from {origin}",
-               target=c.id, look=c.look, key=key)
+    inside = ""
+    if b is not None:
+        barricades.attach(world, b, c)
+        c.facing = math.atan2(b.out[1], b.out[0])
+        inside = f" inside barricade #{b.id} ({barricades.slots_used(world, b)}/{b.slots()} slots)"
+    world.emit("spawn", f"{c.name} ({behavior(key)}) at {c.x:.2f},{c.y:.2f}{inside}, hp {c.max_hp:g}, from {origin}",
+               target=c.id, look=c.look, key=key, barricade=c.barricade)
     return c
 
 
@@ -86,8 +103,9 @@ def kill(world, c, cause: str = "dev") -> bool:
     return True
 
 
-def killall(world, cause: str = "killall") -> int:
-    return sum(kill(world, c, cause) for c in alive(world))
+def killall(world, cause: str = "killall", closets: bool = False) -> int:
+    """Every creature outside; with closets=True also the ones inside barricades."""
+    return sum(kill(world, c, cause) for c in alive(world) if closets or c.barricade is None)
 
 
 def set_ai(world, on: bool) -> None:
@@ -109,15 +127,19 @@ def parse_at(text: str) -> tuple:
         if not (0 < r < 1000):
             raise ValueError("ring radius must be more than 0 tiles")
         return ("ring", r)
-    if t.startswith(("closet:", "front:")):
-        raise ValueError("closet / front spawns arrive with barricades (slice 6)")
+    if t.startswith(("closet", "front")):
+        head, _, rest = t.partition(":")
+        rest = rest.lstrip("#")
+        if head not in ("closet", "front") or not rest.isdigit():
+            raise ValueError("expected closet:#<id> or front:#<id> (a barricade id: 'objects' overlay, 'barricades')")
+        return (head, int(rest))
     parts = t.split(",")
     if len(parts) == 2:
         try:
             return ("xy", float(parts[0]), float(parts[1]))
         except ValueError:
             pass
-    raise ValueError("expected cursor, ring:<r> or x,y (tiles)")
+    raise ValueError("expected cursor, ring:<r>, closet:#<id>, front:#<id> or x,y (tiles)")
 
 
 def _at_problem(text: str) -> str | None:
@@ -140,6 +162,25 @@ def register_commands(reg) -> None:
             if aim is None:
                 raise CommandError("No mouse position yet: use at=ring:<r> or at=x,y.")
             spots = spawn_points(world, "cursor", n, key, aim[0], aim[1])
+        elif how[0] in ("closet", "front"):
+            b = world.barricades.get(how[1])
+            if b is None:
+                raise CommandError(f"No barricade #{how[1]}: 'barricades' lists them, the 'objects' overlay shows them.")
+            if how[0] == "closet":
+                made, problems = [], []
+                for _ in range(n):
+                    try:
+                        made.append(barricades.spawn_in_closet(world, key, b.id, origin="spawn command"))
+                    except ValueError as e:
+                        problems.append(str(e))
+                if not made:
+                    raise CommandError(f"Nothing spawned: {problems[0]}.")
+                out = [f"{len(made)} {key} inside barricade #{b.id}: " + ", ".join(f"#{c.id}" for c in made) + "."]
+                if problems:
+                    out.append(f"{len(problems)} not placed: {problems[0]}.")
+                return out
+            fx, fy = barricades.front_point(b, key)
+            spots = spawn_points(world, "xy", n, key, fx, fy)
         elif how[0] == "ring":
             spots = spawn_points(world, "ring", n, key, radius=how[1])
         else:
@@ -172,9 +213,10 @@ def register_commands(reg) -> None:
         n = sum(kill(world, c) for c in alive(world) if c.key == word)
         return f"{n} {word} killed."
 
-    def killall_(ctx):
-        n = killall(ctx.require_world())
-        return f"{n} creature(s) killed (lane dummies stay: 'dummy clear')."
+    def killall_(ctx, closets=None):
+        n = killall(ctx.require_world(), closets=closets == "closets")
+        where = " (inside barricades too)" if closets else " outside barricades ('killall closets': inside too)"
+        return f"{n} creature(s) killed{where}; lane dummies stay ('dummy clear')."
 
     def ai(ctx, state=None):
         world = ctx.require_world()
@@ -217,7 +259,8 @@ def register_commands(reg) -> None:
     reg.add("spawn", spawn_, args=[Arg("key", CHOICE, choices=lambda ctx: keys(), what="creature"),
                                    Arg("n", INT, optional=True, default=1, check=count_ok)],
             options=[Arg("at", "str", default="cursor", check=_at_problem,
-                         help="cursor (default), ring:<r> around the player, or x,y in tiles")],
+                         help="cursor (default), ring:<r> around the player, closet:#id (inside a barricade), "
+                              "front:#id (in front of it), or x,y in tiles")],
             help="spawn creatures (keys without their own behavior yet are stand-ins)",
             example="spawn zombie 10 at=ring:8")
     def what_ok(v):
@@ -229,7 +272,8 @@ def register_commands(reg) -> None:
     reg.add("kill", kill_, args=[Arg("what", REST, check=what_ok, choices=lambda ctx: keys(),
                                      help="#id or a creature type")],
             help="kill one creature (#id) or every one of a type (no coins)", example="kill zombie")
-    reg.add("killall", killall_, help="kill every creature (no coins; lane dummies stay)")
+    reg.add("killall", killall_, args=[Arg("closets", CHOICE, optional=True, choices=["closets"])],
+            help="kill every creature outside barricades (closets: inside too; no coins; lane dummies stay)")
     reg.add("ai", ai, args=[Arg("state", ONOFF, optional=True)], help="ai off: creatures stand still")
     reg.add("anim", anim, args=[Arg("state", CHOICE, choices=list(ANIM_STATES) + ["off"], what="animation state"),
                                 Arg("scope", CHOICE, optional=True, choices=["all"])],

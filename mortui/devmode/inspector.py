@@ -116,6 +116,9 @@ class Inspector:
             return None
         cx, cy = obj.center
         info = {"type": obj.type, "rect": obj.rect, "room": world.map.data.object_room(obj) or "-"}
+        b = getattr(world, "barricades", {}).get(obj.id)
+        if b is not None:
+            info.update(b.debug_info(world))
         if obj.id in world.map.doors:
             info["open"] = world.map.door_open[obj.id]
             info["rooms"] = " / ".join(world.map.data.room_name(r) for r in world.map.data.door_rooms(obj) if r)

@@ -14,3 +14,14 @@ WEAPON_NAMES = {
     "pistol": "Pistol",
     "knife": "Knife",
 }
+
+# Interaction prompts (doc 12b §4): bottom-center, UI font. Keyed by what systems/interact.py says.
+PROMPTS = {
+    "repair": "Hold E – Repair",
+    "cant_repair": "Can't repair now",
+}
+
+# Refusals (doc 12b §7): short red text where the prompt is, REFUSAL_TIME s.
+REFUSALS = {
+    "cant_repair": "Can't repair now",
+}

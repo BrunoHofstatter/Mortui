@@ -7,6 +7,8 @@ Slice 4: creatures (the lane dummy: normal / hit flash / dead images made at loa
 Slice 5: creatures through their part rigs (render/rigs.CreatureRig, balance.CREATURE_RIGS) or, for keys
 whose art isn't built yet, a labeled stand-in circle; the wind-up glow (orange, additive, pre-rendered in
 WINDUP_GLOW_LEVELS steps) and the death fade (the rig is drawn into a scratch surface, darkened and faded).
+Slice 6: barricades (render/barricades.py): boards over the creatures inside, fallen boards on the floor
+under the creatures, wood bits, the repair ring. Fed by "barricade" events through the scene.
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
@@ -19,6 +21,7 @@ import pygame
 
 import balance
 from mortui.render.assets import Assets
+from mortui.render.barricades import BarricadeLook
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
 from mortui.render.mapbake import MapChunks
@@ -36,6 +39,7 @@ class Renderer:
         self._view: pygame.Surface | None = None       # zoomed view (test mode `cam zoom`)
         self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
         self.effects = Effects()
+        self.barricades = BarricadeLook(world, assets)
         self.creature_imgs: dict[str, tuple] = {}
         self.rigs: dict[str, CreatureRig] = {}
         self.standins: dict[str, tuple] = {}
@@ -111,11 +115,13 @@ class Renderer:
             self.assets.clear()
             self.player_rig.load()
             self.load_creatures()
+            self.barricades.load()
         else:
             self.player_rig.refresh(changed)
             if any(name in changed for name in self._CREATURE_NAMES):
                 self.load_creatures()
         self.effects.refresh(changed)
+        self.barricades.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -137,7 +143,10 @@ class Renderer:
         target.fill(balance.COLOR_BACKGROUND)
         self.chunks_drawn = self.chunks.draw(target, cam.x, cam.y)
         self._draw_map_objects(target, cam)
+        now = self.world.time
+        self.barricades.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
+        self.barricades.draw_planks(target, cam, now)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
@@ -241,7 +250,7 @@ class Renderer:
                          (sx + math.cos(c.facing) * r, sy + math.sin(c.facing) * r), balance.STANDIN_FACING_PX)
 
     def _draw_map_objects(self, target: pygame.Surface, cam: Camera) -> None:
-        """Doors, gates and plank rows: drawn on top of the baked floor (they change during play)."""
+        """Doors and gates: drawn on top of the baked floor (they change during play). Plank rows: BarricadeLook."""
         px = balance.TILE_PX
         view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
         outline = balance.COLOR_OUTLINE
@@ -255,12 +264,3 @@ class Renderer:
             r.move_ip(-view.x, -view.y)
             target.fill(balance.COLOR_GATE if obj.type == "gate" else balance.COLOR_DOOR, r)
             pygame.draw.rect(target, outline, r, 1)
-        for obj in self.state.barricades.values():
-            planks, _closet, _front = obj.barricade_parts()
-            for tx, ty in planks:
-                r = pygame.Rect(tx * px, ty * px, px, px)
-                if not r.colliderect(view):
-                    continue
-                r.move_ip(-view.x, -view.y)
-                target.fill(balance.COLOR_PLANK, r)
-                pygame.draw.rect(target, outline, r, 1)

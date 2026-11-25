@@ -22,8 +22,13 @@ creatures around it (spatial hash, never all pairs), then circle vs tiles (MapSt
 Creatures are solid against the player: a creature never stays inside the player's circle (it is moved
 out; the player is never pushed by a creature walking into it, and can't walk into one either).
 
+Inside a barricade (slice 6, systems/barricades.py): `barricade` is set while it is in the closet. It
+walks to its opening, `break`s planks (state), walks out through the empty plank tiles only
+(MapState.exit_blocker) and never attacks the player from inside. Fully out = a normal creature for good.
+`in_closet` (center behind the plank row) keeps guns off it; melee reaches in.
+
 Every creature has: id, key, name, look, state, state_time, facing, position, hitbox, hp, max_hp,
-coin_mult, kb_resist, in_closet, dead, on_hit, push, interrupt, die, update, debug_info.
+coin_mult, kb_resist, in_closet, barricade, dead, on_hit, push, interrupt, die, update, debug_info.
 """
 
 from __future__ import annotations
@@ -31,12 +36,13 @@ from __future__ import annotations
 import math
 
 import balance
+from mortui.systems import barricades as bar
 from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.world import flowfield, physics
 
-STATES = ("idle", "walk", "windup", "attack", "dying")
-ANIM_STATES = ("idle", "walk", "windup", "attack", "hurt", "knocked", "dying")   # `anim` (art checks)
+STATES = ("idle", "walk", "windup", "attack", "break", "dying")
+ANIM_STATES = ("idle", "walk", "windup", "attack", "break", "hurt", "knocked", "dying")   # `anim` (art checks)
 
 
 class Creature:
@@ -57,7 +63,13 @@ class Creature:
         self.facing = 0.0
         self.state = "idle"
         self.state_time = 0.0
-        self.in_closet = False               # barricades: slice 6
+        self.in_closet = False               # center behind a plank row: guns can't hit it (slice 6)
+        self.barricade: int | None = None    # the barricade it is inside (None once it is out)
+        self.window: tuple[int, ...] | None = None    # the opening (plank tiles) it committed to
+        self.break_slot: int | None = None   # the plank tile it is hitting
+        self.break_start: float | None = None
+        self.planks_broken = 0
+        self._exit_goal: tuple[float, float] | None = None    # its opening is open: where it walks out to
         self.dead = False
         self.gone = False                    # faded out: the world removes it
         self.died_at: float | None = None
@@ -152,7 +164,12 @@ class Creature:
                 "attack": f"range {self.reach:g} (+{balance.MELEE_HIT_LENIENCY:g}) · windup {s['windup']:g} s "
                           f"· cooldown {self.cooldown:g} s",
                 "attacks": f"{self.attacks} ({self.landed} landed, {self.missed} missed)",
-                "coin_mult": self.coin_mult, "origin": self.origin, "in_closet": self.in_closet,
+                "coin_mult": self.coin_mult, "origin": self.origin,
+                "barricade": ("-" if self.barricade is None else
+                              f"#{self.barricade} in closet {self.in_closet}, opening "
+                              f"{'-' if self.window is None else ','.join(str(i + 1) for i in self.window)}, "
+                              f"hitting {'-' if self.break_slot is None else self.break_slot + 1}, "
+                              f"{self.planks_broken} broken"),
                 "statuses · shield": "- · -"}
         if now is not None:
             info["windup left"] = f"{self.windup_left(now):.2f} s"
@@ -174,7 +191,11 @@ class Creature:
         self.last_push = direction
 
     def interrupt(self, world, source: str) -> None:
-        """A knife / hammer hit cancels the wind-up (doc 03 §4)."""
+        """A knife / hammer hit cancels the wind-up (doc 03 §4), or the plank it is hitting inside."""
+        if self.state == "break" and not self.dead:
+            bar.stop_hitting(world.barricades.get(self.barricade), self)
+            self._set_state("walk")
+            return
         if self.state == "windup" and not self.dead:
             world.emit("creature", f"{self.name} wind-up cancelled by {source}", what="interrupt", target=self.id,
                        key=self.key)
@@ -190,6 +211,8 @@ class Creature:
         self.death_cause = cause
         self.vx = self.vy = 0.0
         self.windup_start = None
+        if self.barricade is not None:
+            bar.detach(world, self)
         self._set_state("dying")
 
     # ---- per step --------------------------------------------------------------------------------
@@ -202,6 +225,14 @@ class Creature:
             return
         self._knockback_decay(dt)
         self._dt = dt
+        self._exit_goal = None
+        b = None
+        if self.barricade is not None:
+            b = world.barricades.get(self.barricade)
+            if b is None:
+                bar.detach(world, self)
+            elif self.state not in ("windup", "attack") and self._closet_update(world, b, dt):
+                return              # walking to / hitting its planks: no attacks from behind planks
         p = world.player
         active = (world.ai_on and p is not None and not p.dead and not p.notarget)
         if self.state == "windup":
@@ -235,6 +266,8 @@ class Creature:
         elif not self._fresh:
             self.state_time += dt                             # a state set this step starts at 0
         self._fresh = False
+        if b is not None and self.barricade is not None:
+            self._check_exit(world, b)
 
     def _knockback_decay(self, dt: float) -> None:
         if self.kbx or self.kby:
@@ -256,6 +289,11 @@ class Creature:
             self.steer, self.goal = "hold", (p.x, p.y)     # in reach: stand and attack (crowds ring, not stack)
             self._turn_to(math.atan2(dy, dx), self._dt)
             return None
+        if self._exit_goal is not None:                      # in its open opening: walk out first
+            gx, gy = self._exit_goal
+            self.steer, self.goal = "exit", (gx, gy)
+            d = math.hypot(gx - self.x, gy - self.y)
+            return ((gx - self.x) / d, (gy - self.y) / d) if d > 1e-9 else None
         if edge <= balance.FLOW_DIRECT_RADIUS and physics.walk_clear(world.map.blocks_creature, self.x, self.y,
                                                                      p.x, p.y, self.hitbox):
             self.steer, self.goal = "direct", (p.x, p.y)
@@ -273,7 +311,62 @@ class Creature:
         d = math.hypot(gx - self.x, gy - self.y)
         return ((gx - self.x) / d, (gy - self.y) / d) if d > 1e-9 else None
 
-    def _walk(self, world, want: tuple[float, float] | None, dt: float) -> None:
+    def _closet_update(self, world, b, dt: float) -> bool:
+        """Inside a barricade (systems/barricades.py): walk to the opening and break planks. Returns True when
+        this step is done here; False once its opening is open (`_exit_goal` set): then it moves like a
+        creature outside (walks out, and fights the player standing in the doorway)."""
+        now = world.time
+        p = world.player
+        active = world.ai_on and p is not None and not p.dead
+        want = None
+        hitting = False
+        pushed = math.hypot(self.kbx, self.kby) > balance.CREATURE_KNOCKBACK_STOP
+        if active:
+            what, goal = bar.plan(world, b, self)
+            if what == "exit":
+                bar.stop_hitting(b, self)
+                self._exit_goal = goal
+                return False
+            self.goal = goal
+            if not pushed and bar.at_planks(b, self):
+                hitting = bar.hit_planks(world, b, self, now)
+                self.steer = "break" if hitting else "wait"
+                self._turn_to(math.atan2(b.out[1], b.out[0]), dt)
+            else:
+                bar.stop_hitting(b, self)
+                self.steer = "closet"
+                dx, dy = goal[0] - self.x, goal[1] - self.y
+                d = math.hypot(dx, dy)
+                if d > balance.BARRICADE_STAND_GAP:
+                    want = (dx / d * min(1.0, d), dy / d * min(1.0, d))    # slows down onto its spot
+                else:
+                    self._turn_to(math.atan2(b.out[1], b.out[0]), dt)
+        else:
+            bar.stop_hitting(b, self)
+            self.steer = "none" if not world.ai_on else "idle"
+            self.goal = None
+        self._walk(world, want, dt)
+        if hitting:
+            self._set_state("break", dt)
+        else:
+            moving = math.hypot(self.vx, self.vy) > balance.CREATURE_KNOCKBACK_STOP
+            self._set_state("walk" if moving else "idle", dt)
+        self._fresh = False
+        self._check_exit(world, b)
+        return True
+
+    def _check_exit(self, world, b) -> None:
+        """Center behind the plank row = in the closet (guns can't hit it). Whole circle past it = out."""
+        outer = b.outer(self.x, self.y)
+        self.in_closet = outer < 0
+        if outer >= self.hitbox - balance.BARRICADE_EXIT_SLACK:
+            bar.exit_creature(world, b, self)
+
+    def blocker(self, world):
+        """What stops this creature: map tiles (blocks_creature), plus its own way out while inside."""
+        return world.map.exit_blocker(self.barricade) if self.barricade is not None else world.map.blocks_creature
+
+    def _walk(self, world, want: tuple[float, float] | None, dt: float, blocked=None) -> None:
         speed = self.speed
         tx, ty = (want[0] * speed, want[1] * speed) if want is not None else (0.0, 0.0)
         self.vx, self.vy = player_sys.approach(self.vx, self.vy, tx, ty,
@@ -282,7 +375,8 @@ class Creature:
             self._turn_to(math.atan2(want[1], want[0]), dt)
         dx = (self.vx + self.kbx + self.sepx) * dt
         dy = (self.vy + self.kby + self.sepy) * dt
-        blocked = world.map.blocks_creature
+        if blocked is None:
+            blocked = self.blocker(world)
         if dx or dy:
             ox, oy = self.x, self.y
             self.x, self.y = physics.move_circle(blocked, self.x, self.y, self.hitbox, dx, dy)
@@ -301,6 +395,8 @@ class Creature:
         reach = r + world.max_creature_radius
         for o in world.spatial.query(self.x, self.y, reach):
             if o is self or o.dead or getattr(o, "family", "") == "dummy":
+                continue
+            if getattr(o, "barricade", None) != self.barricade:   # never through a plank row
                 continue
             dx, dy = self.x - o.x, self.y - o.y
             need = r + o.hitbox

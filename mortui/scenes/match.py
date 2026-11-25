@@ -11,6 +11,8 @@ stands still); Shift + middle click teleports (test mode); the death screen; pla
 Slice 4: weapons input (left click / hold, R, 1 / 2 / 3, Q, mouse wheel) through the plain functions of
 weapons/base.py; the crosshair + ammo HUD; shot effects and weapon / hit sound hooks from events.
 Gameplay presses are ignored while the game clock is paused (frozen), like movement.
+Slice 6: E held -> Intent.use (hold-E repair through systems/interact.py), the interaction prompt
+(ui/prompts.py), barricade events -> the plank look and sound hooks.
 Slice 5: middle click (test mode) inspects what is under the mouse (`inspect at x y`); creature sound
 hooks (wind-up, attack, death) from events; F5 refreshes the creatures' copied HP.
 """
@@ -24,7 +26,7 @@ import pygame
 import balance
 from mortui import audio
 from mortui.core import loader, paths
-from mortui.core.commands import AMOUNT, Arg, CommandError
+from mortui.core.commands import AMOUNT, FLOAT, REST, Arg, CommandError
 from mortui.core.scenarios import Scenario
 from mortui.creatures import base as creature_base
 from mortui.data import texts
@@ -35,6 +37,7 @@ from mortui.scenes.base import Scene
 from mortui.systems import player as player_sys
 from mortui.ui.death import DeathScreen
 from mortui.ui.hud import Hud
+from mortui.ui.prompts import Prompts
 from mortui.weapons import base as weapons
 from mortui.world.mapstate import MapState
 from mortui.world.spatial import SpatialHash
@@ -51,6 +54,7 @@ SOUNDS = ("player_hurt", "player_death", "player_regen", "weapon_switch", "gun_e
           "kill_creature") + tuple(f"{k}_{s}" for k, w in balance.WEAPONS.items()
                                    for s in (("shot", "reload", "reloaded") if w["type"] == "gun" else ("swing", "hit")))
 SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
+SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
 audio.register(*SOUNDS)
 
 _SLOT_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}
@@ -81,9 +85,13 @@ class MatchScene(Scene):
         self.death = DeathScreen(app)
         app.add_menu_layer(self.death)
         self.hud = Hud(app)
+        self.prompts = Prompts(app)
+        self.timers: list[tuple[float, int, str]] = []    # `after`: (game time, order, command line)
         loader.add_refresh_hook(self._on_reload)
-        app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature"))
+        app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
+                                                    "refusal"))
         app.events.subscribe(self.renderer.effects.on_event, kinds=("weapon",))
+        app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
 
     def _on_reload(self, changed: list[str]) -> None:
         """F5: values this scene copied at creation."""
@@ -122,6 +130,13 @@ class MatchScene(Scene):
                 audio.play(f"{ev.data['look']}_death")
         elif ev.kind == "creature" and ev.data.get("what") in ("windup", "attack"):
             audio.play(f"{ev.data['key']}_{ev.data['what']}")
+        elif ev.kind == "barricade":
+            sound = {"plank_break": "plank_break", "exit": "creature_out", "repair_start": "repair_start",
+                     "repair_plank": "plank_repair", "repair_done": "repair_done"}.get(ev.data.get("what"))
+            if sound:
+                audio.play(sound)
+        elif ev.kind == "refusal":
+            audio.play("refusal")
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
@@ -132,6 +147,7 @@ class MatchScene(Scene):
         loader.remove_refresh_hook(self._on_reload)
         self.app.events.unsubscribe(self._on_event)
         self.app.events.unsubscribe(self.renderer.effects.on_event)
+        self.app.events.unsubscribe(self.renderer.barricades.on_event)
         self.death.close()
         self.hud.close()
 
@@ -191,13 +207,20 @@ class MatchScene(Scene):
             return player_sys.Intent(aim=aim)
         mx = inp.key_held(pygame.K_d) - inp.key_held(pygame.K_a)
         my = inp.key_held(pygame.K_s) - inp.key_held(pygame.K_w)
-        return player_sys.Intent(mx, my, inp.any_key_held(_FAST), aim, fire=inp.mouse_held(1))
+        return player_sys.Intent(mx, my, inp.any_key_held(_FAST), aim, fire=inp.mouse_held(1),
+                                 use=inp.key_held(pygame.K_e))
 
     # ---- per frame -------------------------------------------------------------------------------
     def update(self, dt: float) -> None:
         """One game step (only while the game clock runs)."""
         player_sys.set_intent(self.world.player, self.read_intent())
         self.world.update(dt)
+        while self.timers and self.world.time >= self.timers[0][0] - balance.TIME_EPSILON:
+            _due, _n, line = self.timers.pop(0)          # `after`: a command at a game time (scenarios)
+            ok, out = self.app.run_command(line, source="after")
+            if self.app.dev is not None:
+                for text in out:
+                    self.app.dev.message(text, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
         if self.world.player.dead and not self.death.open:
             self.death.show()
 
@@ -227,7 +250,10 @@ class MatchScene(Scene):
         dev = self.app.dev
         overlays = dev.world_overlay_drawer(self) if dev is not None else None
         self.renderer.draw(target, self.camera, overlays)
-        self.hud.draw(target, self.world, self.death.open or self.app.input.modal_open() is not None)
+        menu_open = self.death.open or self.app.input.modal_open() is not None
+        if not menu_open:
+            self.prompts.draw(target, self.world)
+        self.hud.draw(target, self.world, menu_open)
         # Placeholder title until the HUD / start screen exist (slice 9). Shows the title font works.
         title = self.app.assets.text("title", balance.FONT_SIZE_TITLE, texts.GAME_TITLE, balance.COLOR_TITLE_TEXT)
         target.blit(title, (balance.DEV_TEXT_MARGIN * 2, balance.DEV_TEXT_MARGIN))
@@ -288,3 +314,27 @@ def register_commands(reg) -> None:
     reg.add("cam zoom", cam_zoom, args=[Arg("x", AMOUNT, help="1 = normal, 0.5 = see twice as far; +n / -n add")],
             help="zoom out / in (test view)", example="cam zoom 0.5")
     reg.add("reload map", reload_map, help="map files again, re-bake chunks, restart the scenario")
+
+    def after(ctx, seconds, line):
+        scene = ctx.require_match()
+        due = scene.world.time + seconds
+        scene.timers.append((due, len(scene.timers), line.strip()))
+        scene.timers.sort()
+        return f"'{line.strip()}' runs at game time {due:.2f} s."
+
+    def line_ok(v):
+        try:
+            calls = reg.parse(v, None)
+        except CommandError as e:
+            return str(e)
+        if any(c.command.name == "after" for c in calls):
+            return "an 'after' line can't hold another 'after'"
+        return None
+
+    def secs_ok(v):
+        return None if v >= 0 else "must be 0 or more seconds"
+
+    reg.add("after", after, args=[Arg("seconds", FLOAT, check=secs_ok, help="game seconds from now"),
+                                  Arg("line", REST, check=line_ok, help="one command line")],
+            help="test tool: run a command later (game time; scenarios use it for timed steps)",
+            example="after 2 kill zombie")

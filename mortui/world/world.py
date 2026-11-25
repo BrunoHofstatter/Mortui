@@ -6,6 +6,8 @@ Slice 4: the player's weapons (weapons/base.py), the wallet (systems/economy.py)
 dummy for now) and one id counter for every entity.
 Slice 5: the ground flow field (budgeted, double-buffered, rebuilt when the player changes tile or the
 map changes), the spatial hash (rebuilt every step), real creatures (creatures/registry.py), `ai off`.
+Slice 6: the barricades (systems/barricades.py: planks in the map state, occupants, who hits which plank)
+and the player's hold-E repair (systems/interact.py), right after the weapons each step.
 Later slices add round state, doors, perks, power...
 """
 
@@ -18,7 +20,7 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import economy
+from mortui.systems import barricades, economy, interact
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.world import flowfield
@@ -47,6 +49,8 @@ class World:
         self.max_creature_radius = creature_base.max_radius()     # spatial hash queries pad by this
         # Wall-clock costs of the last frames (the F2 overlay reads and zeroes them; gameplay never does).
         self.perf = {"flow_ms": 0.0, "flow_nodes": 0, "ai_ms": 0.0, "steps": 0}
+        self.barricades = barricades.build(self)     # id -> Barricade
+        self.repair = barricades.RepairState()
         self.player = player_sys.create(self)
         self.player.weapons = weapons.create()
         self.request_flow()
@@ -73,6 +77,7 @@ class World:
         player_sys.update(self, p, dt)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
+        interact.update(self, p)
         self.request_flow()
         budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
         nodes = self.flow.step(budget) if budget > 0 else 0

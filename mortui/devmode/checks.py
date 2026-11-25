@@ -4,6 +4,7 @@
 - the map: `check_map` (mortui/mapdata.py) errors and warnings, and the map state builds.
 - art: every look the game needs has a PNG or SVG (player parts, weapons, rigged creatures' parts).
 - creatures: every creature a round names exists in balance.ENEMIES; which keys are still stand-ins.
+- barricades (slice 6): widths, plank rows, closets, floor front tiles, closet slots.
 - dev/scenarios.py: the file runs, every scenario is well formed, every setup line and overlay name
   passes the command registry's check, every dev key is valid.
 Errors are shown and the game still starts.
@@ -73,6 +74,44 @@ def check_map(report: Report) -> None:
                          f"{len(data.objects)} objects, {len(issues)} warning(s)")
 
 
+def check_barricades(report: Report) -> None:
+    """Slice 6 (doc 02 §4): every barricade is 2-4 wide, faces one room with floor front tiles, its closet and
+    plank row are where the map state put them, and its closet fits the biggest opening a creature needs."""
+    from mortui.mapdata import BARRICADE_WIDTHS, MapData
+    from mortui.world.mapstate import CLOSET, FLOOR, PLANK, MapState
+    name = balance.MAP_NAME
+    try:
+        state = MapState(MapData.load(paths.map_base(name)))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    need = max([row.get("barricade_tiles", 1) for row in balance.ENEMIES.values()] + [1])
+    bad = 0
+    per_room: dict[str, int] = {}
+    for bid, obj in sorted(state.barricades.items()):
+        planks, closet, front = state.parts[bid]
+        problems = []
+        if obj.barricade_width not in BARRICADE_WIDTHS:
+            problems.append(f"width {obj.barricade_width} (must be {', '.join(map(str, BARRICADE_WIDTHS))})")
+        if any(state.kind(tx, ty) != PLANK or state.planks_at(tx, ty) != balance.BARRICADE_PLANKS_PER_TILE
+               for tx, ty in planks):
+            problems.append("plank row isn't plank tiles with full planks")
+        if any(state.kind(tx, ty) != CLOSET for tx, ty in closet):
+            problems.append("closet tiles overlap another barricade")
+        if any(state.kind(tx, ty) != FLOOR for tx, ty in front):
+            problems.append("a front tile isn't floor (creatures couldn't step out)")
+        if obj.barricade_width * balance.CLOSET_SLOTS_PER_TILE < need:
+            problems.append(f"closet has fewer slots than a {need}-tile creature needs")
+        room = state.data.object_room(obj)
+        if room:
+            per_room[state.data.room_name(room)] = per_room.get(state.data.room_name(room), 0) + 1
+        if problems:
+            bad += 1
+            report.errors.append(f"barricade #{bid}: " + "; ".join(problems))
+    rooms = ", ".join(f"{n} {c}" for n, c in sorted(per_room.items()))
+    report.ok.append(f"barricades: {len(state.barricades) - bad} of {len(state.barricades)} OK "
+                     f"({sum(state.parts[b][0].__len__() for b in state.parts)} plank tiles; {rooms})")
+
+
 def check_scenarios(report: Report, registry, ctx, scenarios=None, keys=None) -> dict:
     """Scenario + dev key checks. With `scenarios=None` the file is read here. Returns the scenarios."""
     from mortui.devmode.devlayer import check_keys
@@ -108,6 +147,7 @@ def required_looks() -> list[str]:
         looks.extend((f"{key}_held", f"{key}_icon"))
     for key in balance.CREATURE_RIGS:
         looks.extend(f"{key}_{part}" for part in ("body", "head", "arm"))
+    looks.extend(("plank_intact", "plank_cracking", "plank_fallen"))
     return looks
 
 
@@ -155,6 +195,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_map(report)
     check_art(report)
     check_creatures(report)
+    check_barricades(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
     return report
 

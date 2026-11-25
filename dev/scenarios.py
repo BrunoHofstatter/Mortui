@@ -224,6 +224,106 @@ SCENARIOS = {
         ],
         "overlays": ["hitboxes"],
     },
+    "barricade": {
+        "name": "Barricade",
+        "about": "Slice 6: a Zombie inside the Music Room's east closet (#15) breaks 4 planks (1.2 s each), closest "
+                 "to you first, and steps out. Pistol can't hit it inside, the Knife (Q) can and knocks it deeper. "
+                 "Kill it, then hold E at the planks to repair (15 coins a plank).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "buddha on",
+            "tp 304 110",
+            "spawn zombie at=closet:#15",
+            "inspect #15",
+        ],
+        "overlays": ["ai"],
+    },
+    "barricade_guns": {
+        "name": "Barricade guns",
+        "about": "The Pistol fires at a Zombie inside #15 (infinite ammo): every shot stops at the plank row and "
+                 "nothing is hit until it is out. Then it dies to the same stream of shots.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "tp 302 110",
+            "spawn zombie at=closet:#15",
+            "aim 312 110",
+            "trigger on",
+        ],
+        "overlays": ["shots", "ai"],
+    },
+    "barricade_knife": {
+        "name": "Barricade knife",
+        "about": "The Knife swings at a Zombie inside #15 from the front tile: hits land through the planks, pay "
+                 "coins and knock it deeper (it loses the plank it was hitting).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 309.4 110",
+            "spawn zombie at=closet:#15",
+            "aim 312 110",
+            "select q",
+            "trigger spam",
+        ],
+        "overlays": ["shots", "ai"],
+    },
+    "repair": {
+        "name": "Repair",
+        "about": "#15 fully broken; you stand at it holding E: 1.5 s wind-up, then a plank every 0.8 s, "
+                 "6 planks = 90 coins, then it stops by itself.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "planks #15 break",
+            "tp 309 110",
+            "use on",
+            "inspect #15",
+        ],
+        "overlays": ["objects"],
+    },
+    "repair_blocked": {
+        "name": "Repair blocked",
+        "about": "#16 with only its middle tile planked (0,2,0) and a Zombie inside breaking it: holding E is "
+                 "refused ('Can't repair now'). At 1.5 s it is killed inside and the repair starts. At 4 s another "
+                 "Zombie spawns inside: the repair is blocked (planks kept); at 5 s it dies and the wind-up starts "
+                 "over until all 6 planks are back.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "planks #16 0,2,0",
+            "spawn zombie at=closet:#16",
+            "tp 294.5 125.4",
+            "use on",
+            "inspect #16",
+            "after 1.5 kill zombie",
+            "after 4 spawn zombie at=closet:#16",
+            "after 5 killall closets",
+        ],
+        "overlays": ["objects", "ai"],
+    },
+    "closet_lab": {
+        "name": "Closet lab",
+        "about": "Dining Room: a Tank and a Zombie inside the 4-wide #24 break side by side (each its own half); "
+                 "a Baby Zombie and a Bomb Skeleton (1-tile openings, stand-ins) inside the 2-wide #22. Each "
+                 "closet is full (try 'spawn zombie at=closet:#24'). God on.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 259 62",
+            "spawn tank at=closet:#24",
+            "spawn zombie at=closet:#24",
+            "spawn baby_zombie at=closet:#22",
+            "spawn bomb_skeleton at=closet:#22",
+            "cam zoom 0.6",
+        ],
+        "overlays": ["objects", "ai"],
+    },
     "map_check": {
         "name": "Map check",
         "about": "Tile kinds and map objects with their #id, zoomed out over the Music Room.",

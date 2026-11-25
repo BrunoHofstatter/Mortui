@@ -19,6 +19,13 @@ Tile -> rooms table (built at load, never from the raw letter at runtime):
 
 Every change bumps `revision` (flow fields and caches compare it) and is written to `changes`
 (revision -> the tile indexes that changed), so the flow field's neighbor arrays update only those tiles.
+
+Slice 6: planks. Every plank tile keeps how many planks it still has (`planks`, BARRICADE_PLANKS_PER_TILE
+at the start) and which barricade owns it (`owner`, also for closet tiles). A plank tile stays PLANK
+(it blocks the player, every shot and every creature outside) whatever its planks; only a creature INSIDE
+that barricade may cross a plank tile with 0 planks left (`exit_blocker`), and once it is fully out it
+moves with `blocks_creature` again, so it can never walk back in (the one-way exit). Plank changes never
+touch the flow field (no tile kind changes), so they bump `plank_revision`, not `revision`.
 """
 
 from __future__ import annotations
@@ -52,6 +59,11 @@ class MapState:
         self.door_open: dict[int, bool] = {}
         self.barricades: dict[int, MapObject] = {}
         self.changes: list[tuple[int, tuple[int, ...]]] = []    # (revision, changed tile indexes), newest last
+        self.planks: dict[int, int] = {}             # plank tile index -> planks left on it
+        self.owner: dict[int, int] = {}              # plank / closet tile index -> barricade id
+        self.parts: dict[int, tuple[list, list, list]] = {}    # barricade id -> (planks, closet, front) tiles
+        self.plank_revision = 0
+        self._exit_blockers: dict[int, object] = {}
         self._build()
 
     # ---- building --------------------------------------------------------------------------------
@@ -87,12 +99,16 @@ class MapState:
             self.barricades[obj.id] = obj
             room = d.object_room(obj)
             owner = (room,) if room else _NO_ROOMS
-            planks, closet, _front = obj.barricade_parts()
+            planks, closet, front = obj.barricade_parts()
+            self.parts[obj.id] = (planks, closet, front)
             for tiles, kind in ((closet, CLOSET), (planks, PLANK)):
                 for tx, ty in tiles:
                     if self.in_bounds(tx, ty):
                         kinds[ty * w + tx] = kind
                         rooms[ty * w + tx] = owner
+                        self.owner[ty * w + tx] = obj.id
+                        if kind == PLANK:
+                            self.planks[ty * w + tx] = balance.BARRICADE_PLANKS_PER_TILE
 
         # Doors and gates: closed at the start, count as both rooms.
         for obj in d.objects:
@@ -161,7 +177,50 @@ class MapState:
         plank row into the closet (doc 01 §6: melee reaches into barricades)."""
         return self.kind(x, y) in (OUTSIDE, WALL_KIND, TALL, DOOR_CLOSED)
 
+    def planks_at(self, x: int, y: int) -> int | None:
+        """Planks left on a plank tile (None if it isn't one)."""
+        if 0 <= x < self.width and 0 <= y < self.height:
+            return self.planks.get(y * self.width + x)
+        return None
+
+    def barricade_at(self, x: int, y: int) -> int | None:
+        """The barricade owning a plank or closet tile (None elsewhere)."""
+        if 0 <= x < self.width and 0 <= y < self.height:
+            return self.owner.get(y * self.width + x)
+        return None
+
+    def exit_blocker(self, barricade_id: int):
+        """blocked(tx, ty) for a creature INSIDE this barricade: what blocks_creature blocks, except this
+        barricade's plank tiles with no planks left (its way out). Cached per barricade."""
+        fn = self._exit_blockers.get(barricade_id)
+        if fn is None:
+            w, h, kinds, planks, owner = self.width, self.height, self.kinds, self.planks, self.owner
+
+            def fn(tx: int, ty: int) -> bool:
+                if not (0 <= tx < w and 0 <= ty < h):
+                    return True
+                i = ty * w + tx
+                k = kinds[i]
+                if k in CREATURE_WALKABLE:
+                    return False
+                return not (k == PLANK and planks.get(i) == 0 and owner.get(i) == barricade_id)
+
+            self._exit_blockers[barricade_id] = fn
+        return fn
+
     # ---- changes ---------------------------------------------------------------------------------
+    def set_planks(self, x: int, y: int, n: int) -> bool:
+        """Set the planks left on one plank tile (0..BARRICADE_PLANKS_PER_TILE). True if it changed."""
+        i = y * self.width + x
+        if i not in self.planks:
+            raise ValueError(f"tile {x},{y} is not a plank tile")
+        n = max(0, min(balance.BARRICADE_PLANKS_PER_TILE, int(n)))
+        if self.planks[i] == n:
+            return False
+        self.planks[i] = n
+        self.plank_revision += 1
+        return True
+
     def set_door_open(self, door_id: int, is_open: bool) -> bool:
         """Open / close a door or gate footprint. Returns True if anything changed."""
         obj = self.doors.get(door_id)

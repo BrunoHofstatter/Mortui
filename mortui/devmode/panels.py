@@ -153,10 +153,14 @@ def _player_panel(app) -> dict | list:
     if last:
         info["last hit"] = (f"{last['source']} pierce {last['pierce']:g} -> {last['reduction'] * 100:.0f}% "
                             f"blocked, final {last['final']:.2f}")
-    # statuses (poison, drain, slows: slices 15, 29-30) and the interact target (slice 6) join here
-    info["statuses · interact"] = "- · -"
-    if p.forced_move is not None or p.forced_aim is not None:
+    # statuses (poison, drain, slows: slices 15, 29-30) join here
+    from mortui.systems import interact
+    info["statuses"] = "-"
+    info["interact"] = interact.describe(world, p)
+    if p.forced_move is not None or p.forced_aim is not None or p.forced_use:
         info["test"] = " ".join(x for x in ("walk" if p.forced_move else "", "aim" if p.forced_aim else "") if x)
+    if p.forced_use:
+        info["test"] = (info.get("test", "") + " use").strip()
     (wx, wy), (ix, iy) = app.screen.mouse()
     cam = getattr(scene, "camera", None)
     if cam is not None:

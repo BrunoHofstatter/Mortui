@@ -242,6 +242,40 @@ FONT_SIZE_AMMO = 30
 COLOR_AMMO_TEXT = (0xEF, 0xE4, 0xCC)
 COLOR_AMMO_EMPTY = (0xC8, 0x50, 0x46)
 
+# Barricade planks (doc 12 B5): SVGs plank_intact / plank_cracking / plank_fallen, drawn across each tile
+# (long side along the plank row). Planks per tile from BARRICADE_PLANKS_PER_TILE; the room-side one is drawn
+# outermost and falls last. Sizes in tiles.
+PLANK_LENGTH = 1.2                      # board length (a little longer than the tile: nailed onto its neighbors)
+PLANK_THICKNESS = 0.4                   # board width (tiles)
+PLANK_TILT = (-6, 4, 7, -3)             # degrees: each board is nailed on a little crooked (picked per board)
+PLANK_CRACK_SHAKE = 0.05                # tiles a board shakes while a creature hits it
+PLANK_CRACK_FREQ = 30.0                 # radians / s of the shake
+PLANK_STUB_LENGTH = 0.16                # tiles: the stubs left on the frame where a board fell
+COLOR_PLANK_STUB = (0x5E, 0x40, 0x26)
+PLANK_FALL_TIME = 0.25                  # s a broken board takes to drop onto the floor
+PLANK_FALL_DISTANCE = 0.9               # tiles it lands out in the room
+PLANK_FALLEN_TILTS = (-25, -10, 15, 30) # degrees: boards on the floor lie crooked (picked per board)
+PLANK_DEBRIS_TIME = 8.0                 # s boards stay on the floor (fading out the last PLANK_DEBRIS_FADE)
+PLANK_DEBRIS_FADE = 1.5
+PLANK_DEBRIS_MAX = 120                  # fallen boards kept at once (the oldest go first)
+PLANK_FLY_TIME = 0.2                    # s a repaired board flies back into place
+WOOD_BITS = 7                           # splinters when a board breaks
+WOOD_BITS_TIME = 0.45                   # s
+WOOD_BITS_SPEED = 3.0                   # tiles / s
+WOOD_BITS_SIZE = 3                      # px
+COLOR_WOOD_BITS = (0xB0, 0x82, 0x50)
+COLOR_REPAIR_RING = (0xF2, 0xD7, 0x8A)  # the gold progress ring on the plank being repaired
+
+# Interaction prompt (doc 12 C1, doc 12b §4, §7): bottom-center, UI font
+FONT_SIZE_PROMPT = 20
+PROMPT_BOTTOM_PX = 96                   # px from the screen bottom to the prompt's baseline box
+COLOR_PROMPT_TEXT = (0xEF, 0xE4, 0xCC)
+COLOR_PROMPT_REFUSAL = (0xD0, 0x4A, 0x40)   # short red refusal text
+COLOR_PROMPT_BG = (12, 10, 14)
+PROMPT_BG_ALPHA = 150
+PROMPT_PAD_PX = 8
+REFUSAL_TIME = 1.5                      # s a refusal stays where the prompt is
+
 # Firing-lane dummy (doc 13 §13.5): a round target, no rotation
 DUMMY_LOOK = "dummy"
 COLOR_DUMMY_DEAD_TINT = (90, 80, 70)    # multiplied in while it waits to stand up again
@@ -273,6 +307,7 @@ STANDIN_FACING_COLOR = (0xEF, 0xE4, 0xCC)
 STANDIN_FACING_PX = 2                   # facing tick width
 STANDIN_FONT_SIZE = 11                  # the key written on a stand-in
 CREATURE_DRAW_MARGIN = 3.0              # tiles past the screen edge a creature is still drawn (arms, glow)
+PLANK_HIT_ANIM_PERIOD = 0.4            # s per strike while a creature inside breaks planks (look only)
 COLOR_WINDUP_GLOW = (0xFF, 0x8A, 0x2A)  # wind-up tell: orange glow under the creature (doc 12 A5)
 WINDUP_GLOW_SCALE = 1.5                 # glow radius = hitbox radius x this
 WINDUP_GLOW_LEVELS = 8                  # pre-rendered glow brightness steps
@@ -467,6 +502,20 @@ LEDGER_KEEP = 500               # coin ledger lines kept in memory (the log file
 # MAP
 # ==================================================================================================
 MAP_NAME = "mansion_final"      # maps/<name>.txt + .json
+
+# ==================================================================================================
+# BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
+# ==================================================================================================
+BARRICADE_PLANKS_PER_TILE = 2   # planks per tile of width (2-wide = 4 planks, 4-wide = 8)
+BARRICADE_REPAIR_WINDUP = 1.5   # s of holding E before repairing starts
+BARRICADE_REPAIR_INTERVAL = 0.8 # s per repaired plank (the first one lands at windup + interval)
+BARRICADE_REPAIR_COINS = 15     # coins per repaired plank (doc 11)
+CLOSET_SLOTS_PER_TILE = 1       # closet space: 1 slot per tile of width; a creature takes barricade_tiles slots
+BARRICADE_BREAK_REACH = 0.25    # tiles: a creature inside hits planks when its edge is this close to the plank row
+BARRICADE_BREAK_ALIGN = 0.35    # tiles: ... and its center this close (along the row) to its opening's center
+BARRICADE_STAND_GAP = 0.05      # tiles between a breaking creature's edge and the plank row
+BARRICADE_EXIT_STEP = 0.6       # tiles past its own radius a creature walks out onto the room floor
+BARRICADE_EXIT_SLACK = 0.001    # tiles: fully out = its whole circle past the plank row (minus this)
 
 # ==================================================================================================
 # ROUNDS  (doc 04 §8) — the source of truth is design/04-rounds-list.py, never edited here.
@@ -740,6 +789,29 @@ def load_checks():
     for name in ("PLAYER_HANDS_MELEE", "PLAYER_HANDS_MELEE_LEFT", "WEAPON_ICON_SIZE"):
         v = g.get(name)
         need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (x, y) in tiles")
+    # Barricades, planks, the interaction prompt (slice 6)
+    need(is_int(BARRICADE_PLANKS_PER_TILE) and 1 <= BARRICADE_PLANKS_PER_TILE <= 9,
+         "BARRICADE_PLANKS_PER_TILE must be a whole number 1-9")
+    need(is_int(CLOSET_SLOTS_PER_TILE) and CLOSET_SLOTS_PER_TILE >= 1, "CLOSET_SLOTS_PER_TILE must be a whole number >= 1")
+    for name in ("BARRICADE_REPAIR_WINDUP", "BARRICADE_REPAIR_INTERVAL", "BARRICADE_BREAK_REACH", "BARRICADE_BREAK_ALIGN",
+                 "BARRICADE_EXIT_STEP", "BARRICADE_EXIT_SLACK", "PLANK_HIT_ANIM_PERIOD", "PLANK_LENGTH", "PLANK_THICKNESS",
+                 "PLANK_FALL_TIME", "PLANK_FLY_TIME", "PLANK_DEBRIS_TIME", "PLANK_DEBRIS_FADE", "WOOD_BITS_TIME",
+                 "REFUSAL_TIME", "PLANK_CRACK_FREQ"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("BARRICADE_REPAIR_COINS", "BARRICADE_STAND_GAP", "PLANK_CRACK_SHAKE", "PLANK_STUB_LENGTH",
+                 "PLANK_FALL_DISTANCE", "WOOD_BITS_SPEED"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("FONT_SIZE_PROMPT", "PROMPT_PAD_PX", "PLANK_DEBRIS_MAX", "WOOD_BITS_SIZE"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("PROMPT_BOTTOM_PX", "WOOD_BITS"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    need(is_int(PROMPT_BG_ALPHA) and 0 <= PROMPT_BG_ALPHA <= 255, "PROMPT_BG_ALPHA must be a whole number 0-255")
+    need(is_num(BARRICADE_STAND_GAP) and BARRICADE_STAND_GAP < BARRICADE_BREAK_REACH,
+         "BARRICADE_STAND_GAP must be smaller than BARRICADE_BREAK_REACH (else creatures never reach their planks)")
+    need(is_num(PLANK_STUB_LENGTH) and PLANK_STUB_LENGTH < 0.5, "PLANK_STUB_LENGTH must be under 0.5 tiles")
+    for name in ("PLANK_TILT", "PLANK_FALLEN_TILTS"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) > 0 and all(is_num(a) for a in v), f"{name} must be a tuple of degrees")
     # Creatures, flow field, dev overlays (slice 5)
     enemy_errors = check_enemies(ENEMIES)
     errors += enemy_errors
