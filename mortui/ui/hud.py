@@ -1,8 +1,11 @@
-"""In-match HUD. Reads the world, never changes it.
+"""In-match HUD (doc 12 C1, C2, C5). Reads the world, never changes it.
 
-Slice 4 (minimal): the crosshair (doc 12 C2: a white-gold dot + ring that replaces the mouse cursor; the
-ring fills to show the held gun's reload or the melee cooldown) and the held weapon's name + ammo text
-(bottom-right). Hearts, coins, weapon boxes, the minimap and messages arrive in slice 9.
+Layout:
+- Top-left:     Round numeral (Roman, big title font, #a8323c) + coins under it (gold) + merged coin gains
+- Bottom-left:  Hearts (broken chunks for missing quarters, up to 7) + shields right above them (Minecraft-style)
+- Bottom-right: Weapon boxes (1, 2, 3 if present, Q melee) with icon & key, gold outline on held weapon,
+                thin reload bar under holstered reloading guns, plain ammo text next to the boxes
+- Cursor:       White-gold dot + ring filling with held gun's reload or melee cooldown (hides system cursor)
 """
 
 from __future__ import annotations
@@ -13,56 +16,297 @@ import pygame
 
 import balance
 from mortui.data import texts
+from mortui.systems import economy
+from mortui.systems import player as player_sys
+from mortui.systems import stats as stats_mod
 from mortui.weapons import base as wb
 
 
+def _heart_surface(size: int, quarters: int) -> pygame.Surface:
+    """Pre-rendered heart icon (0..4 quarters). Missing quarters look like broken chunks (doc 01 §3, doc 12 C5)."""
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    s = float(size)
+    # 4 jagged chunk polygons that together form a classic heart silhouette:
+    # q1: top-left lobe, q2: bottom-left, q3: bottom-right, q4: top-right lobe
+    cx, cy = s * 0.50, s * 0.50
+    chunks = [
+        # Chunk 0 (top-left): fills at quarters >= 1
+        [(cx, s * 0.30), (s * 0.36, s * 0.14), (s * 0.16, s * 0.18), (s * 0.08, s * 0.36),
+         (s * 0.14, s * 0.53), (s * 0.34, s * 0.47), (cx, s * 0.52)],
+        # Chunk 1 (bottom-left): fills at quarters >= 2
+        [(s * 0.14, s * 0.53), (s * 0.34, s * 0.47), (cx, s * 0.52), (cx, s * 0.90), (s * 0.25, s * 0.72)],
+        # Chunk 2 (bottom-right): fills at quarters >= 3
+        [(cx, s * 0.52), (s * 0.66, s * 0.47), (s * 0.86, s * 0.53), (s * 0.75, s * 0.72), (cx, s * 0.90)],
+        # Chunk 3 (top-right): fills at quarters >= 4
+        [(cx, s * 0.30), (s * 0.64, s * 0.14), (s * 0.84, s * 0.18), (s * 0.92, s * 0.36),
+         (s * 0.86, s * 0.53), (s * 0.66, s * 0.47), (cx, s * 0.52)],
+    ]
+    # Broken-chunk offset outward when missing so each missing piece reads as a cracked/broken shard
+    offsets = [(-1.0, -0.8), (-0.8, 0.8), (0.8, 0.8), (1.0, -0.8)]
+    for i, poly in enumerate(chunks):
+        filled = i < quarters
+        if filled:
+            pygame.draw.polygon(surf, balance.COLOR_HEART_FULL, poly)
+            pygame.draw.polygon(surf, balance.COLOR_OUTLINE, poly, 1)
+        else:
+            ox, oy = offsets[i]
+            shifted = [(x + ox, y + oy) for x, y in poly]
+            pygame.draw.polygon(surf, balance.COLOR_HEART_EMPTY, shifted)
+            pygame.draw.polygon(surf, balance.COLOR_HEART_CRACK, shifted, 1)
+    # Top-left highlight when top-left quarter is present
+    if quarters >= 1:
+        pygame.draw.circle(surf, balance.COLOR_HEART_HI, (round(s * 0.27), round(s * 0.31)), max(1, round(s * 0.08)))
+    # Crisp outer contour over filled quarters
+    if quarters == 4:
+        full = [(cx, s * 0.30), (s * 0.36, s * 0.14), (s * 0.16, s * 0.18), (s * 0.08, s * 0.36),
+                (s * 0.14, s * 0.53), (s * 0.25, s * 0.72), (cx, s * 0.90), (s * 0.75, s * 0.72),
+                (s * 0.86, s * 0.53), (s * 0.92, s * 0.36), (s * 0.84, s * 0.18), (s * 0.64, s * 0.14)]
+        pygame.draw.polygon(surf, balance.COLOR_HEART_FULL, full)
+        pygame.draw.circle(surf, balance.COLOR_HEART_HI, (round(s * 0.27), round(s * 0.31)), max(1, round(s * 0.09)))
+        pygame.draw.polygon(surf, balance.COLOR_OUTLINE, full, 1)
+    return surf.convert_alpha()
+
+
+def _shield_surface(size: int, quarters: int) -> pygame.Surface:
+    """Pre-rendered armor shield icon (0..4 quarters; 1 defense point = 1/4 shield, doc 01 §4)."""
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    s = float(size)
+    cx = s * 0.50
+    chunks = [
+        # Top-left
+        [(s * 0.14, s * 0.14), (cx, s * 0.08), (cx, s * 0.50), (s * 0.16, s * 0.50)],
+        # Bottom-left
+        [(s * 0.16, s * 0.50), (cx, s * 0.50), (cx, s * 0.92), (s * 0.24, s * 0.74)],
+        # Bottom-right
+        [(cx, s * 0.50), (s * 0.84, s * 0.50), (s * 0.76, s * 0.74), (cx, s * 0.92)],
+        # Top-right
+        [(cx, s * 0.08), (s * 0.86, s * 0.14), (s * 0.84, s * 0.50), (cx, s * 0.50)],
+    ]
+    for i, poly in enumerate(chunks):
+        color = balance.COLOR_SHIELD_FULL if i < quarters else balance.COLOR_SHIELD_EMPTY
+        pygame.draw.polygon(surf, color, poly)
+        pygame.draw.polygon(surf, balance.COLOR_OUTLINE, poly, 1)
+    if quarters >= 1:
+        pygame.draw.line(surf, balance.COLOR_SHIELD_HI, (round(s * 0.22), round(s * 0.22)),
+                         (round(s * 0.44), round(s * 0.18)), max(1, round(s * 0.07)))
+    if quarters == 4:
+        full = [(s * 0.14, s * 0.14), (cx, s * 0.08), (s * 0.86, s * 0.14), (s * 0.84, s * 0.50),
+                (s * 0.76, s * 0.74), (cx, s * 0.92), (s * 0.24, s * 0.74), (s * 0.16, s * 0.50)]
+        pygame.draw.polygon(surf, balance.COLOR_SHIELD_FULL, full)
+        pygame.draw.line(surf, balance.COLOR_SHIELD_HI, (round(s * 0.22), round(s * 0.22)),
+                         (round(s * 0.46), round(s * 0.17)), max(1, round(s * 0.08)))
+        pygame.draw.polygon(surf, balance.COLOR_OUTLINE, full, 1)
+    return surf.convert_alpha()
+
+
+def _format_gain(amount: float) -> str:
+    sign = "+" if amount >= 0 else "-"
+    v = abs(amount)
+    if abs(v - round(v)) < 0.05:
+        return f"{sign}{texts.price(round(v))}"
+    return f"{sign}{v:.1f}"
+
+
 class Hud:
+    _ASSET_KEYS = ("HUD_HEART_SIZE", "HUD_SHIELD_SIZE", "HUD_SLOT_SIZE", "COLOR_HEART_FULL", "COLOR_HEART_HI",
+                   "COLOR_HEART_EMPTY", "COLOR_HEART_CRACK", "COLOR_SHIELD_FULL", "COLOR_SHIELD_HI",
+                   "COLOR_SHIELD_EMPTY", "COLOR_OUTLINE", "WEAPONS", "SVG_SCALE")
+
     def __init__(self, app):
         self.app = app
         self.cursor_hidden = None
-        app.assets.font("ui", balance.FONT_SIZE_AMMO)          # load now, not on the first frame
+        self._hearts: list[pygame.Surface] = []
+        self._shields: list[pygame.Surface] = []
+        self._weapon_icons: dict[str, pygame.Surface] = {}
+        self._slot_bg: pygame.Surface | None = None
+        # Merged coin popup state (doc 12 C2: added up over COIN_POPUP_MERGE_TIME)
+        self._popup_amount = 0.0
+        self._popup_time = -999.0
+        self._popup_kind = ""              # "gain" | "loss"
+        app.assets.font("title", balance.FONT_SIZE_ROUND)
+        app.assets.font("ui", balance.FONT_SIZE_COINS)
+        app.assets.font("ui", balance.FONT_SIZE_COIN_GAIN)
+        app.assets.font("ui", balance.FONT_SIZE_AMMO)
+        app.assets.font("ui", balance.HUD_SLOT_KEY_FONT_SIZE)
+        self.load()
+        app.events.subscribe(self._on_coins, kinds=("coins",))
+
+    def load(self) -> None:
+        self._hearts = [_heart_surface(balance.HUD_HEART_SIZE, q) for q in range(5)]
+        self._shields = [_shield_surface(balance.HUD_SHIELD_SIZE, q) for q in range(5)]
+        bw, bh = balance.HUD_SLOT_SIZE
+        self._slot_bg = pygame.Surface((bw, bh), pygame.SRCALPHA)
+        self._slot_bg.fill((*balance.COLOR_HUD_BOX_BG, balance.HUD_BOX_ALPHA))
+        iw, ih = max(8, bw - 14), max(8, bh - 14)
+        self._weapon_icons = {key: self.app.assets.image(f"{key}_icon", (iw, ih)) for key in balance.WEAPONS}
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(k in changed for k in self._ASSET_KEYS):
+            self.load()
+
+    def _on_coins(self, ev) -> None:
+        reason = ev.data.get("reason", "")
+        if reason == "dev":
+            return
+        amount = float(ev.data.get("amount", 0.0))
+        if abs(amount) < 1e-9:
+            return
+        now = ev.time
+        kind = "gain" if amount > 0 else "loss"
+        if self._popup_kind == kind and now - self._popup_time <= balance.COIN_POPUP_MERGE_TIME:
+            self._popup_amount += amount
+            self._popup_time = now
+        else:
+            self._popup_kind = kind
+            self._popup_amount = amount
+            self._popup_time = now
 
     def set_cursor(self, show_system: bool) -> None:
-        """The crosshair replaces the system cursor; menus (the death screen) show it again."""
+        """The crosshair replaces the system cursor; menus show it again."""
         hide = not show_system
         if hide != self.cursor_hidden:
             pygame.mouse.set_visible(not hide)
             self.cursor_hidden = hide
 
     def close(self) -> None:
+        self.app.events.unsubscribe(self._on_coins)
         self.set_cursor(True)
 
     def draw(self, target: pygame.Surface, world, menu_open: bool) -> None:
         self.set_cursor(menu_open)
         p = world.player
-        if p is None or p.weapons is None or p.dead:
+        if p is None or p.weapons is None:
             return
-        self._ammo(target, world, p)
-        if not menu_open:
+        self._top_left(target, world)
+        self._bottom_left(target, p)
+        self._bottom_right(target, world, p)
+        if not menu_open and not p.dead:
             _window, mouse = self.app.screen.mouse()
             self._crosshair(target, mouse, wb.ring_progress(world, p))
 
-    def _ammo(self, target, world, p) -> None:
-        lo = p.weapons
-        w = lo.held_weapon()
-        if w is None:
-            return
+    # ---- top-left: round Roman numeral + coins + merged gains ------------------------------------
+    def _top_left(self, target: pygame.Surface, world) -> None:
         assets = self.app.assets
-        size = balance.FONT_SIZE_AMMO
         m = balance.HUD_MARGIN
+        x, y = m, m
+        r = stats_mod.display_round(world)
+        if r > 0:
+            rom = texts.roman(r)
+            shadow = assets.text("title", balance.FONT_SIZE_ROUND, rom, balance.COLOR_OUTLINE)
+            surf = assets.text("title", balance.FONT_SIZE_ROUND, rom, balance.COLOR_ROUND_TEXT)
+            target.blit(shadow, (x + 2, y + 2))
+            target.blit(surf, (x, y))
+            y += surf.get_height() + 2
+
+        # Coins balance
+        shown_coins = economy.shown(world.wallet.coins)
+        cr = balance.COIN_ICON_RADIUS
+        coin_text = texts.price(shown_coins)
+        c_shadow = assets.text("ui", balance.FONT_SIZE_COINS, coin_text, balance.COLOR_OUTLINE)
+        c_surf = assets.text("ui", balance.FONT_SIZE_COINS, coin_text, balance.COLOR_COINS)
+        cy = y + c_surf.get_height() // 2
+        pygame.draw.circle(target, balance.COLOR_COINS, (x + cr, cy), cr)
+        pygame.draw.circle(target, balance.COLOR_OUTLINE, (x + cr, cy), cr, 1)
+        tx = x + cr * 2 + 8
+        target.blit(c_shadow, (tx + 1, y + 1))
+        target.blit(c_surf, (tx, y))
+
+        # Merged coin gain / loss popup next to coins
+        if self._popup_kind and abs(self._popup_amount) >= 1e-6:
+            age = world.time - self._popup_time
+            total_life = balance.COIN_POPUP_HOLD_TIME + balance.COIN_POPUP_FADE_TIME
+            if 0.0 <= age < total_life:
+                alpha = 1.0
+                if age > balance.COIN_POPUP_HOLD_TIME:
+                    alpha = max(0.0, 1.0 - (age - balance.COIN_POPUP_HOLD_TIME) / balance.COIN_POPUP_FADE_TIME)
+                color = balance.COLOR_COIN_GAIN if self._popup_kind == "gain" else balance.COLOR_COIN_LOSS
+                g_surf = assets.text("ui", balance.FONT_SIZE_COIN_GAIN, _format_gain(self._popup_amount), color)
+                if alpha < 1.0:
+                    g_surf = g_surf.copy()
+                    g_surf.set_alpha(round(255 * alpha))
+                gx = tx + c_surf.get_width() + 10
+                gy = cy - g_surf.get_height() // 2
+                target.blit(g_surf, (gx, gy))
+
+    # ---- bottom-left: hearts + shields above (Minecraft-style) -----------------------------------
+    def _bottom_left(self, target: pygame.Surface, p) -> None:
+        m = balance.HUD_MARGIN
+        sh = target.get_height()
+        hs = balance.HUD_HEART_SIZE
+        hg = balance.HUD_HEART_GAP
+        max_hearts = min(balance.HUD_MAX_HEARTS, max(1, math.ceil(p.max_hp / 4)))
+        quarters = player_sys.display_quarters(p.hp)
+        hy = sh - m - hs
+        blits = []
+        for i in range(max_hearts):
+            q = max(0, min(4, quarters - i * 4))
+            blits.append((self._hearts[q], (m + i * (hs + hg), hy)))
+
+        defn = player_sys.defense(p)
+        if defn > 0:
+            ss = balance.HUD_SHIELD_SIZE
+            sg = balance.HUD_SHIELD_GAP
+            sy = hy - balance.HUD_ROW_GAP - ss
+            for i in range(balance.HUD_MAX_SHIELDS):
+                q = max(0, min(4, defn - i * 4))
+                blits.append((self._shields[q], (m + i * (ss + sg), sy)))
+        target.fblits(blits)
+
+    # ---- bottom-right: weapon boxes + holstered reload bar + ammo text ---------------------------
+    def _bottom_right(self, target: pygame.Surface, world, p) -> None:
+        lo = p.weapons
+        assets = self.app.assets
         sw, sh = target.get_size()
-        name = texts.WEAPON_NAMES.get(w.key, w.key)
+        m = balance.HUD_MARGIN
+        bw, bh = balance.HUD_SLOT_SIZE
+        gap = balance.HUD_SLOT_GAP
+        bar_h = balance.HUD_RELOAD_BAR_H
+        now = world.time
+
+        entries: list[tuple[str, object, bool, float | None]] = []
+        for i, gun in enumerate(lo.slots):
+            held = lo.held == i
+            prog = None
+            if gun is not None and gun.reloading and not held:
+                total = gun.reload_end - gun.reload_start
+                prog = min(1.0, max(0.0, (now - gun.reload_start) / total)) if total > 0 else 1.0
+            entries.append((str(i + 1), gun, held, prog))
+        entries.append((texts.HUD_MELEE_KEY, lo.melee, lo.held == wb.MELEE, None))
+
+        total_w = len(entries) * bw + max(0, len(entries) - 1) * gap
+        x0 = sw - m - total_w
+        y0 = sh - m - bh - bar_h - 3
+        for idx, (key_lbl, w, held, holstered_prog) in enumerate(entries):
+            bx = x0 + idx * (bw + gap)
+            rect = pygame.Rect(bx, y0, bw, bh)
+            target.blit(self._slot_bg, rect.topleft)
+            border = balance.COLOR_HUD_BOX_ACTIVE if held else balance.COLOR_HUD_BOX_BORDER
+            pygame.draw.rect(target, border, rect, balance.HUD_SLOT_BORDER_PX if held else 1)
+            if w is not None:
+                icon = self._weapon_icons.get(w.key)
+                if icon is not None:
+                    target.blit(icon, icon.get_rect(center=(rect.centerx + 3, rect.centery + 2)))
+            kcolor = balance.COLOR_HUD_BOX_ACTIVE if held else balance.COLOR_MENU_MUTED
+            ksurf = assets.text("ui", balance.HUD_SLOT_KEY_FONT_SIZE, key_lbl, kcolor)
+            target.blit(ksurf, (rect.left + 4, rect.top + 2))
+            if holstered_prog is not None:
+                bar_rect = pygame.Rect(rect.left, rect.bottom + 3, rect.w, bar_h)
+                pygame.draw.rect(target, balance.COLOR_HUD_RELOAD_BG, bar_rect)
+                fill_w = round(rect.w * holstered_prog)
+                if fill_w > 0:
+                    pygame.draw.rect(target, balance.COLOR_HUD_RELOAD_BAR, (bar_rect.left, bar_rect.top, fill_w, bar_h))
+
+        # Ammo text next to the weapon boxes (doc 12 C1, C5: plain text "6 / 48", no red warnings)
+        w = lo.held_weapon()
         if isinstance(w, wb.Gun):
             ammo = f"{w.mag} / {w.reserve}"
-            color = balance.COLOR_AMMO_EMPTY if w.mag == 0 else balance.COLOR_AMMO_TEXT
-            surf = assets.text("ui", size, ammo, color)
-            target.blit(surf, surf.get_rect(bottomright=(sw - m, sh - m)))
-            top = sh - m - surf.get_height()
-        else:
-            top = sh - m
-        label = assets.text("ui", balance.FONT_SIZE_UI, name, balance.COLOR_AMMO_TEXT)
-        target.blit(label, label.get_rect(bottomright=(sw - m, top)))
+            shadow = assets.text("ui", balance.FONT_SIZE_AMMO, ammo, balance.COLOR_OUTLINE)
+            surf = assets.text("ui", balance.FONT_SIZE_AMMO, ammo, balance.COLOR_AMMO_TEXT)
+            ar = surf.get_rect(midright=(x0 - 14, y0 + bh // 2))
+            target.blit(shadow, ar.move(1, 1))
+            target.blit(surf, ar)
 
+    # ---- crosshair (doc 12 C2) -------------------------------------------------------------------
     def _crosshair(self, target, pos, progress: float | None) -> None:
         x, y = round(pos[0]), round(pos[1])
         r = balance.CROSSHAIR_RING_PX
@@ -74,7 +318,6 @@ class Hud:
         else:
             pygame.draw.circle(target, balance.COLOR_CROSSHAIR_RING_BG, (x, y), r, width)
             if progress > 0:
-                # clockwise from the top (pygame arcs run counter-clockwise from +x, y up)
                 end = math.pi / 2
                 start = end - 2 * math.pi * progress
                 pygame.draw.arc(target, color, rect, start, end, width)

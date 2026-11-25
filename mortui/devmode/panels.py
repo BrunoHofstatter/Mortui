@@ -113,7 +113,11 @@ def _match_panel(app) -> dict:
             "commands since load": len(app.commands_since_load)}
     forced = world.rng.forced_list()
     info["forced results"] = "; ".join(forced) if forced else "-"
-    info["save"] = "in memory" if app.save.in_memory else "save.json"
+    st = getattr(scene, "stats", None)
+    if st is not None:
+        info["kills"] = f"{st.kills} · favorite {st.favorite_weapon() or '-'}"
+    best = app.save.get(f"best_round_{world.difficulty}")
+    info["save"] = ("in memory" if app.save.in_memory else "save.json") + f" · best {best}"
     return info
 
 

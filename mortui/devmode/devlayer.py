@@ -189,7 +189,10 @@ class DevLayer:
         lines = [f"FPS {self.fps:4.0f}  ·  {self.work_ms:4.1f} ms"]
         if scene is not None:
             lines += [f"{k}: {v}" for k, v in scene.debug_info().items()]
+        # Under the minimap + room name when a match is running (doc 13 §10)
         y = m
+        if getattr(scene, "minimap", None) is not None:
+            y = balance.HUD_MARGIN + balance.MINIMAP_SIZE + assets.font("ui", balance.FONT_SIZE_MINIMAP_ROOM).get_linesize() + 10
         for line in lines:
             surf = assets.text("ui", size, line, balance.COLOR_DEV_TEXT)
             target.blit(surf, surf.get_rect(topright=(sw - m, y)))
@@ -199,7 +202,10 @@ class DevLayer:
             self.inspector.draw(target, scene)
 
         top = m + mark.get_height() + m
-        self.panels.draw(target, top + (assets.font("title", balance.FONT_SIZE_TITLE).get_linesize()))
+        panel_top = top + assets.font("title", balance.FONT_SIZE_TITLE).get_linesize()
+        if world is not None:
+            panel_top = max(panel_top, balance.HUD_MARGIN + balance.FONT_SIZE_ROUND + balance.FONT_SIZE_COINS + 18)
+        self.panels.draw(target, panel_top)
 
         now = time.perf_counter()
         self.messages = [msg for msg in self.messages if msg[2] > now]
