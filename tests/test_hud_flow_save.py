@@ -208,3 +208,90 @@ def test_message_queue_announcements_go_before_hints():
     q.dismiss_hint("repair")
     assert q.update(4.6) is None
 
+
+# ---- Review regression tests (#1, #3, #4, #9) ----------------------------------------------------
+def test_save_prefers_newer_fallback_and_survives_broken_primary(tmp_path):
+    import os
+    primary = tmp_path / "primary_save.json"
+    fallback = tmp_path / "fallback" / "save.json"
+    fallback.parent.mkdir()
+    primary.write_text(json.dumps({"best_round_easy": 2}), encoding="utf-8")
+    fallback.write_text(json.dumps({"best_round_easy": 8, "best_round_hard": 4}), encoding="utf-8")
+    # Ensure fallback has a strictly newer mtime than primary
+    t_old = os.path.getmtime(primary) - 10.0
+    os.utime(primary, (t_old, t_old))
+    s = Save(str(primary), str(fallback))
+    assert s.get("best_round_easy") == 8
+    assert s.get("best_round_hard") == 4
+
+    # Broken primary falls back cleanly to valid fallback
+    primary.write_text("{corrupt", encoding="utf-8")
+    s2 = Save(str(primary), str(fallback))
+    assert s2.get("best_round_easy") == 8
+    assert s2.error == ""
+
+
+def test_save_merges_concurrent_best_rounds(tmp_path):
+    p = tmp_path / "save.json"
+    s1 = Save(str(p))
+    s2 = Save(str(p))
+    assert s1.record_round("hard", 12) is True
+    assert s2.record_round("easy", 3) is True
+    reloaded = Save(str(p))
+    assert reloaded.get("best_round_hard") == 12
+    assert reloaded.get("best_round_easy") == 3
+
+
+def test_clock_slowmo_scales_game_time_and_steps_together():
+    c = Clocks()
+    c.set_slowmo(0.25)
+    steps = c.advance(0.04)
+    assert len(steps) == 1
+    assert steps[0] == pytest.approx(0.01)
+    assert c.game_time == pytest.approx(0.01)
+    c.set_slowmo(1.0)
+    steps2 = c.advance(0.04)
+    assert steps2[0] == pytest.approx(0.04)
+    assert c.game_time == pytest.approx(0.05)
+
+
+def test_rounds_expect_uses_director_snapshot_not_preview_outcome():
+    from mortui.core.commands import CommandError, Registry
+    from mortui.systems import spawner
+
+    reg = Registry()
+    spawner.register_commands(reg)
+
+    class FakeCtx:
+        def __init__(self, summary):
+            self.scene = type("FakeStats", (), {"summary": summary})()
+            self.errors = []
+
+        def emit(self, kind, text, **data):
+            if kind == "error":
+                self.errors.append(text)
+
+    # Previewed victory on an unplayed match must NOT pass `rounds expect won`
+    fake_preview = stats_mod.MatchSummary(
+        outcome="victory", difficulty="easy", round_reached=0, kills=0,
+        coins_earned=0, coins_spent=0, time=0.0, favorite_weapon=None,
+        director=stats_mod.DirectorSnapshot("off", 0, ()),
+    )
+    ctx_fail = FakeCtx(fake_preview)
+    with pytest.raises(CommandError):
+        reg.run("rounds expect won", ctx_fail)
+    assert len(ctx_fail.errors) == 1
+
+    # Real victory snapshot passes `won`, `round 20`, and `cleared 20`
+    real_win = stats_mod.MatchSummary(
+        outcome="victory", difficulty="easy", round_reached=20, kills=797,
+        coins_earned=52005, coins_spent=0, time=479.1, favorite_weapon=None,
+        director=stats_mod.DirectorSnapshot("won", 20, tuple(range(1, 21))),
+    )
+    ctx_ok = FakeCtx(real_win)
+    assert reg.run("rounds expect won", ctx_ok) == ["As expected: won."]
+    assert reg.run("rounds expect cleared 20", ctx_ok) == ["As expected: cleared 20."]
+    assert reg.run("rounds expect round 20", ctx_ok) == ["As expected: round 20."]
+    assert ctx_ok.errors == []
+
+

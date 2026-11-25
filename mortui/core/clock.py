@@ -35,6 +35,7 @@ class Clocks:
     def __init__(self):
         self.owners: set[str] = set()
         self.timescale = 1.0
+        self.slowmo = 1.0                      # temporary gameplay slow-motion multiplier (death transition)
         self.scale_tasks = False
         self.task_active = False
         self.pending_steps = 0
@@ -47,6 +48,7 @@ class Clocks:
         is dev UI, not match state); timescale back to 1x; no pending step or spike; both clocks at 0."""
         self.owners &= set(keep)
         self.timescale = 1.0
+        self.slowmo = 1.0
         self.scale_tasks = False
         self.task_active = False
         self.pending_steps = 0
@@ -124,6 +126,10 @@ class Clocks:
             x = presets[0]
         return self.set_timescale(x, self.scale_tasks)
 
+    def set_slowmo(self, scale: float) -> None:
+        """Temporary slow-motion multiplier (e.g. death transition): slows both game_time and step dt together."""
+        self.slowmo = max(0.0, float(scale))
+
     def step(self, n: int = 1) -> None:
         self.pending_steps += n
 
@@ -152,7 +158,7 @@ class Clocks:
             self.pending_steps = 0                 # steps asked for while not frozen are dropped
         else:
             self.pending_steps = 0
-            steps = substeps(dt, self.timescale, balance.DT_CAP)
+            steps = substeps(dt, self.timescale * self.slowmo, balance.DT_CAP)
         self.game_time += sum(steps)
         self.ticks += len(steps)
         self.last_steps = steps

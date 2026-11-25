@@ -32,7 +32,16 @@ class InputRouter:
         self.layers: list = []                 # highest priority first
         self.blocked_keys: set[int] = set()
         self.blocked_buttons: set[int] = set()
-        self.eaten = 0                         # events eaten because a layer closed (panel / tests)
+        self.eaten = 0                         # events eaten because a layer closed or a scene changed
+        self._dispatching = None
+
+    def eat_current(self) -> None:
+        """Block the currently dispatched key / mouse button until released (e.g. clicking Play on a menu
+        must never fire a gun on frame 1 of the new match, plan §2.2)."""
+        ev = self._dispatching
+        if ev is not None and ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+            self._block(ev)
+            self.eaten += 1
 
     def add_layer(self, layer, index: int | None = None) -> None:
         if index is None:
@@ -66,18 +75,23 @@ class InputRouter:
             return True
         if t in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
             self._unblock_released()
-        for layer in self.layers:
-            was_open = layer.is_open()
-            if not was_open and not layer.listens_closed:
-                continue
-            used = layer.handle_event(event)
-            if was_open and not layer.is_open():
-                self._block(event)                 # the input that closed it never reaches anything else
-                self.eaten += 1
-                return True
-            if used or (was_open and layer.modal):
-                return True
-        return False
+        prev = self._dispatching
+        self._dispatching = event
+        try:
+            for layer in self.layers:
+                was_open = layer.is_open()
+                if not was_open and not layer.listens_closed:
+                    continue
+                used = layer.handle_event(event)
+                if was_open and not layer.is_open():
+                    self._block(event)                 # the input that closed it never reaches anything else
+                    self.eaten += 1
+                    return True
+                if used or (was_open and layer.modal):
+                    return True
+            return False
+        finally:
+            self._dispatching = prev
 
     def _block(self, event) -> None:
         if event.type == pygame.KEYDOWN:

@@ -2,6 +2,10 @@
 
 - Normal play uses `save.json` next to the game (fallback `%APPDATA%/Mortui/save.json` if the game folder is
   read-only). Missing or broken files fall back to `balance.SAVE_DEFAULTS` without crashing.
+- If both primary and fallback saves exist, `load()` reads valid candidates and prefers the newer valid one;
+  if the primary is broken/unreadable, `load()` continues to the fallback before giving defaults.
+- Writes use a unique temp file + atomic replace and merge concurrent updates from disk (best rounds by max)
+  so two running instances don't erase each other's best rounds.
 - Test mode (and presentation mode) ALWAYS uses an in-memory `Save()` (path=None): it starts from defaults
   every launch and never reads or writes `save.json`.
 Commands: `save show`, `save set <key> <value>`, `save reset`.
@@ -12,6 +16,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import tempfile
 
 import balance
 from mortui.core import paths
@@ -66,6 +71,36 @@ def _coerce_for_default(default, value):
     return copy.deepcopy(value)
 
 
+def _read_dict(path: str) -> tuple[dict | None, str]:
+    """Read and type-validate a JSON save file. Returns (data_dict, error_str)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError) as e:
+        return None, f"broken save ({path}): {e}; using defaults"
+    if not isinstance(raw, dict):
+        return None, f"broken save ({path}): expected a JSON object; using defaults"
+    out = copy.deepcopy(balance.SAVE_DEFAULTS)
+    for key, default in balance.SAVE_DEFAULTS.items():
+        if key in raw and _valid_for_default(default, raw[key]):
+            out[key] = _coerce_for_default(default, raw[key])
+    return out, ""
+
+
+def _merge_disk(disk: dict, mem: dict, explicit: set[str]) -> dict:
+    """Merge in-memory updates onto the latest disk snapshot so concurrent instances don't clobber each other."""
+    merged = copy.deepcopy(disk)
+    for key, default in balance.SAVE_DEFAULTS.items():
+        if key in explicit:
+            if key.startswith("best_round_") and isinstance(default, int):
+                merged[key] = max(int(disk.get(key, 0)), int(mem.get(key, 0)))
+            else:
+                merged[key] = copy.deepcopy(mem[key])
+        elif key.startswith("best_round_") and isinstance(default, int):
+            merged[key] = max(int(disk.get(key, 0)), int(mem.get(key, 0)))
+    return merged
+
+
 def show_value(value) -> str:
     if isinstance(value, list):
         return ", ".join(value) if value else "(none)"
@@ -97,68 +132,93 @@ class Save:
     def in_memory(self) -> bool:
         return self.path is None
 
+    def _candidates(self) -> list[str]:
+        if self.path is None:
+            return []
+        out = [self.path]
+        if self.fallback_path and self.fallback_path != self.path:
+            out.append(self.fallback_path)
+        return out
+
     def load(self) -> bool:
-        """Read from disk into `self.data`, keeping defaults for missing or invalid keys.
-        Never raises on missing or broken files. Returns True if a valid file was loaded."""
+        """Read valid candidate files; if both primary and fallback exist and are valid, pick the newer one
+        (and merge higher best rounds). If primary is broken, continue to fallback before using defaults."""
         self.data = copy.deepcopy(balance.SAVE_DEFAULTS)
         self.error = ""
         if self.path is None:
             return False
-        candidates = [self.path]
-        if self.fallback_path and self.fallback_path != self.path:
-            candidates.append(self.fallback_path)
-        for p in candidates:
+        valid: list[tuple[float, int, str, dict]] = []
+        errors: list[str] = []
+        for idx, p in enumerate(self._candidates()):
             if not os.path.isfile(p):
                 continue
+            parsed, err = _read_dict(p)
+            if parsed is None:
+                errors.append(err)
+                continue
             try:
-                with open(p, encoding="utf-8") as f:
-                    raw = json.load(f)
-            except (OSError, ValueError) as e:
-                self.error = f"broken save ({p}): {e}; using defaults"
-                return False
-            if not isinstance(raw, dict):
-                self.error = f"broken save ({p}): expected a JSON object; using defaults"
-                return False
+                mtime = os.path.getmtime(p)
+            except OSError:
+                mtime = 0.0
+            valid.append((mtime, -idx, p, parsed))
+        if not valid:
+            if errors:
+                self.error = errors[0]
+            return False
+        # Prefer the newer valid save (tie-break: primary over fallback via -idx).
+        valid.sort(reverse=True)
+        chosen_path = valid[0][2]
+        chosen_data = copy.deepcopy(valid[0][3])
+        # Merge best rounds from any older valid candidate so no high score is lost across primary/fallback.
+        for _mt, _o, _p, other in valid[1:]:
             for key, default in balance.SAVE_DEFAULTS.items():
-                if key in raw and _valid_for_default(default, raw[key]):
-                    self.data[key] = _coerce_for_default(default, raw[key])
-            self.path = p
-            return True
-        return False
+                if key.startswith("best_round_") and isinstance(default, int):
+                    chosen_data[key] = max(int(chosen_data.get(key, 0)), int(other.get(key, 0)))
+        self.data = chosen_data
+        self.path = chosen_path
+        return True
 
-    def save(self) -> bool:
-        """Write `self.data` to disk atomically. No-op in memory. Falls back if primary path is read-only."""
+    def save(self, merge: bool = True, explicit_keys: set[str] | None = None) -> bool:
+        """Write `self.data` to disk using a unique temp file + atomic replace.
+        When `merge=True`, merges with the latest valid disk snapshot first so concurrent writers don't
+        overwrite each other's best rounds. Falls back if primary path is read-only."""
         if self.path is None:
             return False
         self.error = ""
-        candidates = [self.path]
-        if self.fallback_path and self.fallback_path != self.path:
-            candidates.append(self.fallback_path)
         last_err = ""
-        for p in candidates:
+        explicit = explicit_keys or set()
+        for p in self._candidates():
             folder = os.path.dirname(os.path.abspath(p))
-            tmp = p + ".tmp"
+            tmp_path = None
             try:
                 os.makedirs(folder, exist_ok=True)
-                with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-                    json.dump(self.data, f, indent=2, sort_keys=True)
+                to_write = copy.deepcopy(self.data)
+                if merge and os.path.isfile(p):
+                    disk, _err = _read_dict(p)
+                    if disk is not None:
+                        to_write = _merge_disk(disk, to_write, explicit)
+                fd, tmp_path = tempfile.mkstemp(prefix=".save_", suffix=".tmp", dir=folder)
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(to_write, f, indent=2, sort_keys=True)
                     f.write("\n")
-                os.replace(tmp, p)
+                os.replace(tmp_path, p)
+                tmp_path = None
+                self.data = to_write
                 self.path = p
                 return True
             except OSError as e:
                 last_err = f"can't write save ({p}): {e}"
-                try:
-                    if os.path.isfile(tmp):
-                        os.remove(tmp)
-                except OSError:
-                    pass
+                if tmp_path is not None:
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
         self.error = last_err
         return False
 
     def reset(self) -> None:
         self.data = copy.deepcopy(balance.SAVE_DEFAULTS)
-        self.save()
+        self.save(merge=False)
 
     def keys(self) -> list[str]:
         return list(balance.SAVE_DEFAULTS)
@@ -175,7 +235,7 @@ class Save:
         if not _valid_for_default(default, value):
             raise ValueError(f"bad value type for {key!r}")
         self.data[key] = _coerce_for_default(default, value)
-        self.save()
+        self.save(merge=True, explicit_keys={key})
         return self.data[key]
 
     def set_text(self, key: str, raw: str):
@@ -184,7 +244,7 @@ class Save:
             raise KeyError(key)
         value = parse_value(balance.SAVE_DEFAULTS[key], raw)
         self.data[key] = value
-        self.save()
+        self.save(merge=True, explicit_keys={key})
         return value
 
     def record_round(self, difficulty: str, round_reached: int) -> bool:
@@ -194,7 +254,8 @@ class Save:
             return False
         prev = int(self.get(key) or 0)
         if round_reached > prev:
-            self.set(key, int(round_reached))
+            self.data[key] = int(round_reached)
+            self.save(merge=True, explicit_keys={key})
             return True
         return False
 

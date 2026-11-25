@@ -15,8 +15,16 @@ _IGNORE_KILL_SOURCES = frozenset({"dev", "killall", "endround"})
 
 
 @dataclass(frozen=True)
+class DirectorSnapshot:
+    """Frozen snapshot of the round director's real state when a match ends (separate from preview outcome)."""
+    phase: str
+    round: int
+    cleared: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class MatchSummary:
-    outcome: str                # "death" | "victory"
+    outcome: str                # "death" | "victory" (display / preview outcome)
     difficulty: str             # "easy" | "hard"
     round_reached: int          # 0 if no round started (sandbox)
     kills: int
@@ -26,6 +34,7 @@ class MatchSummary:
     favorite_weapon: str | None # weapon key with most kills (None if none)
     new_best: bool = False
     scenario: str = "play"
+    director: DirectorSnapshot = DirectorSnapshot("off", 0, ())
 
     @property
     def won(self) -> bool:
@@ -84,6 +93,8 @@ class MatchStats:
         return min(self.kills_by_weapon, key=lambda k: (-self.kills_by_weapon[k], k))
 
     def build_summary(self, world, outcome: str, new_best: bool = False) -> MatchSummary:
+        d = world.rounds
+        snap = DirectorSnapshot(d.phase, d.round, tuple(int(h["round"]) for h in d.history))
         return MatchSummary(
             outcome=outcome,
             difficulty=world.difficulty,
@@ -95,6 +106,7 @@ class MatchStats:
             favorite_weapon=self.favorite_weapon(),
             new_best=new_best,
             scenario=world.scenario,
+            director=snap,
         )
 
     def debug_info(self) -> dict:

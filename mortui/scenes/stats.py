@@ -11,12 +11,16 @@ from __future__ import annotations
 import pygame
 
 import balance
+from mortui.core import loader
 from mortui.data import texts
 from mortui.scenes.base import Scene
 from mortui.systems import stats as stats_mod
 from mortui.ui import widgets
 
 _NUM_KEYS = {pygame.K_1: 0, pygame.K_2: 1}
+_LAYOUT_KEYS = ("BUTTON_SIZE", "MENU_BUTTON_GAP", "MENU_PAD_PX", "STATS_PANEL_WIDTH",
+                "STATS_ROW_GAP", "FONT_SIZE_DEATH", "FONT_SIZE_STATS_VALUE",
+                "FONT_SIZE_MENU_BUTTON", "FONT_SIZE_UI")
 
 
 class StatsScene(Scene):
@@ -34,6 +38,14 @@ class StatsScene(Scene):
         app.assets.font("ui", balance.FONT_SIZE_UI)
         pygame.mouse.set_visible(True)
         self._layout()
+        loader.add_refresh_hook(self._on_reload)
+
+    def _on_reload(self, changed: list[str]) -> None:
+        if any(k in changed for k in _LAYOUT_KEYS):
+            self._layout()
+
+    def close(self) -> None:
+        loader.remove_refresh_hook(self._on_reload)
 
     def _rows(self) -> list[tuple[str, str, str]]:
         s = self.summary
@@ -107,7 +119,7 @@ class StatsScene(Scene):
 
     def _run(self, action: str) -> None:
         if action == "play_again":
-            self.app.restart_match(difficulty=self.summary.difficulty)
+            self.app.restart_match(difficulty=self.summary.difficulty, from_play=self.summary.scenario == "play")
         elif action == "main_menu":
             self.app.open_start_menu()
 

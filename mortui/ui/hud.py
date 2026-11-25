@@ -108,9 +108,10 @@ def _format_gain(amount: float) -> str:
 
 
 class Hud:
-    _ASSET_KEYS = ("HUD_HEART_SIZE", "HUD_SHIELD_SIZE", "HUD_SLOT_SIZE", "COLOR_HEART_FULL", "COLOR_HEART_HI",
-                   "COLOR_HEART_EMPTY", "COLOR_HEART_CRACK", "COLOR_SHIELD_FULL", "COLOR_SHIELD_HI",
-                   "COLOR_SHIELD_EMPTY", "COLOR_OUTLINE", "WEAPONS", "SVG_SCALE")
+    _ASSET_KEYS = ("HUD_HEART_SIZE", "HUD_SHIELD_SIZE", "HUD_SLOT_SIZE", "COLOR_HUD_BOX_BG", "HUD_BOX_ALPHA",
+                   "COLOR_HEART_FULL", "COLOR_HEART_HI", "COLOR_HEART_EMPTY", "COLOR_HEART_CRACK",
+                   "COLOR_SHIELD_FULL", "COLOR_SHIELD_HI", "COLOR_SHIELD_EMPTY", "COLOR_OUTLINE",
+                   "WEAPONS", "SVG_SCALE")
 
     def __init__(self, app):
         self.app = app

@@ -1102,8 +1102,9 @@ def load_checks():
     for name in ("DEATH_SLOWMO_TIME", "DEATH_SLOWMO_SCALE", "DEATH_FADE_TO_BLACK", "END_TITLE_HOLD",
                  "MATCH_FADE_IN_TIME", "MENU_OPEN_TIME", "COIN_POPUP_MERGE_TIME", "COIN_POPUP_HOLD_TIME",
                  "COIN_POPUP_FADE_TIME", "ROUND_BANNER_TIME", "ANNOUNCEMENT_TIME", "HINT_TIME",
-                 "MESSAGE_FADE_IN", "MESSAGE_FADE_OUT", "MINIMAP_ZOOM"):
+                 "MESSAGE_FADE_IN", "MESSAGE_FADE_OUT"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(MINIMAP_ZOOM) and 0.5 <= MINIMAP_ZOOM <= 20.0, "MINIMAP_ZOOM must be in [0.5, 20.0]")
     need(is_num(MENU_DIM) and 0 < MENU_DIM <= 1, "MENU_DIM must be in (0, 1]")
     need(is_num(DEATH_SLOWMO_SCALE) and 0 < DEATH_SLOWMO_SCALE <= 1, "DEATH_SLOWMO_SCALE must be in (0, 1]")
     for name in ("MENU_BORDER_PX", "MENU_ORNAMENT_PX", "MENU_PAD_PX", "MENU_BUTTON_GAP",

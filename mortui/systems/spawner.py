@@ -229,21 +229,27 @@ def register_commands(reg) -> None:
                 if world.autokill else "Autokill off.")
 
     def expect(ctx, what):
-        """Test tool: a failed expectation is an `error` event, so an automated run fails (exit code 1)."""
-        from mortui.scenes.stats import StatsScene
+        """Test tool: a failed expectation is an `error` event, so an automated run fails (exit code 1).
+        Evaluates against the live director or the frozen DirectorSnapshot on StatsScene (pure: no pygame)."""
         words = what.split()
-        if words == ["won"] and isinstance(ctx.scene, StatsScene):
-            ok = ctx.scene.summary.won
-            text = f"stats ({ctx.scene.summary.outcome}), round {ctx.scene.summary.round_reached}"
+        scene = getattr(ctx, "scene", None)
+        world = getattr(scene, "world", None)
+        if world is not None:
+            d = world.rounds
+            phase, rnd, cleared = d.phase, d.round, [int(h["round"]) for h in d.history]
         else:
-            _world, d = director(ctx)
-            if words == ["won"]:
-                ok, text = d.phase == "won", f"phase {d.phase}, round {d.round}"
-            elif words[0] == "cleared":
-                ok, text = any(h["round"] == int(words[1]) for h in d.history), \
-                    f"cleared {[h['round'] for h in d.history] or 'none'}"
-            else:
-                ok, text = d.round == int(words[1]), f"round {d.round} ({d.phase})"
+            summary = getattr(scene, "summary", None)
+            snap = getattr(summary, "director", None)
+            if snap is None:
+                ctx.emit("error", f"rounds expect {what}: FAILED (no match or stats summary)")
+                raise CommandError("No match is running.")
+            phase, rnd, cleared = snap.phase, snap.round, list(snap.cleared)
+        if words == ["won"]:
+            ok, text = phase == "won", f"phase {phase}, round {rnd}"
+        elif words[0] == "cleared":
+            ok, text = int(words[1]) in cleared, f"cleared {cleared or 'none'}"
+        else:
+            ok, text = rnd == int(words[1]), f"round {rnd} ({phase})"
         if not ok:
             ctx.emit("error", f"rounds expect {what}: FAILED ({text})")
             raise CommandError(f"Expected {what}, but {text}.")

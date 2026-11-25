@@ -106,6 +106,7 @@ class MatchScene(Scene):
         self.renderer.refresh(changed)
         self.hud.refresh(changed)
         self.minimap.refresh(changed)
+        self.pause_menu.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
         if any(n in changed for n in ("CAMERA_ZOOM_MIN", "CAMERA_ZOOM_MAX")):
@@ -176,6 +177,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self.renderer.effects.on_event)
         self.app.events.unsubscribe(self.renderer.barricades.on_event)
         self.app.events.unsubscribe(self.renderer.objects.on_event)
+        self.app.clock.set_slowmo(1.0)
         if self.ending is not None and self.ending.get("manual"):
             self.app.clock.resume("menu")
         self.pause_menu.close()
@@ -207,15 +209,29 @@ class MatchScene(Scene):
             "manual": instant,
         }
         if instant:
+            self.app.clock.set_slowmo(1.0)
             self.app.clock.pause("menu")
+        elif outcome == "death":
+            self.app.clock.set_slowmo(balance.DEATH_SLOWMO_SCALE)
+
+    def open_stats_screen(self) -> stats_mod.MatchSummary:
+        """Shared transition into StatsScene (used by both the ending sequence and `screen stats`).
+        Reuses an active ending summary and transfers pending timers once."""
+        if self.ending is not None:
+            summary = self.ending["summary"]
+            if self.ending.get("manual"):
+                self.app.clock.resume("menu")
+        else:
+            outcome = "victory" if self.world.rounds.phase == "won" else "death"
+            summary = self.build_summary(outcome, record_save=False)
+        self.app.clock.set_slowmo(1.0)
+        timers, self.timers = self.timers, []
+        self.app.open_stats(summary, timers=timers)
+        return summary
 
     def _finish_ending(self) -> None:
-        end = self.ending
-        if end is None:
-            return
-        if end.get("manual"):
-            self.app.clock.resume("menu")
-        self.app.open_stats(end["summary"], timers=self.timers)
+        if self.ending is not None:
+            self.open_stats_screen()
 
     # ---- input -----------------------------------------------------------------------------------
     def handle_event(self, event) -> bool:
@@ -290,9 +306,9 @@ class MatchScene(Scene):
     def update(self, dt: float) -> None:
         """One game step (only while the game clock runs)."""
         if self.ending is not None:
-            # Death slow-motion runs world updates slowly during DEATH_SLOWMO_TIME; afterwards only timers tick.
+            # Slow-mo is applied in Clocks.advance(), so world.time, movement, and effects stay in sync.
             if self.ending["outcome"] == "death" and self.ending["elapsed"] < balance.DEATH_SLOWMO_TIME:
-                self.world.update(dt * balance.DEATH_SLOWMO_SCALE)
+                self.world.update(dt)
             self._run_timers()
             return
         player_sys.set_intent(self.world.player, self.read_intent())
@@ -324,6 +340,8 @@ class MatchScene(Scene):
         self.pause_menu.update(dt)
         if self.ending is not None and not self.ending["manual"]:
             self.ending["elapsed"] += dt
+            if self.ending["outcome"] == "death" and self.ending["elapsed"] >= balance.DEATH_SLOWMO_TIME:
+                self.app.clock.set_slowmo(1.0)
             if self.ending["elapsed"] >= balance.DEATH_FADE_TO_BLACK + balance.END_TITLE_HOLD:
                 self._finish_ending()
                 return

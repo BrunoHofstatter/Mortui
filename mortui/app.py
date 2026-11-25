@@ -64,7 +64,10 @@ class SceneLayer:
 
     def handle_event(self, event) -> bool:
         scene = self.app.scene
-        return bool(scene is not None and scene.handle_event(event))
+        used = bool(scene is not None and scene.handle_event(event))
+        if self.app.scene is not scene:
+            self.app.input.eat_current()               # click / key that changed scene never leaks into gameplay
+        return used
 
 
 def build_registry() -> Registry:
@@ -152,6 +155,8 @@ class App:
             self.reload_dev_file()
             self.startup_checks()
             self._first_load(scenario or sc_mod.DEFAULT_ID)
+        elif difficulty is not None:
+            self.start_play(difficulty)
         else:
             self.open_start_menu()
 
@@ -262,10 +267,10 @@ class App:
         self.events.emit("dev", f"stats screen ({summary.outcome}): round {summary.round_reached}, "
                                 f"kills {summary.kills}, earned {summary.coins_earned}, spent {summary.coins_spent}")
 
-    def restart_match(self, difficulty: str | None = None) -> list[str]:
-        """Play again / `restart`: test mode loads the scenario again (F9); normal play starts a fresh match
-        with the same difficulty and a new seed."""
-        if self.test_mode:
+    def restart_match(self, difficulty: str | None = None, from_play: bool = False) -> list[str]:
+        """Play again / `restart`: scenario-started test matches reset the scenario (F9); normal play and
+        menu-started matches start a fresh play match at the same difficulty with a new seed."""
+        if self.test_mode and not from_play:
             try:
                 return self.reset_scenario()
             except CommandError as e:
@@ -685,9 +690,8 @@ def register_app_commands(reg) -> None:
             if isinstance(ctx.scene, StatsScene):
                 return "Already on the stats screen."
             scene = ctx.require_match()
-            outcome = "victory" if scene.world.rounds.phase == "won" else "death"
-            ctx.open_stats(scene.build_summary(outcome, record_save=False))
-            return f"Opened stats screen ({outcome})."
+            summary = scene.open_stats_screen()
+            return f"Opened stats screen ({summary.outcome})."
         scene = ctx.require_match()
         scene.begin_ending(which, instant=True)
         return f"Showing {which} screen (click or press Enter / Space for Stats)."

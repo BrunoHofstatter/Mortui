@@ -8,9 +8,13 @@ from __future__ import annotations
 import pygame
 
 import balance
+from mortui.core import loader
 from mortui.data import texts
 from mortui.scenes.base import Scene
 from mortui.ui.menus.start import StartMenu
+
+_LAYOUT_KEYS = ("BUTTON_SIZE", "MENU_BUTTON_GAP", "MENU_PAD_PX", "START_PANEL_WIDTH",
+                "FONT_SIZE_DEATH", "FONT_SIZE_MENU_BUTTON")
 
 
 class StartScene(Scene):
@@ -21,6 +25,14 @@ class StartScene(Scene):
         app.assets.font("title", balance.FONT_SIZE_DEATH)
         app.assets.font("ui", balance.FONT_SIZE_MENU_BUTTON)
         pygame.mouse.set_visible(True)
+        loader.add_refresh_hook(self._on_reload)
+
+    def _on_reload(self, changed: list[str]) -> None:
+        if any(k in changed for k in _LAYOUT_KEYS):
+            self.menu._layout()
+
+    def close(self) -> None:
+        loader.remove_refresh_hook(self._on_reload)
 
     def handle_event(self, event) -> bool:
         action = self.menu.handle_event(event)

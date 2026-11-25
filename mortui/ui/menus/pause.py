@@ -7,6 +7,8 @@ Esc opens while playing, cancels quit confirmation, or closes the pause menu (ea
 
 from __future__ import annotations
 
+import weakref
+
 import pygame
 
 import balance
@@ -17,6 +19,9 @@ from mortui.ui import widgets
 audio.register("pause_open", "pause_close")
 
 _NUM_KEYS = {pygame.K_1: 0, pygame.K_2: 1}
+_CLOSE_KEYS = (pygame.K_ESCAPE, pygame.K_e)
+_LAYOUT_KEYS = ("BUTTON_SIZE", "MENU_BUTTON_GAP", "MENU_PAD_PX", "PAUSE_PANEL_WIDTH",
+                "FONT_SIZE_MENU_TITLE", "FONT_SIZE_MENU_BUTTON", "FONT_SIZE_UI")
 
 
 class PauseMenu:
@@ -26,7 +31,7 @@ class PauseMenu:
 
     def __init__(self, app, scene):
         self.app = app
-        self.scene = scene
+        self._scene = weakref.ref(scene)
         self.open = False
         self.closed = False
         self.confirming_quit = False
@@ -35,6 +40,10 @@ class PauseMenu:
         self.buttons: list[widgets.Button] = []
         app.assets.font("title", balance.FONT_SIZE_MENU_TITLE)
         app.assets.font("ui", balance.FONT_SIZE_MENU_BUTTON)
+
+    def refresh(self, changed: list[str]) -> None:
+        if self.open and any(k in changed for k in _LAYOUT_KEYS):
+            self._build_buttons()
 
     def is_open(self) -> bool:
         return self.open and not self.closed
@@ -64,6 +73,7 @@ class PauseMenu:
             self.app.clock.resume("pause")
         self.open = False
         self.closed = True
+        self._scene = None
         self.app.input.remove_layer(self)
 
     def _build_buttons(self) -> None:
@@ -100,13 +110,14 @@ class PauseMenu:
             return False
         if not self.open:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                if self.scene.ending is None:
+                scene = self._scene() if self._scene is not None else None
+                if scene is not None and scene.ending is None:
                     self.show()
                     return True
             return False
 
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
+            if event.key in _CLOSE_KEYS:
                 if self.confirming_quit:
                     self.confirming_quit = False
                     self._build_buttons()

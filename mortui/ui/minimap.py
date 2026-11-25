@@ -77,8 +77,9 @@ def _draw_station_icon(target: pygame.Surface, obj_type: str, sx: int, sy: int, 
 
 
 class Minimap:
-    NAMES = ("ROOM_TINTS", "MINIMAP_SIZE", "MINIMAP_ZOOM", "FULLMAP_MARGIN",
-             "COLOR_MINIMAP_BG", "COLOR_MINIMAP_LOCKED", "COLOR_MINIMAP_WALL", "COLOR_MINIMAP_OBSTACLE")
+    NAMES = ("ROOM_TINTS", "MINIMAP_SIZE", "MINIMAP_ZOOM", "FULLMAP_MARGIN", "FONT_SIZE_FULLMAP_ROOM",
+             "COLOR_MINIMAP_BG", "COLOR_MINIMAP_LOCKED", "COLOR_MINIMAP_WALL", "COLOR_MINIMAP_OBSTACLE",
+             "COLOR_MINIMAP_ROOM_TEXT", "COLOR_MINIMAP_ROOM_LOCKED_TEXT")
 
     def __init__(self, app, world):
         self.app = app
@@ -87,10 +88,11 @@ class Minimap:
         self._locked_base: pygame.Surface | None = None
         self._room_patches: dict[str, tuple[tuple[int, int], pygame.Surface]] = {}
         self._current_map: pygame.Surface | None = None
-        self._full_scaled: pygame.Surface | None = None
+        self._full_labeled: pygame.Surface | None = None
         self._full_rect = pygame.Rect(0, 0, 1, 1)
         self._full_scale = 1.0
         self._mini_surf: pygame.Surface | None = None
+        self._crop_surf: pygame.Surface | None = None  # reused every frame (zero per-frame allocations)
         self._last_unlocked: frozenset | None = None
         self._label_points = world.map.data.room_label_points()
         app.assets.font("ui", balance.FONT_SIZE_MINIMAP_ROOM)
@@ -152,12 +154,13 @@ class Minimap:
 
         self._current_map = base.copy()
         self._mini_surf = pygame.Surface((balance.MINIMAP_SIZE, balance.MINIMAP_SIZE)).convert()
+        self._crop_surf = None
         self._last_unlocked = None
         self._sync_unlocked()
 
     def _sync_unlocked(self) -> None:
         unlocked = frozenset(self.world.unlocked)
-        if unlocked == self._last_unlocked and self._full_scaled is not None:
+        if unlocked == self._last_unlocked and self._full_labeled is not None:
             return
         self._last_unlocked = unlocked
         self._current_map.blit(self._locked_base, (0, 0))
@@ -166,7 +169,7 @@ class Minimap:
             if entry is not None:
                 pos, patch = entry
                 self._current_map.blit(patch, pos)
-        # Pre-scale full map surface once per door unlock
+        # Pre-scale full map surface + bake all 11 room name labels onto it once per door unlock
         sw, sh = balance.SCREEN_W, balance.SCREEN_H
         m = balance.FULLMAP_MARGIN
         pad = balance.MENU_PAD_PX
@@ -176,7 +179,20 @@ class Minimap:
         scale = min(avail_w / mw, avail_h / mh)
         dw, dh = max(1, round(mw * scale)), max(1, round(mh * scale))
         self._full_scale = scale
-        self._full_scaled = pygame.transform.scale(self._current_map, (dw, dh)).convert()
+        labeled = pygame.transform.scale(self._current_map, (dw, dh)).convert()
+        assets = self.app.assets
+        data = self.world.map.data
+        for letter, (lx, ly) in sorted(self._label_points.items()):
+            name = data.room_name(letter)
+            color = balance.COLOR_MINIMAP_ROOM_TEXT if letter in unlocked else balance.COLOR_MINIMAP_ROOM_LOCKED_TEXT
+            surf = assets.text("ui", balance.FONT_SIZE_FULLMAP_ROOM, name, color)
+            rect = surf.get_rect(center=(round(lx * scale), round(ly * scale)))
+            pill = rect.inflate(8, 2)
+            bg = pygame.Surface(pill.size, pygame.SRCALPHA)
+            bg.fill((*balance.COLOR_MINIMAP_BG, 165))
+            labeled.blit(bg, pill)
+            labeled.blit(surf, rect)
+        self._full_labeled = labeled
         self._full_rect = pygame.Rect((sw - dw) // 2, (sh - dh) // 2, dw, dh)
 
     def fullmap_open(self) -> bool:
@@ -194,20 +210,23 @@ class Minimap:
         box = pygame.Rect(sw - m - size, m, size, size)
 
         if p is not None:
-            zoom = balance.MINIMAP_ZOOM
-            view_tiles = max(10, round(size / zoom))
-            half = view_tiles / 2.0
             mw, mh = self._current_map.get_size()
+            zoom = max(0.5, float(balance.MINIMAP_ZOOM))
+            view_tiles = max(10, min(max(mw, mh), round(size / zoom)))
+            if self._crop_surf is None or self._crop_surf.get_size() != (view_tiles, view_tiles):
+                self._crop_surf = pygame.Surface((view_tiles, view_tiles)).convert()
+            half = view_tiles / 2.0
             x0 = p.x - half
             y0 = p.y - half
-            crop = pygame.Surface((view_tiles, view_tiles)).convert()
+            crop = self._crop_surf
             crop.fill(balance.COLOR_MINIMAP_BG)
             ix0, iy0 = math.floor(x0), math.floor(y0)
-            src = pygame.Rect(max(0, ix0), max(0, iy0), view_tiles, view_tiles)
-            src.width = min(src.width, mw - src.x)
-            src.height = min(src.height, mh - src.y)
-            if src.width > 0 and src.height > 0:
-                crop.blit(self._current_map, (max(0, -ix0), max(0, -iy0)), src)
+            src_x = max(0, ix0)
+            src_y = max(0, iy0)
+            src_w = min(mw, ix0 + view_tiles) - src_x
+            src_h = min(mh, iy0 + view_tiles) - src_y
+            if src_w > 0 and src_h > 0:
+                crop.blit(self._current_map, (src_x - ix0, src_y - iy0), (src_x, src_y, src_w, src_h))
             pygame.transform.scale(crop, (size, size), self._mini_surf)
             self._mini_surf.set_alpha(balance.MINIMAP_ALPHA)
             target.blit(self._mini_surf, box.topleft)
@@ -249,34 +268,20 @@ class Minimap:
         return box.union(lrect)
 
     def draw_full(self, target: pygame.Surface) -> None:
-        """Semi-transparent full mansion overlay while Tab is held (game does NOT pause)."""
+        """Semi-transparent full mansion overlay while Tab is held (game does NOT pause). Zero per-frame allocs."""
         self._sync_unlocked()
         world = self.world
         pad = balance.MENU_PAD_PX
         panel = self._full_rect.inflate(pad * 2, pad * 2)
         widgets.draw_panel(target, panel, open_k=1.0, alpha=balance.FULLMAP_ALPHA)
-        self._full_scaled.set_alpha(balance.FULLMAP_ALPHA)
-        target.blit(self._full_scaled, self._full_rect.topleft)
+        self._full_labeled.set_alpha(balance.FULLMAP_ALPHA)
+        target.blit(self._full_labeled, self._full_rect.topleft)
         pygame.draw.rect(target, balance.COLOR_MENU_BORDER, self._full_rect, 1)
 
         scale = self._full_scale
         ox0, oy0 = self._full_rect.left, self._full_rect.top
 
-        # All 11 rooms named from the start (unlocked bright, locked muted gray); drawn under icons & player
-        assets = self.app.assets
-        data = world.map.data
-        for letter, (lx, ly) in sorted(self._label_points.items()):
-            name = data.room_name(letter)
-            color = balance.COLOR_MINIMAP_ROOM_TEXT if letter in world.unlocked else balance.COLOR_MINIMAP_ROOM_LOCKED_TEXT
-            surf = assets.text("ui", balance.FONT_SIZE_FULLMAP_ROOM, name, color)
-            rect = surf.get_rect(center=(round(ox0 + lx * scale), round(oy0 + ly * scale)))
-            pill = rect.inflate(8, 2)
-            bg = pygame.Surface(pill.size, pygame.SRCALPHA)
-            bg.fill((*balance.COLOR_MINIMAP_BG, 165))
-            target.blit(bg, pill)
-            target.blit(surf, rect)
-
-        # Seen + announced station icons (drawn on top of labels)
+        # Seen + announced station icons (drawn on top of baked room labels)
         vis = world.visibility
         shown_ids = vis.map_icon_ids()
         for obj in vis.seen_objects:
