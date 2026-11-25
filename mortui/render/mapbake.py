@@ -4,13 +4,19 @@ Baked: floors (tinted per room), walls (dark, tinted with the rooms they touch),
 closets, and the FLOOR under door, gate and plank footprints. Doors, gates and planks are drawn as
 objects on top (renderer.py) and are never re-baked during play. Room tints are baked in, so changing
 them needs `reload map` (doc 13 §9).
+
+Slice 11: props. Every obstacle group is drawn once (render/props.py: shadow, base block, its kind's art,
+tint, outline) and blitted into each chunk it overlaps, on top of the tiles. `reload assets` / `art` re-bake.
 """
 
 from __future__ import annotations
 
 import pygame
 
+import time
+
 import balance
+from mortui.render.props import PropBake
 from mortui.world import mapstate as ms
 
 
@@ -70,8 +76,11 @@ class TileColors:
 
 
 class MapChunks:
-    def __init__(self, state: ms.MapState):
+    def __init__(self, state: ms.MapState, assets=None):
         self.state = state
+        self.assets = assets
+        self.props: PropBake | None = None
+        self.bake_ms = 0.0                                  # last bake's wall time (test panels / log)
         self.chunk_tiles = balance.CHUNK_TILES
         self.tile_px = balance.TILE_PX
         self.chunk_px = self.chunk_tiles * self.tile_px
@@ -81,13 +90,26 @@ class MapChunks:
         self.bake()
 
     def bake(self) -> None:
+        t0 = time.perf_counter()
         colors = TileColors(self.state)
+        self.props = PropBake(self.state, self.assets)
+        props = self.props.build()
+        cp = self.chunk_px
+        per_chunk: dict[tuple[int, int], list] = {}
+        for surf, rect in props:
+            for cy in range(max(0, rect.top // cp), min(self.rows - 1, (rect.bottom - 1) // cp) + 1):
+                for cx in range(max(0, rect.left // cp), min(self.cols - 1, (rect.right - 1) // cp) + 1):
+                    per_chunk.setdefault((cx, cy), []).append((surf, (rect.x - cx * cp, rect.y - cy * cp)))
         self.chunks.clear()
         for cy in range(self.rows):
             for cx in range(self.cols):
                 surf = self._bake_chunk(cx, cy, colors)
                 if surf is not None:
+                    blits = per_chunk.get((cx, cy))
+                    if blits:
+                        surf.blits(blits, doreturn=False)
                     self.chunks[(cx, cy)] = surf
+        self.bake_ms = (time.perf_counter() - t0) * 1000
 
     def _bake_chunk(self, cx: int, cy: int, colors: TileColors) -> pygame.Surface | None:
         st, n, px = self.state, self.chunk_tiles, self.tile_px

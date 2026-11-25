@@ -65,6 +65,8 @@ class MapState:
         self.plank_revision = 0
         self._exit_blockers: dict[int, object] = {}
         self._build()
+        # Prop groups (slice 11): every obstacle group with its prop tags. Static (obstacles never change).
+        self.prop_groups = data.prop_groups()
 
     # ---- building --------------------------------------------------------------------------------
     def _build(self):

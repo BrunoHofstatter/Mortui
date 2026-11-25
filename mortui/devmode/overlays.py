@@ -18,6 +18,9 @@ Slice 7: `spawns` (every barricade's walking distance from the finished field, e
 which ones the last wave or release used (core or extra), queue sizes and the held-back count).
 Slice 8: `rooms` (every room's name at its middle with visible / tease / dark and its light level, the room(s)
 under the player, map icons outlined as seen or not yet seen).
+Slice 11: `tiles` also shows the prop tags: every tagged obstacle group outlined with its kind at the middle and
+its tag tile boxed; untagged groups (plain blocks) and groups with 2+ tags in red. `objects` labels a prop
+tag with its kind.
 Later slices add their own overlays
 to OVERLAYS (hitboxes, flow, spawns, ai, shots, rooms…); names are static so scenarios can be checked
 without a running game.
@@ -37,7 +40,7 @@ from mortui.world import mapstate as ms
 
 # name -> what it shows (for `overlay list`, Tab completion and scenario checks)
 OVERLAYS = {
-    "tiles": "every tile's kind right now: # wall, O tall, + low, doors, plank rows, closets",
+    "tiles": "every tile's kind right now: # wall, O tall, + low, doors, plank rows, closets; prop tags, untagged groups",
     "objects": "map objects with their #id and footprint; barricade planks / closet / front tiles",
     "hitboxes": "real collision circles (player, creatures), the interact radius and the aim line (F3)",
     "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
@@ -63,6 +66,8 @@ _TILE_MARKS = {
 _LEGEND = (("wall", "#", "wall"), ("tall", "O", "tall: blocks shots"), ("low", "+", "low: shots pass"),
            ("door_closed", "D", "door closed"), ("door_open", "d", "door open"),
            ("plank", "P", "plank row"), ("closet", "C", "closet"))
+_PROP_LEGEND = (("OVERLAY_PROP_TAG_COLOR", "[ ]", "prop tag + kind"),
+                ("OVERLAY_PROP_UNTAGGED_COLOR", "[ ]", "untagged / 2 tags"))
 
 
 def _brighter(c, f: float = 0.5):
@@ -126,6 +131,7 @@ class Overlays:
             return
         if "tiles" in self.on:
             self._draw_tiles(target, cam, state)
+            self._draw_props(target, cam, state)
         if "objects" in self.on:
             self._draw_objects(target, cam, state, getattr(scene, "world", None))
         if "hitboxes" in self.on:
@@ -154,6 +160,9 @@ class Overlays:
         for key, letter, label in _LEGEND:
             color = balance.OVERLAY_TILE_COLORS[key]
             parts.append((assets.text("ui", size, letter, _brighter(color)), assets.text("ui", size, label, color)))
+        for name, letter, label in _PROP_LEGEND:
+            color = getattr(balance, name)
+            parts.append((assets.text("ui", size, letter, color), assets.text("ui", size, label, color)))
         h = max(s.get_height() for pair in parts for s in pair)
         w = sum(a.get_width() + b.get_width() + 3 * m for a, b in parts) + m
         y = target.get_height() - h - 2 * m
@@ -202,6 +211,42 @@ class Overlays:
                 rx, ry = (x - x0) * px, (y - y0) * px
                 surf.fill(mark[0], (rx + 1, ry + 1, px - 2, px - 2))
                 surf.blit(mark[1], mark[1].get_rect(center=(rx + px // 2, ry + px // 2)))
+        return surf
+
+    # `tiles` (slice 11): prop groups with their tag and kind; untagged ones in red. Only groups on screen.
+    def _draw_props(self, target, cam, state) -> None:
+        px = balance.TILE_PX
+        view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
+        lw = balance.OVERLAY_LINE_PX
+        for g in getattr(state, "prop_groups", ()):
+            x, y, w, h = g.rect
+            r = pygame.Rect(x * px, y * px, w * px, h * px)
+            if not r.colliderect(view):
+                continue
+            ok = len(g.tags) == 1
+            color = balance.OVERLAY_PROP_TAG_COLOR if ok else balance.OVERLAY_PROP_UNTAGGED_COLOR
+            pygame.draw.rect(target, color, r.move(-view.x, -view.y), 1)
+            for t in g.tags:
+                tr = pygame.Rect(t.x * px - view.x, t.y * px - view.y, px, px)
+                pygame.draw.rect(target, color, tr, lw)
+            if not g.tags:
+                text = "untagged"
+            else:
+                text = g.kind or "no kind"
+                if len(g.tags) > 1:
+                    text += f" ({len(g.tags)} tags)"
+            surf = self._label_text(text, color)
+            target.blit(surf, surf.get_rect(center=(r.centerx - view.x, r.centery - view.y)))
+
+    def _label_text(self, text: str, color) -> pygame.Surface:
+        key = (text, tuple(color))
+        surf = self._labels.get(key)
+        if surf is None:
+            t = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, color)
+            surf = pygame.Surface((t.get_width() + 4, t.get_height()), pygame.SRCALPHA)
+            surf.fill((0, 0, 0, balance.OVERLAY_LABEL_ALPHA))
+            surf.blit(t, (2, 0))
+            self._labels[key] = surf
         return surf
 
     # `objects`: drawn every frame, only what is on screen.
@@ -519,15 +564,9 @@ class Overlays:
             text += f" {obj.props.get('opens')}"
         elif obj.type == "barricade":
             text += f" w{obj.barricade_width}"
-        key = (text, tuple(color))
-        surf = self._labels.get(key)
-        if surf is None:
-            t = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, color)
-            surf = pygame.Surface((t.get_width() + 4, t.get_height()), pygame.SRCALPHA)
-            surf.fill((0, 0, 0, balance.OVERLAY_LABEL_ALPHA))
-            surf.blit(t, (2, 0))
-            self._labels[key] = surf
-        return surf
+        elif obj.type == "prop":
+            text += f" {obj.props.get('kind') or '(no kind)'}"
+        return self._label_text(text, color)
 
 
 # ---- commands (doc 13 §6.1) ----------------------------------------------------------------------

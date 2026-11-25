@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 30" width="280" height="60">
+  <!-- Grand concierge desk (low, 14x3): wood desk with a leather inlay, ledger, bell and lamp. -->
+  <defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8875a"/><stop offset="1" stop-color="#8a6038"/></linearGradient><linearGradient id="inlay" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5e3a24"/><stop offset="1" stop-color="#3a2214"/></linearGradient></defs>
+  <rect x="1.5" y="1.5" width="137" height="27" rx="2" fill="url(#wood)" stroke="#1b1216" stroke-width="0.9"/>
+  <rect x="8" y="6" width="124" height="18" rx="1" fill="url(#inlay)" stroke="#c39a4c" stroke-width="0.6"/>
+  <rect x="30" y="9" width="22" height="12" fill="#efe6d0" stroke="#6a5e48" stroke-width="0.5"/>
+  <line x1="41" y1="9" x2="41" y2="21" stroke="#6a5e48" stroke-width="0.6"/>
+  <path d="M32 12 H39 M32 14.5 H39 M32 17 H39 M43 12 H50 M43 14.5 H50" stroke="#8a7a60" stroke-width="0.3"/>
+  <circle cx="72" cy="15" r="3.4" fill="#e0b860" stroke="#1b1216" stroke-width="0.6"/>
+  <circle cx="72" cy="15" r="1" fill="#fff3c0"/>
+  <circle cx="110" cy="15" r="5" fill="#efe2b8" stroke="#8a6428" stroke-width="0.7"/>
+  <circle cx="110" cy="15" r="1.6" fill="#9a7432"/>
+</svg>

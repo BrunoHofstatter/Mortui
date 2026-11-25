@@ -41,7 +41,7 @@ class Renderer:
         self.world = world
         self.state = world.map
         self.assets = assets
-        self.chunks = MapChunks(self.state)
+        self.chunks = MapChunks(self.state, assets)
         self.chunks_drawn = 0
         self._view: pygame.Surface | None = None       # zoomed view (test mode `cam zoom`)
         self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
@@ -129,6 +129,7 @@ class Renderer:
             self.load_creatures()
             self.barricades.load()
             self.objects.load()
+            self.chunks.bake()                          # props use the art (slice 11)
             self._label_cache.clear()
         else:
             self.player_rig.refresh(changed)

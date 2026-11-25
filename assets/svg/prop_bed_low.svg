@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 90" width="140" height="180">
+  <!-- Four-poster bed mattress (low, 7x9): wine bedding, pillows by the headboard (west), turned-down sheet and two foot posts. -->
+  <defs><linearGradient id="bed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b85a72"/><stop offset="1" stop-color="#7a2e44"/></linearGradient><linearGradient id="pil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6efe0"/><stop offset="1" stop-color="#cfc4ac"/></linearGradient></defs>
+  <rect x="1" y="1" width="68" height="88" rx="2" fill="#5a2a1e" stroke="#1b1216" stroke-width="0.8"/>
+  <rect x="3" y="4" width="63" height="82" rx="3" fill="url(#bed)" stroke="#4a1622" stroke-width="0.6"/>
+  <rect x="6" y="10" width="13" height="30" rx="4" fill="url(#pil)" stroke="#8a7a60" stroke-width="0.6"/>
+  <rect x="6" y="50" width="13" height="30" rx="4" fill="url(#pil)" stroke="#8a7a60" stroke-width="0.6"/>
+  <rect x="23" y="5" width="7" height="80" fill="#efe6d0" stroke="#8a7a60" stroke-width="0.5"/>
+  <path d="M40 15 C46 25 38 35 44 45 C50 55 42 65 48 75" stroke="#8a3a50" stroke-width="0.8" fill="none"/>
+  <circle cx="64" cy="6" r="4" fill="#4a1c12" stroke="#1b1216" stroke-width="0.8"/>
+  <circle cx="64" cy="84" r="4" fill="#4a1c12" stroke="#1b1216" stroke-width="0.8"/>
+</svg>

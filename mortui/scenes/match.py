@@ -71,6 +71,9 @@ class MatchScene(Scene):
                            scenario.difficulty)
         self.state = self.world.map
         self.renderer = Renderer(self.world, app.assets)
+        groups = self.state.prop_groups
+        self.world.emit("map", f"props: {len(groups)} obstacle groups, {sum(1 for g in groups if g.tags)} tagged, "
+                               f"chunks baked in {self.renderer.chunks.bake_ms:.0f} ms", what="props")
         px = balance.TILE_PX
         self.camera = Camera(self.state.width * px, self.state.height * px)
         p = self.world.player

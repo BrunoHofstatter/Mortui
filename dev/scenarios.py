@@ -205,6 +205,21 @@ SCENARIOS = {
             "tour all every=1",
         ],
     },
+    "tour": {
+        "name": "Room tour",
+        "about": "Slice 11: every door and gate open, no creatures; the player is teleported through all 11 rooms, "
+                 "3 s each, so every room's props can be looked at (tall O: dark, strong outline, big shadow; low +: "
+                 "light, thin outline, small shadow). Try 'tour props' (every prop group), 'overlay tiles' (tags, "
+                 "untagged groups), 'cam zoom 0.6', 'art circle' (plain blocks).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "door all open",
+            "gate all open",
+            "god on",
+            "tour all every=3",
+        ],
+    },
     "lineup": {
         "name": "Lineup",
         "about": "Every creature key in a row on the Music Room carpet, AI off, labels on: Zombie rig + the 14 "

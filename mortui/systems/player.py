@@ -657,7 +657,16 @@ def register_commands(reg) -> None:
 
     def tour(ctx, rooms, every=None):
         world, p = player_of(ctx)
-        points = world.map.data.room_label_points()
+        data = world.map.data
+        if rooms.strip().lower() == "props":
+            # Slice 11: every obstacle group (prop), room by room; teleport finds the free spot next to it.
+            groups = sorted(world.map.prop_groups, key=lambda g: (data.room_name(g.room), g.index))
+            stops = [(f"{g.kind or 'untagged'} ({data.room_name(g.room)})", *g.center) for g in groups]
+            if not stops:
+                raise CommandError("This map has no obstacle groups.")
+            start_tour(world, p, stops, balance.DEV_TOUR_EVERY if every is None else every)
+            return f"Touring {len(stops)} prop(s), one every {p.tour['every']:g} s, looping, until 'tour stop'."
+        points = data.room_label_points()
         names = {world.map.data.room_name(k): k for k in points}
         if rooms.strip().lower() == "all":
             chosen = [world.map.data.room_name(k) for k in sorted(points)]
@@ -675,7 +684,7 @@ def register_commands(reg) -> None:
         return "Tour stopped."
 
     def rooms_ok(v):
-        if v.strip().lower() == "all":
+        if v.strip().lower() in ("all", "props"):
             return None
         names = list(_room_names(None))
         words = [w.strip().strip('"') for w in v.split(",") if w.strip()]
@@ -688,8 +697,10 @@ def register_commands(reg) -> None:
                 return str(e)
         return None
 
-    reg.add("tour", tour, args=[Arg("rooms", "str", check=rooms_ok, help='all, or room names separated by commas ("lib,master bedroom")')],
+    reg.add("tour", tour, args=[Arg("rooms", "str", check=rooms_ok,
+                                    help='all, props (every prop group), or room names separated by commas '
+                                         '("lib,master bedroom")')],
             options=[Arg("every", FLOAT, check=positive, help=f"game seconds per room (default {balance.DEV_TOUR_EVERY:g})")],
-            help="test tool: teleport the player through rooms in turn (flow field rebuilds, perf_fullmap)",
+            help="test tool: teleport the player through rooms (or every prop) in turn (perf_fullmap, tour)",
             example="tour all every=1")
     reg.add("tour stop", tour_stop, help="stop 'tour'")

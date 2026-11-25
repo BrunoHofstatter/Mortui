@@ -38,8 +38,9 @@ class Assets:
             self.force_step = step
 
     def fallbacks(self) -> list[str]:
-        """Look keys that fell back to the labeled circle / shape (no PNG or SVG loaded)."""
-        return sorted(k for k, step in self.step_used.items() if step in ("circle", "shape"))
+        """Look keys that fell back to the labeled circle / shape, or a prop drawn as a plain block (no PNG or
+        SVG loaded)."""
+        return sorted(k for k, step in self.step_used.items() if step in ("circle", "shape", "block"))
 
     # ---- images ----------------------------------------------------------------------------------
     def image(self, key: str, size: tuple[int, int]) -> pygame.Surface:
@@ -49,6 +50,28 @@ class Assets:
         if img is None:
             img = self._resolve(key, size)
             self._images[cache_key] = img
+        return img
+
+    def art(self, key: str, size: tuple[int, int]) -> pygame.Surface | None:
+        """Like image(), but None instead of the labeled shape when there is no PNG / SVG (props draw a plain
+        block then). `art circle` forces None. An SVG keeps its aspect, so the image may be smaller than size."""
+        size = (max(1, int(size[0])), max(1, int(size[1])))
+        cache_key = ("art", key, size)
+        if cache_key in self._images:
+            return self._images[cache_key]
+        steps = (self.force_step,) if self.force_step else ("png", "svg")
+        img = None
+        for step in steps:
+            if step == "png":
+                img = self._load_png(key, size)
+            elif step == "svg":
+                img = self._load_svg(key, size)
+            if img is not None:
+                self.step_used[key] = step
+                break
+        else:
+            self.step_used[key] = "block"
+        self._images[cache_key] = img
         return img
 
     def _resolve(self, key: str, size: tuple[int, int]) -> pygame.Surface:

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" width="60" height="60">
+  <!-- Tall copper distillation column (tall, 3x3): riveted copper drum on an iron base, pipe stub. -->
+  <defs><linearGradient id="iron" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a464c"/><stop offset="1" stop-color="#1a181c"/></linearGradient><radialGradient id="cu" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#f0a878"/><stop offset="1" stop-color="#7a3818"/></radialGradient></defs>
+  <rect x="1.5" y="1.5" width="27" height="27" rx="1.2" fill="url(#iron)" stroke="#1b1216" stroke-width="1.1"/>
+  <circle cx="15" cy="15" r="11.5" fill="url(#cu)" stroke="#1b1216" stroke-width="0.9"/>
+  <circle cx="15" cy="15" r="8" fill="none" stroke="#5a2a10" stroke-width="0.8"/>
+  <circle cx="15" cy="15" r="3.5" fill="#c06a38" stroke="#5a2a10" stroke-width="0.6"/>
+  <circle cx="24.7" cy="15.0" r="0.8" fill="#3a1a08"/>
+  <circle cx="5.300000000000001" cy="15.0" r="0.8" fill="#3a1a08"/>
+  <circle cx="15.0" cy="24.7" r="0.8" fill="#3a1a08"/>
+  <circle cx="15.0" cy="5.300000000000001" r="0.8" fill="#3a1a08"/>
+  <circle cx="21.887" cy="21.887" r="0.8" fill="#3a1a08"/>
+  <circle cx="8.113" cy="21.887" r="0.8" fill="#3a1a08"/>
+  <circle cx="21.887" cy="8.113" r="0.8" fill="#3a1a08"/>
+  <circle cx="8.113" cy="8.113" r="0.8" fill="#3a1a08"/>
+</svg>

@@ -42,6 +42,29 @@ OBSTACLE_TALL_DARKEN = 0.55     # `O` tiles: floor color x this (darker = tall, 
 OBSTACLE_LOW_LIGHTEN = 0.35     # `+` tiles: floor color mixed this much toward white (lighter = low)
 OBSTACLE_OUTLINE_PX = 1
 
+# Props (doc 12 A3, B6; slice 11): every obstacle group is drawn once into the map chunks: a soft drop shadow,
+# a base block in the furniture color (tinted with its room), the kind's SVG (assets/svg/prop_<kind>.svg; the
+# low part of a mixed group uses prop_<kind>_low.svg) clipped to the tiles, and an outline on the tile edges, so
+# the drawing never lies about collisions. An untagged group (or a kind without art) is the plain block.
+# Tall (`O`, blocks shots): darker, stronger outline, bigger shadow. Low (`+`, shots pass): lighter, flatter,
+# small shadow. All of it is baked: changing these needs `reload map` (or `reload assets`).
+COLOR_PROP_TALL = (0x3E, 0x27, 0x19)          # plain-block base of `O` tiles (dark furniture wood)
+COLOR_PROP_LOW = (0x93, 0x6C, 0x48)           # plain-block base of `+` tiles (light furniture wood)
+COLOR_PROP_OUTLINE_TALL = (0x14, 0x0C, 0x0F)
+COLOR_PROP_OUTLINE_LOW = (0x4A, 0x33, 0x24)
+COLOR_PROP_SHADOW = (0x08, 0x05, 0x06)
+PROP_OUTLINE_TALL_PX = 2
+PROP_OUTLINE_LOW_PX = 1
+PROP_SHADOW_TALL_OFFSET = 0.5      # tiles down-right
+PROP_SHADOW_LOW_OFFSET = 0.15
+PROP_SHADOW_TALL_ALPHA = 150       # 0-255
+PROP_SHADOW_LOW_ALPHA = 95
+PROP_SHADOW_SOFTEN = 4             # shadow is shrunk by this factor and smooth-scaled back (soft edge); 1 = hard
+PROP_TALL_SHADE = 0.88             # tall art x this (a bit darker than its SVG)
+PROP_LOW_LIGHTEN = 0.08            # low art mixed this much toward white (a bit lighter than its SVG)
+PROP_ART_INSET_PX = 1              # the SVG sits this far inside the part's box (the base block shows as a rim)
+PROP_ART_TURN_FILL = 0.6           # art filling less of its box than this is tried turned 90 degrees
+
 # Room tints (doc 12 B6), keyed by room NAME. Mixed into floor, walls and props at low strength.
 ROOM_TINTS = {
     "Music Room":     (0xFF, 0x9A, 0x8A),
@@ -119,7 +142,10 @@ OVERLAY_OBJECT_COLORS = {               # `objects` overlay: footprint outline p
     "rota_fortunae": (255, 120, 90),
     "clue": (200, 255, 120),
     "boss_spot": (255, 70, 70),
+    "prop": (120, 255, 160),
 }
+OVERLAY_PROP_TAG_COLOR = (120, 255, 160)        # `tiles`: a tagged prop group's outline, its tag tile and kind
+OVERLAY_PROP_UNTAGGED_COLOR = (255, 90, 90)     # `tiles`: an untagged group (or one with 2+ tags) and its note
 OVERLAY_OBJECT_DEFAULT_COLOR = (255, 255, 255)   # a type missing from the list above
 OVERLAY_BARRICADE_FILL = {              # `objects` overlay: barricade parts (filled at OVERLAY_TILE_ALPHA)
     "planks": (240, 220, 60),
@@ -916,6 +942,10 @@ RESTART_ONLY = ("SCREEN_W", "SCREEN_H", "WINDOW_SCALING", "WINDOW_SCALE_FILTER",
 NEEDS_MAP_RELOAD = ("MAP_NAME", "COLOR_BACKGROUND", "COLOR_FLOOR", "COLOR_WALL", "COLOR_OUTLINE",
                     "COLOR_CLOSET", "FLOOR_CHECKER", "OBSTACLE_TALL_DARKEN", "OBSTACLE_LOW_LIGHTEN",
                     "OBSTACLE_OUTLINE_PX", "ROOM_TINTS", "ROOM_TINT_STRENGTH", "ROOM_TINT_STRENGTH_OVERRIDE",
+                    "COLOR_PROP_TALL", "COLOR_PROP_LOW", "COLOR_PROP_OUTLINE_TALL", "COLOR_PROP_OUTLINE_LOW",
+                    "COLOR_PROP_SHADOW", "PROP_OUTLINE_TALL_PX", "PROP_OUTLINE_LOW_PX", "PROP_SHADOW_TALL_OFFSET",
+                    "PROP_SHADOW_LOW_OFFSET", "PROP_SHADOW_TALL_ALPHA", "PROP_SHADOW_LOW_ALPHA", "PROP_SHADOW_SOFTEN",
+                    "PROP_TALL_SHADE", "PROP_LOW_LIGHTEN", "PROP_ART_INSET_PX", "PROP_ART_TURN_FILL",
                     "BARRICADE_PLANKS_PER_TILE")   # planks are counted into the map state when it loads
 
 
@@ -973,6 +1003,15 @@ def load_checks():
          and all(isinstance(v, str) for v in FONT_FILES.values()), "FONT_FILES needs exactly title, message, ui")
     need(is_num(OBSTACLE_TALL_DARKEN) and 0 <= OBSTACLE_TALL_DARKEN <= 1, "OBSTACLE_TALL_DARKEN must be 0..1")
     need(is_num(OBSTACLE_LOW_LIGHTEN) and 0 <= OBSTACLE_LOW_LIGHTEN <= 1, "OBSTACLE_LOW_LIGHTEN must be 0..1")
+    for name in ("PROP_OUTLINE_TALL_PX", "PROP_OUTLINE_LOW_PX", "PROP_ART_INSET_PX"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    need(is_int(PROP_SHADOW_SOFTEN) and PROP_SHADOW_SOFTEN >= 1, "PROP_SHADOW_SOFTEN must be a whole number >= 1")
+    for name in ("PROP_SHADOW_TALL_OFFSET", "PROP_SHADOW_LOW_OFFSET"):
+        need(is_num(g.get(name)) and 0 <= g[name] <= 2, f"{name} must be 0..2 tiles")
+    for name in ("PROP_SHADOW_TALL_ALPHA", "PROP_SHADOW_LOW_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
+    for name in ("PROP_TALL_SHADE", "PROP_LOW_LIGHTEN", "PROP_ART_TURN_FILL"):
+        need(is_num(g.get(name)) and 0 <= g[name] <= 1, f"{name} must be 0..1")
     need(is_int(DEV_PANEL_ALPHA) and 0 <= DEV_PANEL_ALPHA <= 255, "DEV_PANEL_ALPHA must be a whole number 0-255")
     need(is_num(DEV_FPS_SMOOTHING) and 0 < DEV_FPS_SMOOTHING <= 1, "DEV_FPS_SMOOTHING must be in (0, 1]")
     need(isinstance(PLAYER_LOOK, str) and PLAYER_LOOK, "PLAYER_LOOK must be a look key")

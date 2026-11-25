@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 40" width="60" height="80">
+  <!-- Grand gilded trophy pedestal (tall, 3x4): gold-trimmed dark plinth with a gold cup. -->
+  <defs><linearGradient id="plinth" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a3a22"/><stop offset="1" stop-color="#24140a"/></linearGradient><radialGradient id="cup" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#ffe8a0"/><stop offset="1" stop-color="#9a7432"/></radialGradient></defs>
+  <rect x="1.5" y="1.5" width="27" height="37" rx="1.5" fill="url(#plinth)" stroke="#1b1216" stroke-width="1.1"/>
+  <rect x="4" y="4" width="22" height="32" fill="none" stroke="#c39a4c" stroke-width="1"/>
+  <circle cx="15" cy="20" r="8" fill="url(#cup)" stroke="#1b1216" stroke-width="0.9"/>
+  <circle cx="15" cy="20" r="5" fill="#b8903e" stroke="#8a6428" stroke-width="0.5"/>
+  <path d="M7 20 C3 20 3 14 7 14 M23 20 C27 20 27 14 23 14" stroke="#c39a4c" stroke-width="1.4" fill="none"/>
+</svg>

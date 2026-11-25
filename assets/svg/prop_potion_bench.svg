@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 60" width="80" height="120">
+  <!-- Alchemist's potion-brewing workbench (low, 4x6): stained wood, flasks, a mortar and a book. -->
+  <defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a87a50"/><stop offset="1" stop-color="#6e4a2a"/></linearGradient><radialGradient id="flask" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#f0e8d8"/><stop offset="1" stop-color="#a09888"/></radialGradient></defs>
+  <rect x="1.5" y="1.5" width="37" height="57" rx="1.5" fill="url(#wood)" stroke="#1b1216" stroke-width="0.9"/>
+  <rect x="4" y="4" width="32" height="52" fill="none" stroke="#5a3a20" stroke-width="0.5"/>
+  <circle cx="14" cy="36" r="5" fill="#3e2a1c" fill-opacity="0.45"/>
+  <g><circle cx="11" cy="10" r="3.6" fill="url(#flask)" stroke="#3a3430" stroke-width="0.5"/><circle cx="11" cy="10" r="1.9800000000000002" fill="#8a3a3a"/></g>
+  <g><circle cx="22" cy="9" r="2.8" fill="url(#flask)" stroke="#3a3430" stroke-width="0.5"/><circle cx="22" cy="9" r="1.54" fill="#d9ccb0"/></g>
+  <g><circle cx="30" cy="14" r="3.2" fill="url(#flask)" stroke="#3a3430" stroke-width="0.5"/><circle cx="30" cy="14" r="1.7600000000000002" fill="#6a4a3a"/></g>
+  <g><circle cx="12" cy="22" r="2.6" fill="url(#flask)" stroke="#3a3430" stroke-width="0.5"/><circle cx="12" cy="22" r="1.4300000000000002" fill="#5a5a6a"/></g>
+  <circle cx="27" cy="30" r="4.2" fill="#8a8680" stroke="#1b1216" stroke-width="0.6"/>
+  <circle cx="27" cy="30" r="2.4" fill="#4a4640"/>
+  <rect x="9" y="42" width="20" height="12" fill="#5a2a22" stroke="#1b1216" stroke-width="0.6"/>
+  <rect x="10.5" y="43.5" width="17" height="9" fill="#efe6d0"/>
+  <line x1="19" y1="43.5" x2="19" y2="52.5" stroke="#6a5e48" stroke-width="0.5"/>
+</svg>

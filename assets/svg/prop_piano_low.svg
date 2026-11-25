@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 30" width="40" height="60">
+  <!-- Piano keyboard & bench (low, 2x3): keys on the east (against the body), the bench west. -->
+  <defs><linearGradient id="bench" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8875a"/><stop offset="1" stop-color="#8a6038"/></linearGradient><linearGradient id="keys" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f4efe2"/><stop offset="1" stop-color="#c8c0ae"/></linearGradient></defs>
+  <rect x="1.5" y="5" width="7.5" height="20" rx="1.5" fill="url(#bench)" stroke="#1b1216" stroke-width="0.8"/>
+  <rect x="3" y="7" width="4.5" height="16" rx="1" fill="#6e2232" stroke="#3a1420" stroke-width="0.5"/>
+  <rect x="11" y="1" width="8" height="28" fill="#251f22" stroke="#1b1216" stroke-width="0.8"/>
+  <rect x="12" y="2" width="5.5" height="26" fill="url(#keys)"/>
+  <path d="M12 4 H15.5 M12 6.5 H15.5 M12 11 H15.5 M12 13.5 H15.5 M12 16 H15.5 M12 20.5 H15.5 M12 23 H15.5 M12 25.5 H15.5" stroke="#251f22" stroke-width="1.1"/>
+</svg>

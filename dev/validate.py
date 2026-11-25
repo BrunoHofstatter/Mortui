@@ -3,6 +3,7 @@
 - balance.py load checks (and where its ROUNDS came from),
 - the map: check_map errors / warnings, the map state builds, every barricade has a room,
 - art: every required look (player parts, built weapons, rigged creatures) has a PNG or SVG,
+- props: every tagged obstacle group has its drawing (slice 11; tag problems are check_map warnings),
 - creatures: every creature the rounds name exists in ENEMIES (stand-ins play the unbuilt ones),
 - barricades: widths, plank rows, closets, floor front tiles, closet slots (slice 6),
 - doors / gates / armor stations: two rooms per door, a price per tier, gate rules, one station per piece x
@@ -50,6 +51,7 @@ def main() -> int:
     checks.check_art(report)
     checks.check_sounds(report)
     checks.check_texts(report)
+    checks.check_props(report)
     checks.check_creatures(report)
     checks.check_barricades(report)
     checks.check_doors(report)

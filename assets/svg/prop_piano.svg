@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" width="100" height="100">
+  <!-- Grand piano body (tall, 5x5): black lacquer with a gold rim, curved tail to the east; the keyboard is the low part on its west side (prop_piano_low). -->
+  <defs><linearGradient id="lac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a4c52"/><stop offset="1" stop-color="#1c1619"/></linearGradient><linearGradient id="lid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3035"/><stop offset="1" stop-color="#141012"/></linearGradient></defs>
+  <path d="M2 3 H27 C42 3 48 14 48 25 C48 37 42 47 27 47 H2 Z" fill="url(#lac)" stroke="#1b1216" stroke-width="1.2"/>
+  <path d="M6 7 H27 C38 7 44 15 44 25 C44 35 38 43 27 43 H6 Z" fill="url(#lid)" stroke="#c39a4c" stroke-width="0.9"/>
+  <path d="M9 12 L38 20 M9 25 L42 25 M9 38 L38 30" stroke="#5e4e3a" stroke-width="0.6" fill="none"/>
+  <line x1="8" y1="10" x2="30" y2="36" stroke="#8a7a6a" stroke-width="1.3"/>
+  <ellipse cx="16" cy="18" rx="7" ry="3" fill="#ffffff" fill-opacity="0.12"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 110" width="80" height="220">
+  <!-- Long oak scholar's study table (low, 4x11): open books, papers, a candle and an ink pot. -->
+  <defs><linearGradient id="oak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8875a"/><stop offset="1" stop-color="#8a6038"/></linearGradient></defs>
+  <rect x="1.5" y="1.5" width="37" height="107" rx="2" fill="url(#oak)" stroke="#1b1216" stroke-width="0.9"/>
+  <rect x="4" y="4" width="32" height="102" fill="none" stroke="#7a5232" stroke-width="0.5"/>
+  <rect x="9" y="12" width="20" height="14" fill="#efe6d0" stroke="#6a5e48" stroke-width="0.5"/>
+  <line x1="19" y1="12" x2="19" y2="26" stroke="#6a5e48" stroke-width="0.6"/>
+  <rect x="10" y="44" width="16" height="12" fill="#f4ecdc" stroke="#8a7a60" stroke-width="0.4" transform="rotate(10 18 50)"/>
+  <rect x="9" y="72" width="20" height="14" fill="#efe6d0" stroke="#6a5e48" stroke-width="0.5"/>
+  <line x1="19" y1="72" x2="19" y2="86" stroke="#6a5e48" stroke-width="0.6"/>
+  <circle cx="28" cy="36" r="2.6" fill="#efe2b8" stroke="#6a5e48" stroke-width="0.5"/>
+  <circle cx="28" cy="36" r="1" fill="#ffcf60"/>
+  <circle cx="12" cy="98" r="2.2" fill="#1c1619" stroke="#4a4048" stroke-width="0.4"/>
+</svg>

@@ -2,6 +2,7 @@
 
 - balance.py: its load checks (they already ran when it loaded; a failing file never gets this far).
 - the map: `check_map` (mortui/mapdata.py) errors and warnings, and the map state builds.
+- props (slice 11): every tagged obstacle group has its drawing (prop_<kind>[_low]).
 - art: every look the game needs has a PNG or SVG (player parts, weapons, rigged creatures' parts).
 - creatures: every creature a round names exists in balance.ENEMIES; which keys are still stand-ins.
 - barricades (slice 6): widths, plank rows, closets, floor front tiles, closet slots.
@@ -210,6 +211,27 @@ def required_looks() -> list[str]:
     return looks
 
 
+def check_props(report: Report) -> None:
+    """Slice 11: every tagged prop group has its drawing(s) (assets/png or assets/svg prop_<kind>[_low]); how many
+    groups are tagged. Tag problems (off an obstacle, two tags, untagged, unknown kind) are check_map warnings."""
+    import os
+    from mortui.mapdata import MapData
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    groups = data.prop_groups()
+    needed = sorted({key for g in groups for key in g.looks().values() if key})
+    missing = [k for k in needed if not (os.path.exists(os.path.join(paths.PNG_DIR, k + ".png"))
+                                         or os.path.exists(os.path.join(paths.SVG_DIR, k + ".svg")))]
+    if missing:
+        report.errors.append(f"props: art missing (drawn as plain blocks): {', '.join(missing)}")
+    tagged = sum(1 for g in groups if g.tags)
+    kinds = len({g.kind for g in groups if g.kind})
+    report.ok.append(f"props: {len(groups)} obstacle groups, {tagged} tagged ({kinds} kinds), "
+                     f"{len(needed) - len(missing)} of {len(needed)} drawings found")
+
+
 def check_creatures(report: Report) -> None:
     """Every creature key a round uses exists in ENEMIES (so the stand-in can play it)."""
     from mortui.creatures import registry
@@ -339,6 +361,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_art(report)
     check_sounds(report)
     check_texts(report)
+    check_props(report)
     check_creatures(report)
     check_barricades(report)
     check_doors(report)

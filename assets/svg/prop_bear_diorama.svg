@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 50" width="120" height="100">
+  <!-- Giant mounted grizzly on a timber pedestal (tall, 6x5): planks, the bear from above. -->
+  <defs><linearGradient id="timber" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a4426"/><stop offset="1" stop-color="#2e1a0c"/></linearGradient><radialGradient id="fur" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#8a5a34"/><stop offset="1" stop-color="#3a2210"/></radialGradient></defs>
+  <rect x="1.5" y="1.5" width="57" height="47" rx="1.5" fill="url(#timber)" stroke="#1b1216" stroke-width="1.2"/>
+  <path d="M2 13 H58 M2 25 H58 M2 37 H58" stroke="#24140a" stroke-width="0.7"/>
+  <ellipse cx="27" cy="26" rx="17" ry="12" fill="url(#fur)" stroke="#1b1216" stroke-width="0.9"/>
+  <circle cx="47" cy="24" r="7" fill="url(#fur)" stroke="#1b1216" stroke-width="0.9"/>
+  <circle cx="45" cy="17.5" r="2.2" fill="#5a3418" stroke="#1b1216" stroke-width="0.5"/>
+  <circle cx="45" cy="30.5" r="2.2" fill="#5a3418" stroke="#1b1216" stroke-width="0.5"/>
+  <circle cx="53" cy="24" r="1.4" fill="#1c1210"/>
+  <ellipse cx="15" cy="14" rx="3.4" ry="2.6" fill="#4a2c16" stroke="#1b1216" stroke-width="0.5"/>
+  <ellipse cx="15" cy="38" rx="3.4" ry="2.6" fill="#4a2c16" stroke="#1b1216" stroke-width="0.5"/>
+  <ellipse cx="36" cy="14" rx="3.4" ry="2.6" fill="#4a2c16" stroke="#1b1216" stroke-width="0.5"/>
+  <ellipse cx="36" cy="38" rx="3.4" ry="2.6" fill="#4a2c16" stroke="#1b1216" stroke-width="0.5"/>
+</svg>

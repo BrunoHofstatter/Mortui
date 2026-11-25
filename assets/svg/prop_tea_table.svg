@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" width="60" height="60">
+  <!-- Round parlor tea / vanity table (low, 3x3): light wood with a teapot and cups. -->
+  <defs><radialGradient id="wood" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#c8976a"/><stop offset="1" stop-color="#8a6038"/></radialGradient></defs>
+  <circle cx="15" cy="15" r="13.5" fill="url(#wood)" stroke="#1b1216" stroke-width="0.8"/>
+  <circle cx="15" cy="15" r="10.5" fill="none" stroke="#7a5232" stroke-width="0.5"/>
+  <circle cx="15" cy="13" r="4" fill="#f4ecdc" stroke="#6a5e48" stroke-width="0.6"/>
+  <line x1="19" y1="13" x2="22" y2="11" stroke="#6a5e48" stroke-width="1"/>
+  <circle cx="9" cy="20" r="2.2" fill="#f4ecdc" stroke="#6a5e48" stroke-width="0.5"/>
+  <circle cx="21" cy="20" r="2.2" fill="#f4ecdc" stroke="#6a5e48" stroke-width="0.5"/>
+</svg>

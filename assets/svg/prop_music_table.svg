@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30" width="120" height="60">
+  <!-- Violin & sheet-music table (low, 6x3): light wood top with sheet music and a violin. -->
+  <defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8875a"/><stop offset="1" stop-color="#8a6038"/></linearGradient><linearGradient id="vio" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c0662a"/><stop offset="1" stop-color="#6e3012"/></linearGradient></defs>
+  <rect x="1.5" y="1.5" width="57" height="27" rx="2" fill="url(#wood)" stroke="#1b1216" stroke-width="0.9"/>
+  <rect x="4" y="4" width="52" height="22" rx="1" fill="none" stroke="#7a5232" stroke-width="0.6"/>
+  <rect x="6" y="7" width="11" height="14" fill="#efe6d0" stroke="#8a7a60" stroke-width="0.4" transform="rotate(-8 11 14)"/>
+  <rect x="15" y="8" width="11" height="14" fill="#f6eedc" stroke="#8a7a60" stroke-width="0.4" transform="rotate(6 20 15)"/>
+  <path d="M8 11 H15 M8 13 H15 M8 15 H15 M17 12 H24 M17 14 H24 M17 16 H24" stroke="#5a4a3a" stroke-width="0.3"/>
+  <path d="M33 15 C33 9 39 9 40 12 C41 9 45 9 46 12 C47 9 52 9 52 15 C52 21 47 21 46 18 C45 21 41 21 40 18 C39 21 33 21 33 15 Z" fill="url(#vio)" stroke="#1b1216" stroke-width="0.6"/>
+  <line x1="52" y1="15" x2="57" y2="15" stroke="#2e2428" stroke-width="1.4"/>
+  <line x1="36" y1="15" x2="55" y2="15" stroke="#efe2b8" stroke-width="0.3"/>
+</svg>

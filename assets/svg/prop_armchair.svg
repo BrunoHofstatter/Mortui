@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30" width="60" height="60">
+  <!-- Plush reading armchair (low, 3x3): wine velvet, back and arms around a seat cushion. -->
+  <defs><linearGradient id="vel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8485a"/><stop offset="1" stop-color="#6a2232"/></linearGradient></defs>
+  <rect x="1.5" y="1.5" width="27" height="27" rx="5" fill="url(#vel)" stroke="#1b1216" stroke-width="0.8"/>
+  <path d="M3 4 H27 V10 H22 V26 H8 V10 H3 Z" fill="#7a2a3a" stroke="#4a1622" stroke-width="0.6"/>
+  <rect x="8" y="10" width="14" height="15" rx="3" fill="#b85a6a" stroke="#4a1622" stroke-width="0.6"/>
+  <circle cx="15" cy="17" r="1" fill="#4a1622"/>
+</svg>
