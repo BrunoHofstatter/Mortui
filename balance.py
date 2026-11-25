@@ -35,7 +35,7 @@ COLOR_OUTLINE = (0x1B, 0x12, 0x16)
 COLOR_CLOSET = (0x22, 0x1A, 0x1C)       # barricade closet (creature-only space)
 COLOR_DOOR = (0x6E, 0x45, 0x29)         # placeholder closed door (wood furniture)
 COLOR_GATE = (0x5A, 0x5A, 0x60)         # placeholder closed gate (iron)
-COLOR_PLANK = (0x8A, 0x62, 0x3A)        # placeholder plank row
+COLOR_PLANK = (0x8A, 0x62, 0x3A)        # plank wood (boards are SVGs since slice 6; kept for the minimap)
 
 FLOOR_CHECKER = 6               # brightness difference of the floor checker pattern (0 = flat)
 OBSTACLE_TALL_DARKEN = 0.55     # `O` tiles: floor color x this (darker = tall, blocks shots)
@@ -588,7 +588,8 @@ RESTART_ONLY = ("SCREEN_W", "SCREEN_H", "WINDOW_SCALING", "WINDOW_SCALE_FILTER",
 # F5 takes these, but they are baked into the map chunks: they show after `reload map` (slice 1) or a restart.
 NEEDS_MAP_RELOAD = ("MAP_NAME", "COLOR_BACKGROUND", "COLOR_FLOOR", "COLOR_WALL", "COLOR_OUTLINE",
                     "COLOR_CLOSET", "FLOOR_CHECKER", "OBSTACLE_TALL_DARKEN", "OBSTACLE_LOW_LIGHTEN",
-                    "OBSTACLE_OUTLINE_PX", "ROOM_TINTS", "ROOM_TINT_STRENGTH", "ROOM_TINT_STRENGTH_OVERRIDE")
+                    "OBSTACLE_OUTLINE_PX", "ROOM_TINTS", "ROOM_TINT_STRENGTH", "ROOM_TINT_STRENGTH_OVERRIDE",
+                    "BARRICADE_PLANKS_PER_TILE")   # planks are counted into the map state when it loads
 
 
 # ==================================================================================================

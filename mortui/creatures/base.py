@@ -396,7 +396,8 @@ class Creature:
         for o in world.spatial.query(self.x, self.y, reach):
             if o is self or o.dead or getattr(o, "family", "") == "dummy":
                 continue
-            if getattr(o, "barricade", None) != self.barricade:   # never through a plank row
+            if getattr(o, "in_closet", False) != self.in_closet or (
+                    self.in_closet and getattr(o, "barricade", None) != self.barricade):   # never through a plank row
                 continue
             dx, dy = self.x - o.x, self.y - o.y
             need = r + o.hitbox

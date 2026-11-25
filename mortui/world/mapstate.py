@@ -166,7 +166,7 @@ class MapState:
 
     def blocks_creature(self, x: int, y: int) -> bool:
         """Ground creatures walk on floor, open doors and closet tiles (creature-only space). Plank rows
-        block until slice 6 (broken planks: a one-way exit)."""
+        always block them; a creature INSIDE a barricade moves with `exit_blocker` instead (its way out)."""
         return self.kind(x, y) not in CREATURE_WALKABLE
 
     def blocks_shots(self, x: int, y: int) -> bool:
