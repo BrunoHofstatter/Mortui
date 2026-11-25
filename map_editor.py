@@ -11,11 +11,17 @@ Prop tags (slice 11): the "Prop tag" tool (O) puts a tag on one tile of an
 obstacle group (4-connected O / + tiles); the whole group is that prop. Pick its
 kind in the properties panel (or [ ] on a selected tag). Groups are outlined with
 their kind, untagged ones in orange (F4 toggles). Move a tag by dragging it.
+
+Lights (slice 12): the "Light" tool (I) puts a chandelier, lamp or candle on any tile of a
+room (floor or furniture; lights never block anything). Pick its kind in the properties
+panel (or [ ]). A selected light shows its light radius (balance.LIGHT_KINDS). Lights are
+proposed per room by tools/propose_lights.py.
 """
 
 from __future__ import annotations
 
 import glob
+import math
 import os
 import shutil
 import sys
@@ -27,11 +33,21 @@ import pygame
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+_cos, _sin = math.cos, math.sin
+
+
+def light_radius(kind) -> float | None:
+    """A light kind's pool radius in tiles from balance.LIGHT_KINDS (None if balance can't be read)."""
+    try:
+        import balance
+        return float(balance.LIGHT_KINDS[kind]["radius"])
+    except Exception:  # noqa: BLE001 - the editor works without balance.py
+        return None
 
 from mortui.mapdata import (  # noqa: E402
     ARMOR_PIECES, ARMOR_TIERS, BARRICADE_FACING, BARRICADE_WIDTHS, DOOR_TIERS, EMPTY, FLOOR_NO_ROOM,
     GATE_OPENS, OBJECT_TYPES,
-    OBSTACLE_LOW, OBSTACLE_SOLID, PLAYER_SIZE_TILES, PROP_KINDS, ROOM_LETTERS, SCREEN_TILES, WALL,
+    LIGHT_KINDS, OBSTACLE_LOW, OBSTACLE_SOLID, PLAYER_SIZE_TILES, PROP_KINDS, ROOM_LETTERS, SCREEN_TILES, WALL,
     MapData, MapObject, Room, check_map, is_floor, is_obstacle,
 )
 
@@ -90,7 +106,9 @@ OBJECT_COLORS = {
     "boss_spot": (210, 52, 52),
     "rota_fortunae": (176, 220, 70),
     "prop": (120, 230, 150),
+    "light": (255, 214, 120),
 }
+LIGHT_MARK = {"chandelier": 0.48, "lamp": 0.36, "candle": 0.26}   # marker radius (x zoom) per light kind
 PROP_OK = (120, 230, 150)         # tagged prop group outline + kind
 PROP_UNTAGGED = WARN              # untagged group (or 2+ tags)
 
@@ -122,6 +140,7 @@ OBJECT_TOOLS = [
     ("boss_spot", pygame.K_x, "X"),
     ("rota_fortunae", pygame.K_f, "F"),
     ("prop", pygame.K_o, "O"),
+    ("light", pygame.K_i, "I"),
 ]
 TOOL_KEYS = {key: tid for tid, _, key, _ in TILE_TOOLS}
 TOOL_KEYS[SELECT_TOOL[2]] = SELECT_TOOL[0]
@@ -133,7 +152,7 @@ HELP_LINES = [
     "Left drag: paint    Right: erase",
     "Shift + drag: rectangle",
     "R: rotate    Del: delete",
-    "[ ]: barricade width (2-4) / prop kind",
+    "[ ]: barricade width (2-4) / prop or light kind",
     "Wheel: zoom    Middle / Space drag: pan",
     "Arrows: pan    Ctrl+Z / Ctrl+Y: undo / redo",
     "Ctrl+C / X / V: copy, cut, paste",
@@ -886,6 +905,8 @@ class Editor:
                     and all(is_floor(m.get(*t)) for t in front))
         if obj.type == "prop":
             return is_obstacle(m.get(obj.x, obj.y))
+        if obj.type == "light":
+            return m.tile_room(obj.x, obj.y) is not None
         return all(is_floor(m.get(*t)) for t in obj.tiles())
 
     def place_object(self):
@@ -905,6 +926,9 @@ class Editor:
                 self.say("Prop tag placed: pick its kind on the right (or [ ])")
         elif obj.type == "prop":
             self.say("Prop tag placed, but not on an obstacle (O / +) tile")
+        elif obj.type == "light":
+            self.say(f"Light placed ({obj.props.get('kind')}): pick its kind on the right (or [ ])"
+                     if self.placement_ok(obj) else "Light placed, but not inside a room")
         elif not self.placement_ok(obj):
             self.say(f"{OBJECT_TYPES[obj.type]['label']} placed, but it is not in a valid spot")
 
@@ -1207,11 +1231,25 @@ class Editor:
             o.props["kind"] = kinds[(i + step) % len(kinds)]
         self.say(f"Prop kind: {objs[0].props['kind']} ({PROP_KINDS[objs[0].props['kind']][0]})")
 
+    def cycle_light_kind(self, objs, step):
+        """[ / ]: the next / previous light kind for the selected lights."""
+        kinds = list(LIGHT_KINDS)
+        self.checkpoint()
+        for o in objs:
+            cur = o.props.get("kind")
+            i = kinds.index(cur) if cur in kinds else (-1 if step > 0 else 0)
+            o.props["kind"] = kinds[(i + step) % len(kinds)]
+        self.say(f"Light kind: {objs[0].props['kind']} ({LIGHT_KINDS[objs[0].props['kind']]})")
+
     def change_barricade_width(self, step):
-        """[ / ]: width of new barricades, or of the selected barricades (or the kind of selected prop tags)."""
+        """[ / ]: width of new barricades, or of the selected barricades (or the kind of selected prop tags / lights)."""
         props = [o for o in self.selected_objects() if o.type == "prop"]
         if props and self.tool != "barricade":
             self.cycle_kind(props, step)
+            return
+        lights = [o for o in self.selected_objects() if o.type == "light"]
+        if lights and self.tool != "barricade":
+            self.cycle_light_kind(lights, step)
             return
         objs = [o for o in self.selected_objects() if o.type == "barricade"]
         if self.tool != "barricade" and objs:
@@ -1502,11 +1540,9 @@ class Editor:
         self.button((x + 2 * (hw + 2), y, hw, 23), "Player F3", lambda: setattr(self, "show_player", not self.show_player),
                     self.show_player, None, font=self.f_small)
         y += 27
-        half = (w - 2) // 2
-        self.button((x, y, half, 23), "Fit map  Home", self.fit_view, font=self.f_small)
-        self.button((x + half + 2, y, half, 23), "Link tabs  L", self.toggle_link, self.linked, font=self.f_small)
-        y += 27
-        self.button((x, y, w, 23), "Prop tags  F4", lambda: setattr(self, "show_props", not self.show_props),
+        self.button((x, y, hw, 23), "Fit  Home", self.fit_view, font=self.f_small)
+        self.button((x + hw + 2, y, hw, 23), "Link tabs  L", self.toggle_link, self.linked, font=self.f_small)
+        self.button((x + 2 * (hw + 2), y, hw, 23), "Props  F4", lambda: setattr(self, "show_props", not self.show_props),
                     self.show_props, None, font=self.f_small)
         y += 27
         self.button((x, y, hw, 23), "Save", self.save, font=self.f_small, color=GOLD if self.dirty else TEXT)
@@ -1667,6 +1703,18 @@ class Editor:
                 y += 28
             elif o.type == "prop":
                 y = self.draw_prop_properties(o, x, y, w)
+            elif o.type == "light":
+                kind = o.props.get("kind") or ""
+                self.text("Kind", (x, y + 11), self.f_small, MUTED, "midleft")
+                self.button((x + 92, y, w - 92, 22), kind if kind in LIGHT_KINDS else f"? {kind}",
+                            lambda o=o: self.cycle_light_kind([o], 1), font=self.f_small,
+                            color=TEXT if kind in LIGHT_KINDS else WARN)
+                y += 24
+                bw = (w - 8) // 3
+                for i, k in enumerate(LIGHT_KINDS):
+                    self.button((x + i * (bw + 4), y, bw, 20), k, lambda o=o, k=k: self.set_prop(o, "kind", k),
+                                kind == k, font=self.f_small)
+                y += 24
             elif o.type == "perk_station":
                 self.text("Perk", (x, y + 11), self.f_small, MUTED, "midleft")
                 self.field(f"perk{o.id}", (x + 92, y, w - 92, 22), o.props.get("perk", ""),
@@ -1696,7 +1744,7 @@ class Editor:
             ("door", "doors"), ("barricade", "barricades"), ("lucky_chest", "chests"),
             ("perk_station", "perks"), ("armor_station", "armor"), ("power_switch", "power"),
             ("clue", "clues"), ("gate", "gates"), ("boss_spot", "boss spots"), ("rota_fortunae", "rota"),
-            ("prop", "prop tags"))]
+            ("prop", "prop tags"), ("light", "lights"))]
         line = ""
         for p in parts:
             test = (line + "  ·  " + p) if line else p
@@ -1815,6 +1863,7 @@ class Editor:
             "boss_spot": ["BOSS", "B"],
             "rota_fortunae": ["ROTA", "R"],
             "prop": ["P"],
+            "light": ["L"],
         }[o.type]
 
     def draw_object(self, surf, o, ox, oy, z):
@@ -1844,6 +1893,17 @@ class Editor:
             rad = max(2, z * 2 // 5)
             pygame.draw.circle(surf, color, r.center, rad)
             pygame.draw.circle(surf, (20, 16, 18), r.center, rad, max(1, z // 10))
+            return r
+        if o.type == "light":
+            # a sun-like marker, bigger for bigger lights; the tile under it stays readable
+            rad = max(2, round(z * LIGHT_MARK.get(o.props.get("kind"), 0.3)))
+            cx, cy = r.center
+            if rad >= 4:
+                for k in range(8):
+                    a = k * 0.785398
+                    pygame.draw.line(surf, color, (cx, cy), (cx + round(rad * 1.35 * _cos(a)), cy + round(rad * 1.35 * _sin(a))))
+            pygame.draw.circle(surf, color, r.center, rad)
+            pygame.draw.circle(surf, (20, 16, 18), r.center, rad, max(1, z // 12))
             return r
         pygame.draw.rect(surf, color, r)
         dark = tuple(int(c * 0.55) for c in color)
@@ -1997,6 +2057,10 @@ class Editor:
             if not view.colliderect(pygame.Rect(o.rect)):
                 continue
             r = self.draw_object(s, o, *self.tile_to_screen(o.x, o.y), z)
+            if o.id in self.selected and o.type == "light":
+                rad = light_radius(o.props.get("kind"))
+                if rad:
+                    pygame.draw.circle(s, OBJECT_COLORS["light"], r.center, round(rad * z), 1)
             if o.id in self.selected:
                 pygame.draw.rect(s, SELECT_COLOR, r.inflate(4, 4), 2)
 

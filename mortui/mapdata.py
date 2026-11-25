@@ -12,6 +12,8 @@ TILE CHARACTERS
     +        obstacle that bullets pass over (blocks walking too)
              4-connected O / + tiles form one obstacle group; a "prop" object (a kind + one tile)
              tags the whole group (doc 00 §4, PROP_KINDS)
+             a "light" object (a kind + one tile, LIGHT_KINDS) is a chandelier / lamp / candle hanging over
+             or standing on any tile of a room (floor or furniture); it never blocks anything (doc 12 A6)
     ,        floor that does not belong to any room yet
     a - z    floor of room a, b, c, ...
 """
@@ -67,6 +69,15 @@ OBJECT_TYPES: dict[str, dict] = {
     "boss_spot":         {"label": "Boss spot (R20 blob)", "size": (3, 3), "rotations": 1, "props": {}},
     "rota_fortunae":     {"label": "Rota Fortunae",       "size": (3, 3), "rotations": 1, "props": {}},
     "prop":              {"label": "Prop tag",            "size": (1, 1), "rotations": 1, "props": {"kind": ""}},
+    "light":             {"label": "Light",               "size": (1, 1), "rotations": 1, "props": {"kind": "chandelier"}},
+}
+
+# Light sources (doc 12 A6, plan §9 #9; slice 12): kind -> label. How bright / big each kind is lives in
+# balance.LIGHT_KINDS. A light belongs to the room of its tile (a floor tile, or the furniture it stands on).
+LIGHT_KINDS: dict[str, str] = {
+    "chandelier": "Chandelier (hangs over the floor)",
+    "lamp": "Lamp (floor or table lamp)",
+    "candle": "Candle / candelabra",
 }
 
 # Prop tags (doc 00 §4, doc 02 §7): a prop tag = a kind + ONE tile of an obstacle group. The group is the
@@ -420,9 +431,20 @@ class MapData:
         if obj.type == "prop":
             tiles = self.obstacle_group(obj.x, obj.y)
             return self.group_room(tiles) if tiles else self.room_at(obj.x, obj.y)
+        if obj.type == "light":
+            return self.tile_room(obj.x, obj.y)
         rooms = [self.room_at(*t) for t in obj.tiles()]
         rooms = [r for r in rooms if r]
         return max(set(rooms), key=rooms.count) if rooms else None
+
+    def tile_room(self, x: int, y: int) -> str | None:
+        """The room of a floor tile, or of the obstacle group a furniture tile belongs to; None elsewhere."""
+        ch = self.get(x, y)
+        if is_room_floor(ch):
+            return ch
+        if is_obstacle(ch):
+            return self.group_room(self.obstacle_group(x, y))
+        return None
 
     def door_rooms(self, obj: MapObject) -> tuple[str | None, str | None]:
         """The two rooms a door/gate connects (None if a side is not one room)."""
@@ -636,6 +658,8 @@ def check_map(m: MapData) -> list[Issue]:
     owner: dict[tuple[int, int], MapObject] = {}
     reported = set()
     for obj in m.objects:
+        if obj.type == "light":                       # lights hang above / stand on things: never overlap
+            continue
         for t in obj.tiles():
             other = owner.get(t)
             if other and (other.id, obj.id) not in reported:
@@ -661,6 +685,16 @@ def check_map(m: MapData) -> list[Issue]:
         elif not g.tags:
             warn(f"Obstacle group {w}x{h} in {m.room_name(g.room)} has no prop tag (drawn as a plain block)",
                  g.tiles[0])
+
+    # --- lights (doc 12 A6) -----------------------------------------------
+    for obj in m.objects:
+        if obj.type != "light" or not m.in_bounds(obj.x, obj.y):
+            continue
+        kind = obj.props.get("kind") or ""
+        if kind not in LIGHT_KINDS:
+            warn(f"Light #{obj.id} has " + (f"an unknown kind '{kind}'" if kind else "no kind"), (obj.x, obj.y))
+        if not m.tile_room(obj.x, obj.y):
+            warn(f"Light #{obj.id} ({kind or 'no kind'}) is not inside a room (floor or furniture)", (obj.x, obj.y))
 
     # --- reachability & starting room -------------------------------------
     if len(starts) == 1:
