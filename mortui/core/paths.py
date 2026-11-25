@@ -26,6 +26,16 @@ LOG_DIR = os.path.join(DEV_DIR, "logs")
 SCREENS_DIR = os.path.join(DEV_DIR, "screens")
 SCENARIOS_FILE = os.path.join(DEV_DIR, "scenarios.py")
 CONSOLE_HISTORY_FILE = os.path.join(DEV_DIR, "console_history.txt")
+SAVE_FILE = os.path.join(ROOT, "save.json")
+
+
+def save_fallback_path() -> str:
+    """Fallback location for save.json if the game folder is read-only (plan §2.8)."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "Mortui", "save.json")
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, "mortui", "save.json")
 
 
 def map_base(name: str) -> str:

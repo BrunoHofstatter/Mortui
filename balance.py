@@ -173,16 +173,44 @@ COLOR_PERF_LINE = (240, 220, 120)
 PERF_LOG_INTERVAL = 1.0                 # s of game time between `perf log` lines
 PROFILE_TOP = 30                        # functions written by `profile <s>`
 
-# Death screen (slice 3 stand-in for doc 12 D2 step 4; slow motion, fade and stats arrive in slices 9-10)
+# Menus, death / victory transitions & stats screen (doc 12 C4, D2, D3)
 COLOR_DEATH_TEXT = (0xA8, 0x32, 0x3C)   # "Mortuus es" (title font)
-DEATH_OVERLAY_ALPHA = 200               # 0-255, darkness over the world
+COLOR_VICTORY_TEXT = (0xE6, 0xBE, 0x5A) # gold "Vicisti" (title font)
+COLOR_NEW_BEST = (0xE6, 0xBE, 0x5A)
+DEATH_OVERLAY_ALPHA = 210               # 0-255, darkness over the world at end of fade
+DEATH_SLOWMO_TIME = 0.5                 # s of slow-motion on death (real time, doc 12 D2 step 4)
+DEATH_SLOWMO_SCALE = 0.25               # game speed multiplier during death slow-motion
+DEATH_FADE_TO_BLACK = 1.5               # s fade to dark on death / victory (doc 12 D2 step 4)
+END_TITLE_HOLD = 1.2                    # s "Mortuus es" / "Vicisti" holds before Stats screen
+MATCH_FADE_IN_TIME = 0.5                # s fade-in into Music Room (doc 12 D2 step 2)
 FONT_SIZE_DEATH = 96
+COLOR_MENU_BG = (0x25, 0x1F, 0x22)      # dark lacquer (doc 12 A4, C4)
+MENU_BG_ALPHA = 240                     # 0-255, menu panel fill opacity
+COLOR_MENU_BORDER = (0xC3, 0x9A, 0x4C)  # thin gold border
+COLOR_MENU_ORNAMENT = (0xE6, 0xBE, 0x5A)# corner ornaments
+COLOR_MENU_GLOW = (0xF2, 0xD7, 0x8A)    # opening border glow
+COLOR_MENU_TEXT = (0xEF, 0xE4, 0xCC)
+COLOR_MENU_MUTED = (0x9A, 0x92, 0x88)
+COLOR_MENU_DISABLED = (0x66, 0x5E, 0x5A)
+MENU_DIM = 0.70                         # behind pausing menus: 70% brightness (doc 12 C4)
+MENU_OPEN_TIME = 0.15                   # s opening fade-in + border glow (doc 12 C4)
+MENU_BORDER_PX = 2
+MENU_ORNAMENT_PX = 10                   # px, corner L-ornament arm length
+MENU_PAD_PX = 28
+MENU_BUTTON_GAP = 14
+FONT_SIZE_MENU_TITLE = 44
+FONT_SIZE_MENU_BUTTON = 22
+FONT_SIZE_STATS_VALUE = 24
 COLOR_BUTTON = (0x2A, 0x20, 0x22)
 COLOR_BUTTON_HOVER = (0x45, 0x33, 0x2C)
 COLOR_BUTTON_TEXT = (0xEF, 0xE4, 0xCC)
 COLOR_BUTTON_BORDER = (0xC3, 0x9A, 0x4C)
-BUTTON_SIZE = (220, 56)                 # px
+BUTTON_SIZE = (240, 48)                 # px
 BUTTON_GAP = 40                         # px between the title and the button
+STATS_PANEL_WIDTH = 480                 # px
+STATS_ROW_GAP = 10                      # px
+START_PANEL_WIDTH = 340                 # px
+PAUSE_PANEL_WIDTH = 380                 # px
 
 # Look chain (render/assets.py): SVGs are rasterized at hitbox size x this
 SVG_SCALE = 1.0
@@ -246,16 +274,103 @@ COLOR_SWING_ARC = (0xE6, 0xE1, 0xD2)
 EFFECTS_MAX = 240                       # live effects kept (the oldest go first)
 CREATURE_HIT_FLASH = 0.08               # s a creature is drawn white after a hit
 
-# Crosshair + minimal ammo text (doc 12 C1, C2; the full HUD is slice 9). Pixel sizes.
+# Crosshair & HUD (doc 12 C1, C2, C5, C6). Pixel sizes.
 CROSSHAIR_DOT_PX = 2
 CROSSHAIR_RING_PX = 10
 CROSSHAIR_RING_WIDTH = 2
 COLOR_CROSSHAIR = (0xF2, 0xD7, 0x8A)    # white-gold
 COLOR_CROSSHAIR_RING_BG = (0x5A, 0x50, 0x3C)
 HUD_MARGIN = 18
+FONT_SIZE_ROUND = 58                    # big Roman numeral, top-left (title font, doc 12 A8, C1)
+COLOR_ROUND_TEXT = (0xA8, 0x32, 0x3C)   # doc 12 C1: #a8323c
+FONT_SIZE_COINS = 26
+FONT_SIZE_COIN_GAIN = 20
+COLOR_COINS = (0xD4, 0xA4, 0x30)        # gold (doc 12 A5)
+COLOR_COIN_GAIN = (0xF2, 0xD7, 0x8A)
+COLOR_COIN_LOSS = (0xD0, 0x4A, 0x40)
+COIN_POPUP_MERGE_TIME = 0.5             # s: coin gains merge over this window (doc 12 C2)
+COIN_POPUP_HOLD_TIME = 1.2              # s: merged popup stays visible after last gain
+COIN_POPUP_FADE_TIME = 0.4              # s: fade out after hold
+COIN_ICON_RADIUS = 7                    # px, small gold coin pip next to the balance
+
+# Hearts & shields (doc 01 §3-§4, doc 12 C1, C5): bottom-left, 4 pieces each, broken chunks for missing pieces
+HUD_HEART_SIZE = 28                     # px
+HUD_HEART_GAP = 5                       # px
+HUD_SHIELD_SIZE = 24                    # px
+HUD_SHIELD_GAP = 5                      # px
+HUD_ROW_GAP = 6                         # px between hearts and shields
+HUD_MAX_HEARTS = 7                      # up to 7 hearts with More HP (doc 12 C5)
+HUD_MAX_SHIELDS = 5                     # 5 shields x 4 pieces = 20 defense (doc 01 §4)
+COLOR_HEART_FULL = (0xC8, 0x32, 0x3C)   # red (doc 12 A5)
+COLOR_HEART_HI = (0xEC, 0x6A, 0x70)     # top-left highlight
+COLOR_HEART_EMPTY = (0x34, 0x24, 0x28)  # dark broken-chunk interior
+COLOR_HEART_CRACK = (0x1B, 0x12, 0x16)
+COLOR_SHIELD_FULL = (0x9A, 0xA6, 0xB4)  # steel gray (doc 12 A5)
+COLOR_SHIELD_HI = (0xCA, 0xD4, 0xE0)
+COLOR_SHIELD_EMPTY = (0x30, 0x32, 0x38)
+
+# Weapon boxes & ammo (doc 12 C1, C5): bottom-right
 FONT_SIZE_AMMO = 30
 COLOR_AMMO_TEXT = (0xEF, 0xE4, 0xCC)
-COLOR_AMMO_EMPTY = (0xC8, 0x50, 0x46)
+COLOR_AMMO_EMPTY = (0xC8, 0x50, 0x46)   # kept for compatibility; normal guns use plain COLOR_AMMO_TEXT (C5)
+HUD_SLOT_SIZE = (68, 46)                # px (w, h) per weapon box
+HUD_SLOT_GAP = 8                        # px between boxes
+HUD_SLOT_BORDER_PX = 2
+HUD_RELOAD_BAR_H = 4                    # px, thin bar under a holstered reloading gun's box
+HUD_SLOT_KEY_FONT_SIZE = 13
+COLOR_HUD_BOX_BG = (0x25, 0x1F, 0x22)
+HUD_BOX_ALPHA = 210
+COLOR_HUD_BOX_BORDER = (0x5A, 0x4E, 0x4A)
+COLOR_HUD_BOX_ACTIVE = (0xD4, 0xA4, 0x30)   # gold outline for the held weapon
+COLOR_HUD_RELOAD_BAR = (0xF2, 0xD7, 0x8A)
+COLOR_HUD_RELOAD_BG = (0x3A, 0x32, 0x2E)
+
+# Messages & announcements (doc 12 C6, doc 12b §6)
+ROUND_BANNER_TIME = 2.5                 # s: "Round VII" banner (doc 12 C6)
+ANNOUNCEMENT_TIME = 2.0                 # s: title-font announcements
+HINT_TIME = 6.0                         # s: first-time hints / rumors (message font)
+MESSAGE_FADE_IN = 0.20                  # s
+MESSAGE_FADE_OUT = 0.45                 # s
+MESSAGE_Y = 120                         # px from top, upper middle
+HINT_Y_OFFSET = 58                      # px below the announcement center
+HINT_MAX_WIDTH = 540                    # px
+HINT_PAD_PX = 12
+FONT_SIZE_BANNER = 56                   # title font: "Round VII"
+FONT_SIZE_ANNOUNCE = 40                 # title font: announcements
+COLOR_BANNER_TEXT = (0xC3, 0x9A, 0x4C)
+COLOR_ANNOUNCE_TEXT = (0xEF, 0xE4, 0xCC)
+COLOR_HINT_TEXT = (0xEF, 0xE4, 0xCC)
+COLOR_HINT_BG = (0x25, 0x1F, 0x22)
+HINT_BG_ALPHA = 215
+
+# Minimap & Tab full map (doc 02 §8, doc 12 B6, C1)
+MINIMAP_SIZE = 200                      # px square, top-right
+MINIMAP_ZOOM = 2.2                      # px per tile on the corner minimap (shows ~91 tiles across)
+MINIMAP_ALPHA = 225                     # 0-255, corner minimap panel opacity
+MINIMAP_ARROW_PX = 7                    # px, player aim arrow radius
+MINIMAP_ICON_PX = 5                     # px, seen / announced station icon radius
+FULLMAP_MARGIN = 64                     # px margin around the Tab full map overlay
+FULLMAP_ALPHA = 225                     # 0-255, full map background opacity
+FULLMAP_ARROW_PX = 9                    # px, player aim arrow radius on Tab map
+FULLMAP_ICON_PX = 6                     # px, station icon radius on Tab map
+FONT_SIZE_MINIMAP_ROOM = 18
+FONT_SIZE_FULLMAP_ROOM = 16
+COLOR_MINIMAP_BG = (0x14, 0x10, 0x13)
+COLOR_MINIMAP_LOCKED = (0x4A, 0x46, 0x4C)   # locked rooms grayed out
+COLOR_MINIMAP_WALL = (0x1D, 0x17, 0x1B)
+COLOR_MINIMAP_OBSTACLE = (0x2E, 0x25, 0x29)
+COLOR_MINIMAP_PLAYER = (0xFF, 0xF4, 0xD6)
+COLOR_MINIMAP_ROOM_LOCKED_TEXT = (0x8A, 0x84, 0x8C)
+COLOR_MINIMAP_ROOM_TEXT = (0xEF, 0xE4, 0xCC)
+MINIMAP_ICON_COLORS = {
+    "lucky_chest": (0xF2, 0xC8, 0x4B),
+    "perk_station": (0xE0, 0x70, 0xB8),
+    "armor_station": (0x9A, 0xB4, 0xD6),
+    "upgrade_machine": (0xE8, 0x8A, 0x3A),
+    "specialis_machine": (0xE0, 0x5A, 0x4A),
+    "rota_fortunae": (0xD4, 0xA4, 0x30),
+    "power_switch": (0xFF, 0xB8, 0x30),
+}
 
 # Barricade planks (doc 12 B5): SVGs plank_intact / plank_cracking / plank_fallen, drawn across each tile
 # (long side along the plank row). Planks per tile from BARRICADE_PLANKS_PER_TILE; the room-side one is drawn
@@ -983,6 +1098,31 @@ def load_checks():
                  "OVERLAY_AI_RANGE_COLOR", "OVERLAY_AI_DIRECT_COLOR", "STANDIN_COLOR", "STANDIN_LABEL_COLOR",
                  "STANDIN_FACING_COLOR"):
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    # HUD, minimap, messages, menus & game flow (slice 9)
+    for name in ("DEATH_SLOWMO_TIME", "DEATH_SLOWMO_SCALE", "DEATH_FADE_TO_BLACK", "END_TITLE_HOLD",
+                 "MATCH_FADE_IN_TIME", "MENU_OPEN_TIME", "COIN_POPUP_MERGE_TIME", "COIN_POPUP_HOLD_TIME",
+                 "COIN_POPUP_FADE_TIME", "ROUND_BANNER_TIME", "ANNOUNCEMENT_TIME", "HINT_TIME",
+                 "MESSAGE_FADE_IN", "MESSAGE_FADE_OUT", "MINIMAP_ZOOM"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(MENU_DIM) and 0 < MENU_DIM <= 1, "MENU_DIM must be in (0, 1]")
+    need(is_num(DEATH_SLOWMO_SCALE) and 0 < DEATH_SLOWMO_SCALE <= 1, "DEATH_SLOWMO_SCALE must be in (0, 1]")
+    for name in ("MENU_BORDER_PX", "MENU_ORNAMENT_PX", "MENU_PAD_PX", "MENU_BUTTON_GAP",
+                 "FONT_SIZE_MENU_TITLE", "FONT_SIZE_MENU_BUTTON", "FONT_SIZE_STATS_VALUE",
+                 "STATS_PANEL_WIDTH", "STATS_ROW_GAP", "START_PANEL_WIDTH", "PAUSE_PANEL_WIDTH",
+                 "FONT_SIZE_ROUND", "FONT_SIZE_COINS", "FONT_SIZE_COIN_GAIN", "COIN_ICON_RADIUS",
+                 "HUD_HEART_SIZE", "HUD_HEART_GAP", "HUD_SHIELD_SIZE", "HUD_SHIELD_GAP", "HUD_ROW_GAP",
+                 "HUD_MAX_HEARTS", "HUD_MAX_SHIELDS", "HUD_SLOT_GAP", "HUD_SLOT_BORDER_PX",
+                 "HUD_RELOAD_BAR_H", "HUD_SLOT_KEY_FONT_SIZE", "MESSAGE_Y", "HINT_Y_OFFSET",
+                 "HINT_MAX_WIDTH", "HINT_PAD_PX", "FONT_SIZE_BANNER", "FONT_SIZE_ANNOUNCE",
+                 "MINIMAP_SIZE", "MINIMAP_ARROW_PX", "MINIMAP_ICON_PX", "FULLMAP_MARGIN",
+                 "FULLMAP_ARROW_PX", "FULLMAP_ICON_PX", "FONT_SIZE_MINIMAP_ROOM", "FONT_SIZE_FULLMAP_ROOM"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("MENU_BG_ALPHA", "HUD_BOX_ALPHA", "HINT_BG_ALPHA", "MINIMAP_ALPHA", "FULLMAP_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
+    need(isinstance(HUD_SLOT_SIZE, tuple) and len(HUD_SLOT_SIZE) == 2
+         and all(is_int(v) and v > 0 for v in HUD_SLOT_SIZE), "HUD_SLOT_SIZE must be (w, h) in px")
+    need(isinstance(MINIMAP_ICON_COLORS, dict) and all(is_rgb(c) for c in MINIMAP_ICON_COLORS.values()),
+         "MINIMAP_ICON_COLORS values must be (r, g, b) tuples")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

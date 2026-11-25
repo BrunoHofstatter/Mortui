@@ -57,9 +57,11 @@ class Visibility:
         self.levels: dict[str, float] = {r: balance.ROOM_LIGHT_DARK for r in self.letters}
         self.reveal = False
         self.seen: set[int] = set()
+        self.announced: set[int] = set()  # map icons announced in unseen rooms (moving chest, slice 17)
         self._key = None
         self._snap = True                 # the first update jumps to the targets (no fade-in at match start)
         self.seen_objects = [o for o in data.objects if o.type in SEEN_TYPES]
+        self._object_by_id = {o.id: o for o in self.seen_objects}
         self._object_rooms = {o.id: data.object_room(o) for o in self.seen_objects}
 
     # ---- rules ------------------------------------------------------------------------------------
@@ -145,7 +147,7 @@ class Visibility:
         return new
 
     def set_seen(self, world, everything: bool) -> int:
-        """`seen all|none` (test mode)."""
+        """`seen all|none` (test mode). Does not touch `announced` (they are separate)."""
         if everything:
             self.seen = {o.id for o in self.seen_objects}
         else:
@@ -153,18 +155,50 @@ class Visibility:
         world.emit("map", f"seen {'all' if everything else 'none'} ({len(self.seen)} icons)", what="seen_set")
         return len(self.seen)
 
+    def announce(self, world, obj_id: int) -> bool:
+        """Mark an object's map icon as announced (shows on minimap & Tab map even in an unseen / locked
+        room, doc 06 §5). Kept separate from `seen`."""
+        obj = self._object_by_id.get(obj_id)
+        if obj is None:
+            return False
+        if obj_id in self.announced:
+            return False
+        self.announced.add(obj_id)
+        world.emit("map", f"announced #{obj.id} {obj.type} ({self.state.data.room_name(self._object_rooms[obj.id])})",
+                   what="announce", obj=obj.id, type=obj.type)
+        return True
+
+    def clear_announced(self, world, obj_id: int | None = None) -> int:
+        """Remove one announced map icon, or all of them (obj_id=None). Returns how many were removed."""
+        if obj_id is None:
+            n = len(self.announced)
+            self.announced.clear()
+        elif obj_id in self.announced:
+            self.announced.discard(obj_id)
+            n = 1
+        else:
+            n = 0
+        if n:
+            world.emit("map", f"cleared {n} announced map icon(s)", what="announce_clear")
+        return n
+
+    def map_icon_ids(self) -> set[int]:
+        """All map object ids the minimap and Tab full map should draw: seen OR announced."""
+        return self.seen | self.announced
+
     def debug_info(self) -> dict:
         name = self.state.data.room_name
         return {"here": " + ".join(name(r) for r in self.here) or "-",
                 "visible": ", ".join(name(r) for r in sorted(self.visible)) or "-",
                 "tease": ", ".join(name(r) for r in sorted(self.tease)) or "-",
                 "reveal": self.reveal,
-                "seen": f"{len(self.seen)}/{len(self.seen_objects)}"}
+                "seen": f"{len(self.seen)}/{len(self.seen_objects)}",
+                "announced": len(self.announced)}
 
 
 # ---- commands (doc 13 §13.2) ---------------------------------------------------------------------
 def register_commands(reg) -> None:
-    from mortui.core.commands import CHOICE, ONOFF, Arg
+    from mortui.core.commands import CHOICE, ONOFF, STR, Arg, CommandError
 
     def reveal(ctx, state=None):
         world = ctx.require_world()
@@ -183,13 +217,39 @@ def register_commands(reg) -> None:
             for o in vis.seen_objects:
                 if o.id in vis.seen:
                     by_type.setdefault(o.type, []).append(f"#{o.id} {data.room_name(data.object_room(o))}")
-            lines = [f"Seen map icons: {len(vis.seen)}/{len(vis.seen_objects)}."]
+            lines = [f"Seen map icons: {len(vis.seen)}/{len(vis.seen_objects)} (announced: {len(vis.announced)})."]
             lines += [f"  {t}: {', '.join(v)}" for t, v in sorted(by_type.items())]
+            if vis.announced:
+                ann = [f"#{oid} {vis._object_by_id[oid].type} ({data.room_name(vis._object_rooms[oid])})"
+                       for oid in sorted(vis.announced) if oid in vis._object_by_id]
+                lines.append(f"  announced: {', '.join(ann)}")
             return lines
         n = vis.set_seen(world, which == "all")
         return f"Seen map icons: {n}/{len(vis.seen_objects)}."
+
+    def seen_announce(ctx, target):
+        world = ctx.require_world()
+        vis = world.visibility
+        if target == "none":
+            n = vis.clear_announced(world)
+            return f"Cleared {n} announced map icon(s)."
+        oid = int(target.lstrip("#"))
+        if oid not in vis._object_by_id:
+            raise CommandError(f"Object #{oid} is not a map-icon station (seen types: {', '.join(SEEN_TYPES)}).")
+        vis.announce(world, oid)
+        obj = vis._object_by_id[oid]
+        return f"Announced #{oid} {obj.type} ({world.map.data.room_name(vis._object_rooms[oid])}) on the map."
+
+    def ann_ok(v):
+        if v == "none":
+            return None
+        s = v.lstrip("#")
+        return None if s.isdigit() and int(s) > 0 else "expected #<object id> or none"
 
     reg.add("reveal", reveal, args=[Arg("state", ONOFF, optional=True)],
             help="no room darkness (every room lit, every creature drawn); no state = toggle", example="reveal on")
     reg.add("seen", seen, args=[Arg("which", CHOICE, optional=True, choices=["all", "none"])],
             help="list the seen map icons, or mark all / none seen", example="seen all")
+    reg.add("seen announce", seen_announce, args=[Arg("target", STR, check=ann_ok, help="#<id> or none")],
+            help="test tool: announce a station's map icon even in an unseen room (moving chest)",
+            example="seen announce #49")
