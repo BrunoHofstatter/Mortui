@@ -21,9 +21,11 @@ def balance_copy(tmp_path):
 
 
 def _edit(path, old, new):
-    text = path.read_text(encoding="utf-8")
+    with open(path, encoding="utf-8", newline="") as f:      # newline="": keep LF / CRLF exactly as they are
+        text = f.read()
     assert old in text, f"{old!r} not in balance.py"
-    path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="")   # keep the line endings
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text.replace(old, new, 1))
 
 
 def test_balance_loads():
