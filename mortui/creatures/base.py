@@ -54,7 +54,8 @@ from mortui.systems.combat import Hit
 from mortui.world import flowfield, physics
 
 STATES = ("idle", "walk", "windup", "attack", "break", "fuse", "dying")      # fuse: Bomb Skeletons (slice 14)
-ANIM_STATES = ("idle", "walk", "windup", "attack", "break", "fuse", "hurt", "knocked", "dying")   # `anim` (art checks)
+ANIM_STATES = ("idle", "walk", "windup", "attack", "break", "fuse", "hurt", "knocked", "dying",
+               "drop", "summon")      # `anim` (art checks); drop / summon: the Spider Queen (slice 22)
 
 
 def shield_ok(key: str) -> bool:
@@ -579,5 +580,6 @@ def refresh(world, changed: list[str]) -> None:
 
 
 def max_radius() -> float:
-    """The biggest creature radius (lane dummies included): spatial hash queries pad by it."""
-    return max([row["hitbox"] / 2 for row in balance.ENEMIES.values()] + [balance.DUMMY_HITBOX_RADIUS])
+    """The biggest creature radius (lane dummies and bosses included): spatial hash queries pad by it."""
+    return max([row["hitbox"] / 2 for row in balance.ENEMIES.values()] + [balance.DUMMY_HITBOX_RADIUS]
+               + [row["hitbox"] / 2 for row in balance.BOSSES.values()])

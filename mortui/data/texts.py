@@ -131,6 +131,13 @@ REFUSALS = {
     "needs_power": "Needs power",
     "perk_owned": "Already owned",
     "perk_soon": "Coming soon",
+    "heaven_closed": "i cant let you do that right now, sorry :(",    # Heaven's TP during the Round 10 fight (slice 35)
+}
+
+# Boss health bar names (doc 12 C1: the boss's name in the title font above the bar; doc 12 B4).
+BOSS_NAMES = {
+    "spider_queen": "The Brood Mother",
+    "bloblous_blob": "The Cobalt Cell",
 }
 
 # Announcements & rumors (doc 12b §6, doc 12 C6).

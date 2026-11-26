@@ -362,3 +362,119 @@ def direction(field: Field | None, grid: Grid, x: float, y: float) -> tuple[floa
     if d < 1e-9:
         return None
     return dx / d, dy / d
+
+
+# ==================================================================================================
+# Big-body field (plan §2.7, slice 22): bosses walk only on tiles with CLEARANCE >= BOSS_FIELD_CLEARANCE, the
+# Chebyshev distance to the nearest blocked tile (2 = a free 3 x 3 box, which still joins all 11 rooms and the
+# 3-wide Alchemy tunnel), so a ~2.5-tile body never wedges between pillars. Built from the map state's tile kinds
+# (floor and open doors; closets, `+`, `O`, walls and closed doors are blocked) with bit-row erosion: fast enough to
+# redo on every door change. The field is rooted at the nearest clearance-valid tile to the player (it never goes
+# empty when the player hugs a wall or a pillar) and runs only while a boss is alive.
+# ==================================================================================================
+_BITS01 = bytes.maketrans(b"01", b"\x00\x01")
+
+
+def walkable_bytes(kinds, ok) -> bytes:
+    """Map tile kinds -> 1 / 0 per tile (1 = one of `ok`)."""
+    table = bytes(1 if i in ok else 0 for i in range(256))
+    return bytes(kinds).translate(table)
+
+
+def clearance(walkable, width: int, height: int, cap: int) -> bytearray:
+    """Per tile: the Chebyshev distance to the nearest non-walkable tile or the map edge (1 = walkable next to a
+    blocked tile, 0 = blocked), capped at `cap`. Erosion on whole rows as Python ints (one bit per tile)."""
+    w = width
+    rows = []
+    for y in range(height):
+        row = bytes(walkable[y * w:(y + 1) * w])
+        rows.append(int(row[::-1].translate(bytes.maketrans(b"\x00\x01", b"01")).decode() or "0", 2))
+    total = [0] * height
+    level = rows
+    for _k in range(max(1, cap)):
+        for y in range(height):
+            bits = level[y]
+            if bits:
+                digits = format(bits, f"0{w}b")[::-1].encode().translate(_BITS01)
+                total[y] += int.from_bytes(digits, "big")
+        if _k == cap - 1:
+            break
+        h = [r & (r << 1) & (r >> 1) for r in level]
+        level = [h[y] & (h[y - 1] if y > 0 else 0) & (h[y + 1] if y + 1 < height else 0) for y in range(height)]
+        if not any(level):
+            break
+    out = bytearray()
+    for y in range(height):
+        out += total[y].to_bytes(w, "big")
+    return out
+
+
+def big_grid(state, min_clearance: int) -> tuple[Grid, bytearray]:
+    """The big-body grid of the map state now (tiles with clearance >= min_clearance) and the clearance map."""
+    from mortui.world.mapstate import DOOR_OPEN, FLOOR
+    walk = walkable_bytes(state.kinds, (FLOOR, DOOR_OPEN))
+    clear = clearance(walk, state.width, state.height, min_clearance + 1)
+    valid = bytes(clear).translate(bytes(1 if i >= min_clearance else 0 for i in range(256)))
+    grid = Grid(state.width, state.height, valid)
+    grid.revision = state.revision
+    return grid, clear
+
+
+def nearest_valid(grid: Grid, x: float, y: float, search: int) -> int | None:
+    """The walkable tile of `grid` nearest to the point (x, y) within `search` tiles (Chebyshev), or None. Ties: the
+    lower tile index (stable)."""
+    tx, ty = math.floor(x), math.floor(y)
+    if grid.is_walkable(tx, ty):
+        return grid.index(tx, ty)
+    best = None
+    for r in range(1, search + 1):
+        for ny in range(ty - r, ty + r + 1):
+            for nx in range(tx - r, tx + r + 1):
+                if max(abs(nx - tx), abs(ny - ty)) != r or not grid.is_walkable(nx, ny):
+                    continue
+                d = (nx + 0.5 - x) ** 2 + (ny + 0.5 - y) ** 2
+                key = (d, grid.index(nx, ny))
+                if best is None or key < best:
+                    best = key
+        if best is not None and math.sqrt(best[0]) <= r:      # nothing further out can be closer
+            break
+    return best[1] if best else None
+
+
+class BigBody:
+    """The big-body field's builder + its grid, rebuilt from the map whenever the map revision changes (between
+    jobs, like Grid.sync)."""
+
+    def __init__(self, state, min_clearance: int):
+        self.state = state
+        self.min_clearance = min_clearance
+        grid, self.clear = big_grid(state, min_clearance)
+        self.builder = Builder(grid)
+        self.builder.before_start = self.sync
+        self.rebuilds = 0
+        self.rebuild_ms = 0.0
+
+    @property
+    def grid(self) -> Grid:
+        return self.builder.grid
+
+    def sync(self) -> None:
+        if self.builder.grid.revision == self.state.revision:
+            return
+        t0 = time.perf_counter()
+        self.builder.grid, self.clear = big_grid(self.state, self.min_clearance)
+        self.rebuilds += 1
+        self.rebuild_ms = (time.perf_counter() - t0) * 1000.0
+
+    def root_for(self, x: float, y: float, search: int) -> int | None:
+        if not self.builder.running():
+            self.sync()
+        return nearest_valid(self.builder.grid, x, y, search)
+
+    def request(self, x: float, y: float, search: int) -> int | None:
+        root = self.root_for(x, y, search)
+        self.builder.request(root, self.state.revision)
+        return root
+
+    def valid_count(self) -> int:
+        return sum(self.builder.grid.walkable)

@@ -19,6 +19,8 @@ after the light image; the vignette last (before the dev overlays). Floors and l
 Slice 13: spiders (render/rigs.SpiderRig; the Translucent Spider drawn see-through with its eyes on top), the
 Skeleton (limb rig with the held bone + its purple glow), render/hazards.py: cobwebs and Max Ammo on the floor,
 Energy Shield bubbles and pops over the creatures, enemy shots and the Max Ammo glow after the lighting, slow wisps.
+Slice 22: the Spider Queen (render/rigs.QueenRig: drop on a thread with her shadow, summon pulse, web / bite tells, the
+HP lock's gray shimmer, the death curl), the brood egg sacs on the floor and the summon glow (render/boss.py).
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
@@ -32,6 +34,7 @@ import pygame
 import balance
 from mortui.render.assets import Assets
 from mortui.render.barricades import BarricadeLook
+from mortui.render.boss import BossLook
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
 from mortui.render.hazards import HazardLook
@@ -61,6 +64,7 @@ class Renderer:
         self.hazards = HazardLook(world, assets)
         self.perks = PerkLook(world, assets)           # perk stations, Golden Bullets flash, tonic pulse (slice 20)
         self.machines = MachineLook(world, assets)     # the Upgrade Machine, its sparks, stun / bleed looks (slice 21)
+        self.boss = BossLook(world, assets)            # brood egg sacs, the summon glow (slice 22)
         self._held: list = []                          # this frame's held-bone glow points
         self._focus = None                            # what E would use this frame (the glows read it)
         self.creatures_hidden = 0
@@ -87,9 +91,10 @@ class Renderer:
         dead.fill(balance.COLOR_DUMMY_DEAD_TINT, special_flags=pygame.BLEND_RGB_MULT)
         self.creature_imgs[balance.DUMMY_LOOK] = (img, white, dead)
         self.rigs = {key: make_rig(self.assets, key) for key in balance.CREATURE_RIGS if key in balance.ENEMIES}
+        self.rigs.update({key: make_rig(self.assets, key) for key in balance.BOSS_RIGS if key in balance.BOSSES})
         self.standins = {}
         self.glows = {}
-        for key, row in balance.ENEMIES.items():
+        for key, row in list(balance.ENEMIES.items()) + list(balance.BOSSES.items()):
             r = row["hitbox"] / 2
             self.standins[key] = self._standin_images(key, r)   # also used by `art circle` for rigged creatures
             self.glows[key] = self._glow_images(r)
@@ -130,7 +135,8 @@ class Renderer:
 
     # Values that change how already-loaded images look: F5 clears the asset caches for them.
     _ASSET_NAMES = ("SVG_SCALE", "SHAPE_FALLBACK_COLOR", "FONT_FILES", "COLOR_OUTLINE")
-    _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX", "ENEMIES",
+    _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX", "ENEMIES", "BOSSES",
+                       "BOSS_RIGS",
                        "CREATURE_RIGS", "RIG_ANGLE_STEP", "STANDIN_COLOR", "STANDIN_LABEL_COLOR", "COLOR_WINDUP_GLOW",
                        "WINDUP_GLOW_SCALE", "WINDUP_GLOW_LEVELS", "STANDIN_FONT_SIZE", "STANDIN_FACING_PX")
     _LABEL_NAMES = ("LABEL_FONT_SIZE", "LABEL_BG_ALPHA", "COLOR_LABEL_TEXT")
@@ -146,6 +152,7 @@ class Renderer:
             self.hazards.load()
             self.perks.load()
             self.machines.load()
+            self.boss.load()
             self.chunks.bake()                          # props use the art (slice 11)
             self._label_cache.clear()
         else:
@@ -161,6 +168,7 @@ class Renderer:
         self.hazards.refresh(changed)
         self.perks.refresh(changed)
         self.machines.refresh(changed)
+        self.boss.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -195,6 +203,7 @@ class Renderer:
         self.effects.draw_decals(target, cam, now)
         self.hazards.draw_floor(target, cam, now)
         self.barricades.draw_floor(target, cam, now)
+        self.boss.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
         self.hazards.draw_creature_extras(target, cam, now, self._held)
         self.barricades.draw_planks(target, cam, now)
@@ -202,6 +211,7 @@ class Renderer:
         self.lighting.draw(target, cam, vis)
         self.lighting.draw_glows(target, cam, vis)
         self.hazards.draw_bright(target, cam, now)
+        self.boss.draw_bright(target, cam, now)
         self.objects.draw_bright(target, cam, now)
         self.objects.draw_switch_bright(target, cam, now)
         self.objects.draw_clue_bright(target, cam, now, self._focus)

@@ -379,9 +379,28 @@ def _chest_panel(app) -> dict | list:
     return info
 
 
+def _boss_panel(app) -> dict | list:
+    """Slice 22 (doc 13 §13.11): the boss fight (state, gates), the queen (phase, HP, lock line, invulnerability, mode,
+    attacks), eggs, brood spots, the big-body field; the queen's own inspector lines."""
+    world = getattr(app.scene, "world", None)
+    if world is None or not hasattr(world, "boss"):
+        return {"boss": "no match"}
+    from mortui.systems import boss
+    info = world.boss.debug_info(world)
+    q = boss.queen(world)
+    if q is not None and not q.dead:
+        d = q.debug_info(world.time)
+        for k in ("mode", "invulnerable", "web", "attacks", "locked hits"):
+            if k in d:
+                info[f"q {k}"] = d[k]
+    if world.boss.autoenter or world.boss.aim:
+        info["test"] = " ".join(n for n in ("autoenter", "aim") if getattr(world.boss, n))
+    return info
+
+
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
           "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel,
-          "chest": _chest_panel}
+          "chest": _chest_panel, "boss": _boss_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

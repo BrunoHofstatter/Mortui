@@ -852,6 +852,7 @@ SCENARIOS = {
         "setup": [
             "god on",
             "autokill on",
+            "boss autoenter on",                     # round 10 waits for you in the Ballroom (slice 22)
             "panel player off",
             "panel round on",
             "timescale 4",
@@ -1480,6 +1481,116 @@ SCENARIOS = {
             "after 8 ledger 12",
             "after 8 coins",
             "after 8.1 shot r6_package_done",
+        ],
+        "overlays": [],
+    },
+    "r10_gate": {
+        "name": "Round 10: the gates",
+        "about": "Slice 22: round 10 on Easy after the 3 s grace, you in the Music Room by the Ballroom gate. When it "
+                 "begins the gate slides open: 'The gates have fallen. The Ballroom awaits.' Nothing spawns while you "
+                 "wait. Walk 3 tiles into the Ballroom: both gates slam, the Brood Mother drops on her thread (shadow, "
+                 "small shake), egg sacs swell and burst. God on to watch ('god off' to fight). Boss panel + overlay: "
+                 "gates, lock-in depth, the big-body field, her rings.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel boss on",
+            "weapon shotgun u2 slot=2",
+            "tp 256 110.5",
+            "aim 240 110.5",
+            "round 10",
+        ],
+        "overlays": ["boss"],
+    },
+    "r10_phase3": {
+        "name": "Round 10: phase 3",
+        "about": "Slice 22: locked in with the Spider Queen, then 'boss phase 3' at 2.5 s: she rears up (2 s summon, "
+                 "invulnerable: hits shimmer gray and clink), 2 + 4 egg sacs around her, wave 3 from the Ballroom "
+                 "barricades, and a Max Ammo at her feet. God on; shoot her to see the HP lock hold at 25% until phase "
+                 "4 starts ('boss hp 30', 'boss attack web', 'boss attack bite').",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel boss on",
+            "weapon ray_gun u1 slot=2",
+            "round 10",
+            "boss start",
+            "after 2.5 boss phase 3",
+        ],
+        "overlays": ["boss"],
+    },
+    "r10_fight": {
+        "name": "Round 10: fight it",
+        "about": "Slice 22: a decent round-10 loadout (Shotgun U2, Ray Gun U1, Hammer, weak armor, 2,000 coins) by the "
+                 "Ballroom gate; round 10 after the grace. No god mode: kill the Brood Mother (4,000 HP, 4 phases) and "
+                 "everything she brings. Ranged while 3+ of her brood live (keeps 6-9 tiles away, webs: strafe), melee "
+                 "with fewer (bites: step back during the wind-up). Max Ammo at 50%.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "panel boss on",
+            "coins 2000",
+            "armor weak",
+            "weapon shotgun u2 slot=1",
+            "weapon ray_gun u1 slot=2",
+            "melee hammer",
+            "tp 256 110.5",
+            "aim 240 110.5",
+            "round 10",
+        ],
+        "overlays": [],
+    },
+    "r10_auto": {
+        "name": "Round 10 fight (automation)",
+        "about": "Slice 22, headless: round 10 begins -> the Music gate opens (Library stays shut); walking in 3 tiles "
+                 "-> both slam, the queen drops (phase 1 brood); 'boss hp 10' holds at the 75% line -> phase 2 summon; "
+                 "'boss phase 3' -> Max Ammo; phase 4; she dies -> the Music gate opens, the Library gate stays shut "
+                 "while the Library is locked; 'door all' -> it opens. 'boss expect' fails the run otherwise. Shots: "
+                 "dev/screens/r10_*.png.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panels off",
+            "log off",
+            "tp 256 110.5",
+            "aim 240 110.5",
+            "round 10",
+            "after 2.5 boss expect off",
+            "after 2.5 boss expect gate music closed",
+            "after 3.2 boss expect waiting",
+            "after 3.2 boss expect gate music open",
+            "after 3.3 shot r10_1_gates_open",
+            "after 3.5 walk -1 0",
+            "after 4.4 walk stop",
+            "after 4.6 boss expect fight",
+            "after 4.6 boss expect gate music closed",
+            "after 4.7 shot r10_2_drop",
+            "after 6.4 shot r10_3_landed",
+            "after 7.0 boss aim on",
+            "after 7.0 weapon ray_gun slot=2",
+            "after 7.1 trigger spam",
+            "after 7.5 boss hp 10",
+            "after 7.6 boss expect phase 2",
+            "after 7.8 shot r10_4_summon_gray",
+            "after 10.0 boss phase 3",
+            "after 10.4 shot r10_5_phase3_maxammo",
+            "after 13.0 boss phase 4",
+            "after 15.5 trigger off",
+            "after 15.6 boss hp 0",
+            "after 16.0 shot r10_6_dying",
+            "after 18.0 boss expect dead",
+            "after 18.0 boss expect gate music open",
+            "after 18.0 boss expect gate library closed",
+            "after 18.1 shot r10_7_dead",
+            "after 18.5 door all",
+            "after 18.7 boss expect gate library open",
+            "after 18.8 boss",
         ],
         "overlays": [],
     },

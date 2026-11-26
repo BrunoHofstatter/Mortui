@@ -294,6 +294,9 @@ def test_director_simulation_all_20_rounds_to_the_win(difficulty):
     for _ in range(int(4000 / STEP)):
         env.advance(STEP)
         before = (d.phase, d.round)
+        if (d.boss_mode and d.phase == "waves" and d.boss_due == d.next_wave < len(d.waves)
+                and d.fully_spawned()):
+            d.boss_release(env, d.boss_due + 1)          # slice 22: a fake boss fight starts its next phase
         d.update(env, STEP)
         if (d.phase, d.round) != before:
             phases.append((d.phase, d.round))
@@ -441,12 +444,20 @@ def test_endround_nextwave_skipbreak_pause():
 
 
 def test_boss_rounds_play_as_stand_in_waves():
+    """Round 10's boss is built (slice 22): its 4 waves wait for the boss phases. Round 20's blob isn't: stand-in."""
     env = FakeEnv()
     d = rounds.Director("easy")
     d.start_round(env, 10, 0.0, "grace")
-    assert len(d.waves) == 4 and d.interval == balance.STANDIN_BOSS_WAVE_INTERVAL
-    assert any("stand-in boss" in e[2] for e in env.log)
+    assert len(d.waves) == 4 and d.boss_mode
+    assert not any("stand-in boss" in e[2] for e in env.log)
+    run(d, env, 60.0)
+    assert d.next_wave == 0                                  # nothing without a phase start
+    d.boss_release(env, 1)
+    run(d, env, 0.1)
+    assert d.next_wave == 1
     d.start_round(env, 20, 0.0, "grace")
+    assert not d.boss_mode and d.interval == balance.STANDIN_BOSS_WAVE_INTERVAL
+    assert any("stand-in boss" in e[2] for e in env.log)
     assert [len(w) for w in d.waves] == [sum(w.values()) for w in balance.ROUNDS[20]["custom_waves"]["easy"]]
 
 

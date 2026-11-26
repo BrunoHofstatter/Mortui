@@ -709,6 +709,27 @@ def _perk_sounds() -> dict[str, list[float]]:
     return out
 
 
+def _boss_sounds() -> dict[str, list[float]]:
+    """Slice 22: the Spider Queen (low, big chitters), her entrance and summon, egg sacs, the HP lock's clink."""
+    out: dict[str, list[float]] = {}
+    out["spider_queen_windup"] = _mix(_chitter("spider_queen_w", 380, 0.3), _groan("spider_queen_wg", 90, 0.3, 0.2))
+    out["spider_queen_attack"] = _mix(_chitter("spider_queen_a", 300, 0.2), _thud("spider_queen_at", 140, 0.14, 0.3))
+    out["spider_queen_death"] = _mix(_chitter("spider_queen_d", 220, 0.9), _groan("spider_queen_dg", 60, 1.0, 0.35))
+    r = _rng("queen_drop")
+    hiss = _highpass(_render(1.0, lambda t, d: r.uniform(-1, 1) * 0.22 * (t / d)), 0.9)
+    out["queen_drop"] = _mix(hiss, _zap("queen_drop_tone", 900, 260, 1.0, 0.05))
+    out["queen_land"] = _thud("queen_land", 70, 0.4, 0.6)
+    out["queen_roar"] = _mix(_groan("queen_roar", 70, 0.7, 0.45), _chitter("queen_roar_c", 460, 0.5))
+    r = _rng("queen_web_splat")
+    out["queen_web_splat"] = _lowpass(_render(0.16, lambda t, d: r.uniform(-1, 1) * 0.5 * _env(t, d, 0.002, 1.6)), 0.25)
+    r = _rng("egg_burst")
+    pop = _render(0.2, lambda t, d: r.uniform(-1, 1) * 0.45 * _env(t, d, 0.001, 2.2))
+    out["egg_burst"] = _mix(_lowpass(pop, 0.35), _thud("egg_burst_t", 180, 0.12, 0.2))
+    out["boss_lock"] = _render(0.09, lambda t, d: (math.sin(2 * math.pi * 1900 * t) * 0.12
+                                                   + math.sin(2 * math.pi * 2600 * t) * 0.07) * _env(t, d, 0.001, 1.8))
+    return out
+
+
 def _weapon_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     out["shotgun_shot"] = _gun_shot("shotgun", 0.24, 150, 0.22, 0.95, boom=0.8)
@@ -797,6 +818,7 @@ def build_all() -> list[str]:
     bank.update(_power_sounds())
     bank.update(_clue_sounds())
     bank.update(_perk_sounds())
+    bank.update(_boss_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

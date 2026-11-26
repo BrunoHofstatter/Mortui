@@ -224,6 +224,91 @@ def check_perks(report: Report) -> None:
                          + ", ".join(f"{k} {perks.price(k):,}" for k in balance.PERK_ORDER))
 
 
+def check_bosses(report: Report) -> None:
+    """Slice 22 (doc 04 §9.1, doc 02 §3, plan §2.7): every built boss has its creature, bar name and rig; the map has a
+    `round_10` and an `after_boss` gate joining one arena with barricades; the big-body field (clearance >=
+    BOSS_FIELD_CLEARANCE) joins every room with all doors and gates open, and the whole arena with the gates shut;
+    a phase's brood fits around a boss in the arena's middle with the player at a gate."""
+    from mortui.bosses import queen as queen_mod
+    from mortui.data import texts
+    from mortui.mapdata import MapData
+    from mortui.systems import boss as boss_sys
+    from mortui.world import flowfield
+    from mortui.world.mapstate import FLOOR, MapState
+    errors = []
+    for key in balance.BOSSES:
+        if key != queen_mod.KEY:
+            errors.append(f"bosses: {key!r} is in BOSSES but has no boss creature (only {queen_mod.KEY!r} is built)")
+        if not texts.BOSS_NAMES.get(key):
+            errors.append(f"bosses: texts.BOSS_NAMES missing {key!r} (the health bar's name)")
+        if key not in balance.BOSS_RIGS:
+            errors.append(f"bosses: BOSS_RIGS missing {key!r}")
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+        state = MapState(data)
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    rules = sorted(obj.props.get("opens") for obj in state.doors.values() if obj.type == "gate")
+    if "round_10" not in rules or "after_boss" not in rules:
+        errors.append(f"bosses: the map needs a round_10 and an after_boss gate (has {rules or 'none'})")
+    arena = boss_sys.arena_room(state)
+    if arena is None:
+        errors.append("bosses: the gates share no room (the arena)")
+        report.errors += errors
+        return
+    arena_bars = [b for b in state.barricades.values() if data.object_room(b) == arena]
+    if not arena_bars:
+        errors.append(f"bosses: the arena ({data.room_name(arena)}) has no barricade (allowed_rooms would spawn none)")
+    for did in sorted(state.doors):
+        state.set_door_open(did, True)
+    grid, _clear = flowfield.big_grid(state, balance.BOSS_FIELD_CLEARANCE)
+    start = state.player_start()
+    root = flowfield.nearest_valid(grid, start.x + 0.5, start.y + 0.5, balance.BOSS_FIELD_ROOT_SEARCH * 2)
+    dist = flowfield.bfs(grid, root)
+    w = state.width
+    rooms_hit = {r for i, d in enumerate(dist) if d >= 0 for r in state.rooms[i] if len(state.rooms[i]) == 1}
+    missing = sorted(data.room_name(r) for r in data.rooms if r not in rooms_hit)
+    if missing:
+        errors.append(f"bosses: the big-body field (clearance >= {balance.BOSS_FIELD_CLEARANCE}) misses "
+                      f"{', '.join(missing)} with every door open")
+    valid = sum(grid.walkable)
+    for did, obj in sorted(state.doors.items()):
+        if obj.type == "gate":
+            state.set_door_open(did, False)
+    grid, _clear = flowfield.big_grid(state, balance.BOSS_FIELD_CLEARANCE)
+    arena_tiles = [i for i in range(len(grid.walkable)) if grid.walkable[i] and state.rooms[i] == (arena,)]
+    parts = 0
+    if arena_tiles:
+        dist = flowfield.bfs(grid, arena_tiles[0])
+        parts = sum(1 for i in arena_tiles if dist[i] < 0)
+    if not arena_tiles or parts:
+        errors.append(f"bosses: with the gates shut, {parts} of {len(arena_tiles)} big-body tiles of the arena can't be "
+                      "reached from the rest")
+    mid = data.room_label_points().get(arena)
+    gate = next(obj for obj in state.doors.values() if obj.type == "gate")
+    cands = [(i, i % w + 0.5, i // w + 0.5) for i, k in enumerate(state.kinds)
+             if k == FLOOR and state.rooms[i] == (arena,)]
+    worst = []
+    for key, b in balance.BOSSES.items():
+        for d in ("easy", "hard"):
+            rows = [rd for rd in balance.ROUNDS.values() if rd.get("boss") == key]
+            for rd in rows:
+                for n, table in enumerate((rd.get("boss_waves") or {}).get(d) or []):
+                    need = sum(table.values())
+                    br = b["brood"]
+                    spots, ring = queen_mod.brood_spots(need, mid, gate.center, cands, br["ring"], br["ring_max"],
+                                                        br["min_player"], br["spacing"], lambda pool: pool[0])
+                    if len(spots) < need:
+                        errors.append(f"bosses: {key} {d} phase {n + 1}: only {len(spots)} of {need} brood spots fit "
+                                      f"around the arena's middle")
+                    worst.append(ring)
+    report.errors += errors
+    if not errors:
+        report.ok.append(f"bosses: {', '.join(balance.BOSSES)} built; gates {', '.join(rules)} around the "
+                         f"{data.room_name(arena)} ({len(arena_bars)} barricades); big-body field {valid} tiles joins all "
+                         f"{len(rooms_hit)} rooms; brood fits within {max(worst or [0]):g} tiles")
+
+
 def check_upgrades(report: Report) -> None:
     """Slice 21 (doc 05 §6, doc 10 §2, doc 11 §4.5, doc 12b §2): one Upgrade Machine, in the Kitchen; every weapon has
     3 upgrade rows whose damage steps follow base x UPGRADE_DAMAGE_MULTS rounded up (the Knife / Hammer rows are the
@@ -643,6 +728,9 @@ def required_looks() -> list[str]:
     looks.append("clue_note")
     looks.append("perk_station")
     looks.append("upgrade_machine")                       # slice 21
+    for key, rig in balance.BOSS_RIGS.items():            # slice 22
+        looks.extend(f"{rig['art']}_{part}" for part in ("abdomen", "head", "eyes", "leg", "egg"))
+    looks.append(balance.BROOD_EGG_LOOK)
     looks.extend(f"perk_{key}" for key in balance.PERK_ORDER)
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks
@@ -763,6 +851,14 @@ def check_rounds_report(report: Report, full: bool = False) -> list[str]:
             mark = ""
             if want is None:
                 mark = " (no doc value)"
+            elif rd.get("boss") in balance.BOSSES:            # a built boss: its HP pays like any creature's
+                b = balance.BOSSES[rd["boss"]]
+                coins += b["hp"][d] * balance.COINS_PER_HP * b["coin_mult"]
+                if abs(coins - want) > balance.EXPECTED_KILL_COINS_SLACK:
+                    mark = f" != doc 11 {want:g} (boss included)"
+                    bad.append(f"round {n} {d}: kill coins {coins:g} with the boss, doc 11 says {want:g}")
+                else:
+                    mark = " = doc 11 (boss included)"
             elif rd.get("boss"):
                 mark = f" (doc {want:g}: boss share {want - coins:g} comes with {rd['boss']})"
             elif abs(coins - want) > balance.EXPECTED_KILL_COINS_SLACK:
@@ -780,8 +876,9 @@ def check_rounds_report(report: Report, full: bool = False) -> list[str]:
     if bad:
         report.errors += [f"round report: {b}" for b in bad]
     else:
-        report.ok.append(f"round report: {len(rounds)} rounds x 2 difficulties expanded, kill coins match doc 11 §2 "
-                         "(boss shares pending)")
+        pending = [str(n) for n, rd in sorted(rounds.items()) if rd.get("boss") and rd["boss"] not in balance.BOSSES]
+        report.ok.append(f"round report: {len(rounds)} rounds x 2 difficulties expanded, kill coins match doc 11 §2"
+                         + (f" (boss share pending: round {', '.join(pending)})" if pending else ""))
     return lines
 
 

@@ -270,6 +270,10 @@ OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility
     "unreachable": (90, 90, 120),       #   not reachable (locked room)
 }
 OVERLAY_CHEST_COLORS = {"active": (255, 210, 80), "next": (140, 220, 140), "locked": (150, 150, 150)}   # `chest`
+OVERLAY_BOSS_COLORS = {"field": (90, 160, 255), "root": (255, 255, 255), "queen": (255, 110, 210),   # `boss` overlay
+                       "ring": (255, 170, 225), "keep": (120, 220, 255), "hug": (255, 120, 60), "web": (176, 92, 232),
+                       "bite": (255, 70, 70), "spot": (240, 230, 180), "egg": (255, 240, 200),
+                       "gate_open": (120, 230, 120), "gate_closed": (230, 110, 90), "lockin": (255, 220, 90)}
 OVERLAY_PERK_COLORS = {"buy": (255, 210, 80), "owned": (140, 220, 140), "poor": (230, 110, 90),   # `perks` overlay
                        "no_power": (150, 150, 150), "soon": (110, 110, 130), "open": (120, 200, 255)}
 OVERLAY_POWER_COLORS = {                # `power` overlay
@@ -1071,10 +1075,70 @@ WINDUP_FLASH_TIME = 0.08                # s the creature is drawn white when a w
 COLOR_CREATURE_DEAD_TINT = (110, 95, 90)    # multiplied into a dying creature as it collapses
 DEATH_TOPPLE = 35.0                     # degrees a dying creature tips over while it fades
 
+# Boss rigs (doc 12 B4; slice 22). Spider Queen "Brood Mother": the spider rig drawn big from queen_abdomen | head |
+# eyes | leg.svg (a huge pale see-through egg sac with eggs inside, a darker chevron head, more eyes, long hairy legs),
+# + its eggs (queen_egg.svg) wobbling inside the sac. Sizes in tiles, facing right = +x (like _SPIDER_RIG).
+BOSS_RIGS = {
+    "spider_queen": {
+        "rig": "queen", "art": "queen",
+        "abdomen": (3.1, 2.65), "abdomen_back": 1.15, "head": (1.55, 1.6), "head_forward": 0.95,
+        "eyes": (0.62, 1.02), "eyes_forward": 1.25, "leg": (2.55, 0.42),
+        "hips": ((0.65, 0.5), (0.3, 0.66), (-0.1, 0.66), (-0.48, 0.5)),
+        "leg_angles": (36.0, 72.0, 108.0, 144.0),
+        "step_swing": 14.0,
+        "stride": 2.6,                  # tiles walked per step cycle (ranged mode)
+        "stride_melee": 1.5,            # melee mode: a faster leg cycle (doc 12 B4)
+        "windup_rear": 0.3,             # bite wind-up: the head pulls back, fangs open
+        "strike_lunge": 0.55,           # bite: the head lunges
+        "web_tilt": 0.35,               # web wind-up: the abdomen tilts toward the player (moves forward)
+        "summon_rear": 0.28,            # summon: she rears up (head forward and up = drawn a bit bigger ahead)
+        "knock_lean": 4.0,
+        "death_curl": 52.0,
+        "eggs": ((0.55, 0.0), (0.06, 0.55), (0.06, -0.55), (-0.5, 0.27), (-0.5, -0.27), (-0.06, 0.0), (0.36, 0.5),
+                 (0.36, -0.5)),        # egg centers in the sac (forward, side), tiles
+        "egg": (0.52, 0.44),
+        "egg_wobble": 0.06,             # tiles the eggs shift
+        "egg_wobble_hz": 1.3,
+        "pulse": 0.12,                  # summon: the sac swells by this fraction, PULSE_HZ times a second
+        "pulse_hz": 2.5,
+        "pulse_steps": 3,               # pre-rendered sac sizes (summon pulse)
+        "deflate": 0.35,                # death: the sac shrinks by this fraction
+        "drop_height": 9.0,             # entrance: tiles above the floor she starts at (drawn that far up the screen)
+        "shadow": (3.8, 3.0),           # her floor shadow at full size (tiles)
+    },
+}
+COLOR_QUEEN_THREAD = (0xE8, 0xE0, 0xD0)  # the entrance thread
+QUEEN_THREAD_PX = 2
+QUEEN_SHADOW_ALPHA = 120                # 0-255 her floor shadow (entrance)
+QUEEN_SHADOW_STEPS = 8                  # pre-rendered shadow sizes
+COLOR_HP_LOCK = (0x9C, 0x9C, 0xA8)      # gray shimmer on hits that the HP lock / summon stops (doc 12 B4)
+HP_LOCK_FLASH_TIME = 0.2                # s the gray shimmer shows after such a hit
+QUEEN_SUMMON_GLOW = (3.2, (0x58, 0x50, 0x40))  # summon: pale glow radius (tiles) + color around the sac (additive)
+# Brood egg sacs on the floor (doc 12 B4): pale cream lumps that swell and burst (~1 s)
+BROOD_EGG_LOOK = "brood_egg_sac"
+BROOD_EGG_SIZE = 1.15                   # tiles across at full swell
+BROOD_EGG_GROW = (0.45, 1.15)           # scale from appearing to bursting
+BROOD_EGG_STEPS = 8                     # pre-rendered sizes
+BROOD_BURST_TIME = 0.35                 # s the burst shards fly
+BROOD_BURST_SHARDS = 8
+COLOR_BROOD_SHARD = (0xEE, 0xE4, 0xC6)
+# Boss health bar (doc 12 C1: top-center, the boss's name in the title font above it)
+BOSS_BAR_SIZE = (560, 16)               # px
+BOSS_BAR_Y = 62                         # px from the top to the bar's top
+FONT_SIZE_BOSS_NAME = 30
+COLOR_BOSS_BAR = (0xA8, 0x32, 0x3C)
+COLOR_BOSS_BAR_BG = (0x25, 0x1F, 0x22)
+COLOR_BOSS_BAR_TICK = (0xEF, 0xE4, 0xCC)
+COLOR_BOSS_BAR_LOCK = (0xC8, 0xC8, 0xD4)    # the NEXT phase line's tick: she can't drop below it yet (HP lock)
+COLOR_BOSS_NAME = (0xEF, 0xE4, 0xCC)
+BOSS_BAR_ALPHA = 220
+BOSS_BAR_TRAIL_TIME = 0.6               # s the lost-HP trail takes to catch up (look only)
+COLOR_BOSS_BAR_TRAIL = (0xE8, 0xC0, 0x88)
+
 # Enemy shots, Energy Shield, cobwebs, Max Ammo, slow wisps (doc 12 A5, B3, B5, B7; slice 13)
 COLOR_ENEMY_SHOT = (0xB0, 0x5C, 0xE8)   # enemy shots & splash: purple (doc 12 A5)
-ENEMY_SHOT_LOOK = {"bone": "skeleton_bone"}         # shot kind -> its look (assets/svg/<look>.svg)
-ENEMY_SHOT_SIZE = {"bone": (0.62, 0.24)}            # drawn length, thickness (tiles)
+ENEMY_SHOT_LOOK = {"bone": "skeleton_bone", "web": "queen_web"}   # shot kind -> its look (assets/svg/<look>.svg)
+ENEMY_SHOT_SIZE = {"bone": (0.62, 0.24), "web": (0.7, 0.7)}       # drawn length, thickness (tiles)
 ENEMY_SHOT_SPIN = 900.0                 # degrees / s a thrown bone spins
 ENEMY_SHOT_GLOW_RADIUS = 0.55           # tiles: purple glow around a flying shot (additive)
 HELD_GLOW_RADIUS = 0.5                  # tiles: purple glow of the bone in a winding-up Skeleton's hand
@@ -1361,7 +1425,8 @@ TRANSLUCENT_FLASH_TIME = 0.35   # s it shows at full opacity after taking damage
 # up and throw at where the player IS at the release (no leading). No melee; point-blank they keep shooting.
 SKELETON_PROJ_SPEED = 20.0      # tiles / s: fast, non-homing (a sideways strafe at walk speed dodges it at range)
 PROJ_MAX_DISTANCE = 20.0        # tiles a Skeleton / Splasher shot flies at most (passes over `+`)
-ENEMY_SHOT_RADIUS = {"bone": 0.18}   # collision radius per shot kind (tiles)
+ENEMY_SHOT_KINDS = ("bone", "web")   # Skeleton bone, Spider Queen web glob (slice 22)
+ENEMY_SHOT_RADIUS = {"bone": 0.18, "web": 0.32}   # collision radius per shot kind (tiles)
 ENEMY_SHOTS_MAX = 150           # enemy shots alive at once (the oldest goes first)
 RANGED_KEYS = ("skeleton",)     # creatures that shoot instead of striking (the Splasher joins in slice 29)
 
@@ -1633,6 +1698,48 @@ EXPECTED_KILL_COINS = {
     16: (4580, 7525), 17: (4785, 7378), 18: (7575, 11526), 19: (7600, 11371), 20: (10835, 14354),
 }
 EXPECTED_KILL_COINS_SLACK = 1.0     # coins: doc 11 rounds its numbers
+
+# ==================================================================================================
+# BOSSES  (doc 04 §9, §9.1; doc 02 §3 gates; doc 03 §4; doc 11 §1) — slice 22: the Round 10 Spider Queen
+# ==================================================================================================
+# Only BUILT bosses are listed: a round naming a boss that isn't here plays its stand-in (plan §2.6).
+# The arena is the room every Ballroom gate shares (from the map). Boss stats are fixed per difficulty (no
+# SCALING_TIERS); the brood uses the round's hidden scaling like any creature. Distances in tiles.
+BOSS_LOCKIN_DEPTH = 3.0         # the player's center this far past every gate, inside the arena: both gates slam
+BOSS_PHASE_INVULN = 2.0         # s invulnerable while a phase's summon runs (the entrance drop is phase 1's)
+BOSS_FIELD_CLEARANCE = 2        # big-body field: tiles whose Chebyshev distance to a blocked tile is >= this (3x3)
+BOSS_FIELD_ROOT_SEARCH = 6      # tiles around the player searched for the nearest clearance-valid root tile
+BOSS_DROP_DISTANCE = 10.0       # the entrance spot: this far from the player toward the arena's middle
+BOSS_DEATH_TIME = 1.6           # s: legs curl in, the sac deflates, she fades (then she is removed)
+BOSS_SEPARATION_SCALE = 0.15    # her share of the soft push apart from smaller creatures (she barely moves)
+BOSS_GATE_RETRY_LOG = 2.0       # s between "can't close the gate: something stands in it" log lines
+QUEEN_LOOKAHEAD = 1.5           # tiles past her edge she checks for walls before backing off / strafing
+BOSS_ENTER_DEPTH = 6.0          # `boss enter` (test tool): tiles past the open gate it puts you
+SPIDER_KEYS = ("spider", "web_spider", "translucent_spider")
+NO_SPIDERS_AFTER = 10           # doc 04 §9.1: the brood dies with its queen; rounds after this never name a spider
+BOSSES = {
+    "spider_queen": {
+        "hp": {"easy": 4000, "hard": 5000},
+        "damage_mult": {"easy": 1.0, "hard": 1.2},     # web shot / bite x this (doc 04 §9.1: Hard x1.2)
+        "speed": 1.2,                   # x PLAYER_SPEED (like the Web Spider: faster than walking, slower than sprint)
+        "hitbox": 2.5,                  # collision DIAMETER (art ~5 tiles with legs); fits the 3x3 field boxes
+        "kb_resist": 0.9,               # high knockback resistance (bosses are still pushed, doc 01 §6)
+        "coin_mult": 1.0,               # doc 11 §1: 4,000 HP x 0.5 = 2,000 coins on Easy
+        "armor_pierce": 0.0,            # plan §9 #6: bosses have no armor pierce
+        "phases": (1.0, 0.75, 0.5, 0.25),   # HP lines (fraction of max HP) where phases 1-4 start
+        "max_ammo_phase": 3,            # this phase's start drops one Max Ammo at her position
+        "web": {"damage": 3.0, "range": 10.0, "cooldown": 1.5, "windup": 0.45, "speed": 13.0, "max_dist": 13.0,
+                "slow": 0.30, "slow_time": 2.0},
+        "bite": {"damage": 6.0, "range": 1.3, "windup": 0.25, "cooldown": 0.9},
+        "keep": (6.0, 9.0),             # ranged mode: edge-to-edge distance she keeps from the player
+        "hug": 2.5,                     # closer than this (edge to edge) she bites even in ranged mode
+        "ranged_brood": 3,              # ranged mode while at least this many of her brood are alive
+        "strafe_flip": 2.2,             # s between strafe direction changes (also when a wall stops her)
+        "brood": {"ring": (3.0, 8.0), "ring_max": 12.0, "min_player": 5.0, "spacing": 2.0,
+                  "egg_time": 1.0, "egg_stagger": 0.08},
+        "land_at": 1.1,                 # s into the entrance drop she lands (small shake)
+    },
+}
 
 # ==================================================================================================
 # AUDIO  (doc 00 §16, doc 12 D4, plan Slice 10)
@@ -2221,7 +2328,8 @@ def load_checks():
     need(is_int(BAT_PACK_SIZE) and BAT_PACK_SIZE > 0, "BAT_PACK_SIZE must be a whole number > 0")
     need(is_num(BAT_PACK_GAP) and BAT_PACK_GAP >= 0, "BAT_PACK_GAP must be a number >= 0")
     for name in ("ENEMY_SHOT_LOOK", "ENEMY_SHOT_SIZE", "ENEMY_SHOT_RADIUS"):
-        need(isinstance(g.get(name), dict) and set(g[name]) == {"bone"}, f"{name} needs exactly the shot kinds: bone")
+        need(isinstance(g.get(name), dict) and set(g[name]) == set(ENEMY_SHOT_KINDS),
+             f"{name} needs exactly the shot kinds: {', '.join(ENEMY_SHOT_KINDS)}")
     need(isinstance(MAX_AMMO_SIZE, tuple) and len(MAX_AMMO_SIZE) == 2 and all(is_num(v) and v > 0 for v in MAX_AMMO_SIZE),
          "MAX_AMMO_SIZE must be (w, h) in tiles")
     need(isinstance(OVERLAY_CHEST_COLORS, dict) and set(OVERLAY_CHEST_COLORS) == {"active", "next", "locked"}
@@ -2454,6 +2562,7 @@ def load_checks():
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
          "ROUNDS not found (design/04-rounds-list.py, or rounds_list.py next to the exe)")
+    errors.extend(check_bosses())
     return errors
 
 
@@ -2708,4 +2817,115 @@ def check_weapons(table):
                     if not num(w.get(field), strict=True):
                         errors.append(f"{where}['{field}'] must be a number > 0 (the empty-battery hilt bash)")
         errors.extend(check_upgrades(key, w))
+    return errors
+
+
+def check_bosses():
+    """BOSSES (doc 04 §9.1), BOSS_RIGS and the "no spiders after round 10" rule. Returns error strings."""
+    errors = []
+
+    def need(cond, msg):
+        if not cond:
+            errors.append(msg)
+
+    def num(v, low=0.0, strict=True):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return ok and (v > low if strict else v >= low)
+
+    def whole(v, low):
+        return isinstance(v, int) and not isinstance(v, bool) and v >= low
+
+    g = globals()
+    for name in ("BOSS_LOCKIN_DEPTH", "BOSS_PHASE_INVULN", "BOSS_DROP_DISTANCE", "BOSS_DEATH_TIME",
+                 "BOSS_GATE_RETRY_LOG", "HP_LOCK_FLASH_TIME", "BROOD_EGG_SIZE", "BROOD_BURST_TIME",
+                 "BOSS_BAR_TRAIL_TIME"):
+        need(num(g.get(name)), f"{name} must be a number > 0")
+    need(num(BOSS_SEPARATION_SCALE, strict=False) and BOSS_SEPARATION_SCALE <= 1, "BOSS_SEPARATION_SCALE must be 0..1")
+    for name in ("BOSS_FIELD_CLEARANCE", "BOSS_FIELD_ROOT_SEARCH", "NO_SPIDERS_AFTER", "QUEEN_THREAD_PX",
+                 "QUEEN_SHADOW_STEPS", "BROOD_EGG_STEPS", "BROOD_BURST_SHARDS", "FONT_SIZE_BOSS_NAME", "BOSS_BAR_Y"):
+        need(whole(g.get(name), 1), f"{name} must be a whole number >= 1")
+    for name in ("QUEEN_SHADOW_ALPHA", "BOSS_BAR_ALPHA"):
+        need(whole(g.get(name), 0) and g[name] <= 255, f"{name} must be a whole number 0-255")
+    need(isinstance(BOSS_BAR_SIZE, tuple) and len(BOSS_BAR_SIZE) == 2 and all(whole(c, 1) for c in BOSS_BAR_SIZE),
+         "BOSS_BAR_SIZE must be (w, h) px")
+    need(isinstance(BROOD_EGG_GROW, tuple) and len(BROOD_EGG_GROW) == 2 and all(num(c) for c in BROOD_EGG_GROW),
+         "BROOD_EGG_GROW must be (start scale, burst scale)")
+    need(isinstance(QUEEN_SUMMON_GLOW, tuple) and len(QUEEN_SUMMON_GLOW) == 2 and num(QUEEN_SUMMON_GLOW[0]),
+         "QUEEN_SUMMON_GLOW must be (radius tiles, (r, g, b))")
+    need(isinstance(SPIDER_KEYS, tuple) and all(k in ENEMIES for k in SPIDER_KEYS), "SPIDER_KEYS must be creature keys")
+    if not isinstance(BOSSES, dict):
+        return errors + ["BOSSES must be a dict of boss key -> stats"]
+    fields = {"hp", "damage_mult", "speed", "hitbox", "kb_resist", "coin_mult", "armor_pierce", "phases",
+              "max_ammo_phase", "web", "bite", "keep", "hug", "ranged_brood", "strafe_flip", "brood", "land_at"}
+    for key, b in BOSSES.items():
+        where = f"BOSSES[{key!r}]"
+        need(key in ROUND_BOSSES, f"{where}: not one of ROUND_BOSSES")
+        if not (isinstance(b, dict) and set(b) == fields):
+            errors.append(f"{where} needs exactly: {', '.join(sorted(fields))}")
+            continue
+        for f in ("hp", "damage_mult"):
+            need(isinstance(b[f], dict) and set(b[f]) == {"easy", "hard"} and all(num(v) for v in b[f].values()),
+                 f"{where}[{f!r}] must be easy / hard numbers > 0")
+        for f in ("speed", "hitbox", "hug", "strafe_flip", "land_at"):
+            need(num(b[f]), f"{where}[{f!r}] must be a number > 0")
+        need(num(b["hitbox"]) and b["hitbox"] <= 2 * BOSS_FIELD_CLEARANCE - 1,
+             f"{where}: hitbox must fit the big-body field's free box (<= {2 * BOSS_FIELD_CLEARANCE - 1} tiles)")
+        need(num(b["land_at"]) and b["land_at"] < BOSS_PHASE_INVULN, f"{where}: land_at must be < BOSS_PHASE_INVULN")
+        for f in ("kb_resist", "armor_pierce"):
+            need(num(b[f], strict=False) and b[f] <= 1, f"{where}[{f!r}] must be 0..1")
+        need(num(b["coin_mult"], strict=False), f"{where}['coin_mult'] must be a number >= 0")
+        ph = b["phases"]
+        need(isinstance(ph, tuple) and len(ph) >= 1 and ph[0] == 1.0 and all(num(v) for v in ph)
+             and all(ph[i] > ph[i + 1] for i in range(len(ph) - 1)),
+             f"{where}['phases'] must start at 1.0 and go down (HP fractions > 0)")
+        need(whole(b["max_ammo_phase"], 1) and isinstance(ph, tuple) and b["max_ammo_phase"] <= len(ph),
+             f"{where}['max_ammo_phase'] must be a phase number")
+        web, bite = b["web"], b["bite"]
+        web_fields = {"damage", "range", "cooldown", "windup", "speed", "max_dist", "slow", "slow_time"}
+        need(isinstance(web, dict) and set(web) == web_fields and all(num(v) for v in web.values()) and web["slow"] <= 1,
+             f"{where}['web'] needs {', '.join(sorted(web_fields))} (numbers > 0, slow up to 1)")
+        need(isinstance(bite, dict) and set(bite) == {"damage", "range", "windup", "cooldown"}
+             and all(num(v) for v in bite.values()), f"{where}['bite'] needs damage, range, windup, cooldown (> 0)")
+        k = b["keep"]
+        need(isinstance(k, tuple) and len(k) == 2 and all(num(v) for v in k) and k[0] < k[1],
+             f"{where}['keep'] must be (near, far) tiles, near < far")
+        need(whole(b["ranged_brood"], 0), f"{where}['ranged_brood'] must be a whole number >= 0")
+        br = b["brood"]
+        br_fields = {"ring", "ring_max", "min_player", "spacing", "egg_time", "egg_stagger"}
+        if not (isinstance(br, dict) and set(br) == br_fields):
+            errors.append(f"{where}['brood'] needs {', '.join(sorted(br_fields))}")
+            continue
+        r = br["ring"]
+        need(isinstance(r, tuple) and len(r) == 2 and all(num(v) for v in r) and r[0] < r[1] <= br["ring_max"],
+             f"{where}['brood']['ring'] must be (near, far) with far <= ring_max")
+        for f in ("min_player", "spacing", "egg_time"):
+            need(num(br[f]), f"{where}['brood'][{f!r}] must be a number > 0")
+        need(num(br["egg_stagger"], strict=False), f"{where}['brood']['egg_stagger'] must be a number >= 0")
+    rigs = g.get("BOSS_RIGS")
+    need(isinstance(rigs, dict) and all(k in BOSSES for k in rigs), "BOSS_RIGS keys must be BOSSES keys")
+    for key, rig in (rigs.items() if isinstance(rigs, dict) else ()):
+        for f in ("abdomen", "head", "eyes", "leg", "egg", "shadow"):
+            need(isinstance(rig.get(f), tuple) and len(rig[f]) == 2 and all(num(c) for c in rig[f]),
+                 f"BOSS_RIGS[{key!r}][{f!r}] must be (length, width) > 0 in tiles")
+        need(isinstance(rig.get("hips"), tuple) and len(rig["hips"]) == 4, f"BOSS_RIGS[{key!r}]['hips'] must be 4 points")
+        need(isinstance(rig.get("leg_angles"), tuple) and len(rig["leg_angles"]) == 4,
+             f"BOSS_RIGS[{key!r}]['leg_angles'] must be 4 degrees")
+        need(whole(rig.get("pulse_steps"), 1), f"BOSS_RIGS[{key!r}]['pulse_steps'] must be a whole number >= 1")
+        for f in ("stride", "stride_melee", "drop_height"):
+            need(num(rig.get(f)), f"BOSS_RIGS[{key!r}][{f!r}] must be a number > 0")
+    rounds = g.get("ROUNDS")
+    if isinstance(rounds, dict):
+        for n in sorted(k for k in rounds if isinstance(k, int)):
+            rd = rounds[n]
+            if n <= NO_SPIDERS_AFTER or not isinstance(rd, dict):
+                continue
+            tables = []
+            for f in ("counts", "custom_waves", "boss_waves"):
+                v = rd.get(f)
+                if isinstance(v, dict):
+                    for d in v.values():
+                        tables += d if isinstance(d, list) else [d]
+            bad = sorted({k for t in tables if isinstance(t, dict) for k, c in t.items() if k in SPIDER_KEYS and c})
+            need(not bad, f"round {n}: spiders never spawn after round {NO_SPIDERS_AFTER} (doc 04 §9.1), "
+                          f"but it names {', '.join(bad)} (use baby_zombie)")
     return errors

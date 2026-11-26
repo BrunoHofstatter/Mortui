@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="70" height="70" viewBox="0 0 70 70">
+  <!-- The Spider Queen's web shot (doc 12 B4): a purple glob (enemy shot, doc 12 A5) wrapped in white strands. -->
+  <defs>
+    <radialGradient id="gl" cx="40%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#e2b8ff"/>
+      <stop offset="60%" stop-color="#b05ce8"/>
+      <stop offset="100%" stop-color="#6a2a9a"/>
+    </radialGradient>
+  </defs>
+  <circle cx="35" cy="35" r="26" fill="url(#gl)" stroke="#2a1430" stroke-width="3"/>
+  <path d="M12 26 C26 32 44 32 58 24 M10 42 C26 38 44 40 60 46 M28 10 C32 26 32 44 26 60 M44 10 C40 26 40 44 46 60" fill="none" stroke="#f4eef8" stroke-width="2.4" opacity="0.85"/>
+  <ellipse cx="27" cy="25" rx="7" ry="4.5" fill="#ffffff" opacity="0.6"/>
+</svg>

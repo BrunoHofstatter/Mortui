@@ -243,7 +243,10 @@ def _centered(img: pygame.Surface, cam, wx: float, wy: float) -> tuple[int, int]
 # renderer adds its purple glow at pose["held_at"]).
 # ==================================================================================================
 def make_rig(assets, key: str):
-    """The rig class a CREATURE_RIGS row asks for: "spider" -> SpiderRig, "bat" -> BatRig, else the limb rig."""
+    """The rig class a CREATURE_RIGS row asks for: "spider" -> SpiderRig, "bat" -> BatRig, else the limb rig. A boss
+    key (BOSS_RIGS, slice 22) -> QueenRig."""
+    if key in balance.BOSS_RIGS:
+        return QueenRig(assets, key)
     kind = balance.CREATURE_RIGS[key].get("rig")
     if kind == "spider":
         return SpiderRig(assets, key)
@@ -711,3 +714,217 @@ class BatRig:
 
 def _topleft(img: pygame.Surface, pos: tuple[float, float]) -> tuple[int, int]:
     return round(pos[0]) - img.get_width() // 2, round(pos[1]) - img.get_height() // 2
+
+
+# ==================================================================================================
+# Spider Queen rig (doc 12 B4 "Brood Mother"): the spider rig drawn big from BOSS_RIGS[key] (queen_abdomen | head | eyes
+# | leg.svg) + her eggs (queen_egg.svg) wobbling inside the see-through sac. Everything rotated at load (RIG_ANGLE_STEP),
+# the sac also at a few sizes (summon pulse, death deflate); white (hit) and gray (HP lock) copies of the normal size.
+#   drop     the entrance: drawn drop_height tiles up the screen, coming down on a thread; her shadow grows on the floor
+#   summon   rears up (head forward), the sac pulses, the eggs shift; a pale glow (the renderer draws it, pose["summon"])
+#   windup   web: the sac tilts toward the player (moves forward) + white flash / orange glow; bite: the head pulls back
+#   attack   bite: the head lunges; web: the sac springs back
+#   walk     legs step in two sets; melee mode: a faster leg cycle (stride_melee)
+#   hit      white flash; a hit the HP lock or the summon stopped: the GRAY shimmer instead (doc 12 B4)
+#   dying    legs curl in, the sac deflates, darkens and fades over BOSS_DEATH_TIME
+# ==================================================================================================
+class QueenRig:
+    NAMES = ("BOSS_RIGS", "RIG_ANGLE_STEP", "TILE_PX", "SVG_SCALE", "COLOR_HP_LOCK", "QUEEN_SHADOW_ALPHA",
+             "QUEEN_SHADOW_STEPS", "COLOR_QUEEN_THREAD", "QUEEN_THREAD_PX", "SCREEN_H")
+
+    def __init__(self, assets, key: str):
+        self.assets = assets
+        self.key = key
+        self.load()
+
+    def load(self) -> None:
+        px = balance.TILE_PX
+        spec = balance.BOSS_RIGS[self.key]
+        art = spec["art"]
+
+        def img(look, size, k=1.0):
+            return self.assets.image(look, (max(1, round(size[0] * px * k)), max(1, round(size[1] * px * k))))
+
+        steps = max(1, spec["pulse_steps"])
+        self.scales = [1.0] + [1.0 + spec["pulse"] * i / max(1, steps - 1) for i in range(1, steps)]
+        self.scales += [1.0 - spec["deflate"] * i / 2 for i in (1, 2)]
+        base = {"head": img(f"{art}_head", spec["head"]), "eyes": img(f"{art}_eyes", spec["eyes"]),
+                "leg_r": img(f"{art}_leg", spec["leg"]), "egg": img(f"{art}_egg", spec["egg"])}
+        base["leg_l"] = pygame.transform.flip(base["leg_r"], False, True)
+        sacs = [img(f"{art}_abdomen", spec["abdomen"], k) for k in self.scales]
+        self.step = balance.RIG_ANGLE_STEP
+        self.n_angles = 360 // self.step
+        self.cache: dict[tuple, pygame.Surface] = {}
+        gray = balance.COLOR_HP_LOCK
+        for ai in range(self.n_angles):
+            angle = -ai * self.step
+            for name, im in base.items():
+                self._put(name, ai, im, angle, gray)
+            for si, im in enumerate(sacs):
+                if si == 0:
+                    self._put(("abdomen", 0), ai, im, angle, gray)
+                else:
+                    self.cache[(("abdomen", si), ai, 0)] = pygame.transform.rotate(im, angle).convert_alpha()
+        # floor shadow (entrance) at QUEEN_SHADOW_STEPS sizes, the thread
+        sw, sh = spec["shadow"]
+        self.shadows = []
+        for i in range(1, balance.QUEEN_SHADOW_STEPS + 1):
+            k = i / balance.QUEEN_SHADOW_STEPS
+            w, h = max(2, round(sw * px * k)), max(2, round(sh * px * k))
+            s = pygame.Surface((w, h), pygame.SRCALPHA)
+            pygame.draw.ellipse(s, (0, 0, 0, balance.QUEEN_SHADOW_ALPHA), s.get_rect())
+            self.shadows.append(s.convert_alpha())
+        th = round(spec["drop_height"] * px + balance.SCREEN_H)
+        self.thread = pygame.Surface((balance.QUEEN_THREAD_PX, th), pygame.SRCALPHA)
+        self.thread.fill((*balance.COLOR_QUEEN_THREAD, 200))
+        self.thread = self.thread.convert_alpha()
+        reach = max(math.hypot(hx, hy) for hx, hy in spec["hips"]) + spec["leg"][0] + spec["strike_lunge"]
+        reach = max(reach, spec["abdomen_back"] + spec["abdomen"][0] * max(self.scales) / 2 + spec["web_tilt"],
+                    spec["head_forward"] + spec["head"][0] + spec["summon_rear"])
+        side = max(4, int(math.ceil(reach * 2 * px)) + 6)
+        self.scratch = pygame.Surface((side, side), pygame.SRCALPHA)
+
+    def _put(self, name, ai: int, im: pygame.Surface, angle: float, gray) -> None:
+        surf = pygame.transform.rotate(im, angle).convert_alpha()
+        white = surf.copy()
+        white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
+        dim = surf.copy()
+        dim.fill((*gray, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        dim.fill((gray[0] // 3, gray[1] // 3, gray[2] // 3, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        self.cache[(name, ai, 0)] = surf
+        self.cache[(name, ai, 1)] = white
+        self.cache[(name, ai, 2)] = dim
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(n in changed for n in self.NAMES):
+            self.load()
+
+    def cached(self) -> int:
+        return len(self.cache)
+
+    def _img(self, name, angle_deg: float, tint: int) -> pygame.Surface:
+        ai = round(angle_deg / self.step) % self.n_angles
+        return self.cache.get((name, ai, tint)) or self.cache[(name, ai, 0)]
+
+    def pose(self, c, now: float) -> dict:
+        """The pose for this frame (tiles, degrees). Pure numbers."""
+        spec = balance.BOSS_RIGS[self.key]
+        state = c.anim or c.state
+        forced = c.anim is not None
+        melee = getattr(c, "mode", "") == "melee"
+        stride = spec["stride_melee"] if melee else spec["stride"]
+        phase = (now * c.speed if forced else c.stride) / stride * 2 * math.pi
+        swing = math.sin(phase) * spec["step_swing"] if state == "walk" else 0.0
+        head = spec["head_forward"]
+        sac_shift = 0.0
+        sac = 0                                       # index into self.scales
+        glow, white, summon, height = 0.0, False, 0.0, 0.0
+        kind = getattr(c, "attack_kind", None) or "bite"
+        if state == "windup":
+            windup = c.windup_time(kind) if hasattr(c, "windup_time") else c.stats["windup"]
+            since = (now % windup) if forced else now - (c.windup_start if c.windup_start is not None else now)
+            k = min(1.0, max(0.0, since / windup))
+            if kind == "web":
+                sac_shift = spec["web_tilt"] * k
+            else:
+                head -= spec["windup_rear"] * k
+            glow = k
+            white = since < balance.WINDUP_FLASH_TIME
+        elif state == "attack":
+            t = (now % balance.ATTACK_STRIKE_TIME) if forced else c.state_time
+            s = math.sin(math.pi * min(1.0, t / balance.ATTACK_STRIKE_TIME))
+            if kind == "web":
+                sac_shift = spec["web_tilt"] * (1.0 - min(1.0, t / balance.ATTACK_STRIKE_TIME))
+            else:
+                head += spec["strike_lunge"] * s
+        elif state == "summon":
+            t = (now % balance.BOSS_PHASE_INVULN) if forced else c.state_time
+            k = min(1.0, t / 0.3)
+            head += spec["summon_rear"] * k
+            beat = 0.5 + 0.5 * math.sin(2 * math.pi * spec["pulse_hz"] * t)
+            steps = max(1, spec["pulse_steps"])
+            sac = min(steps - 1, round(beat * (steps - 1)))
+            summon = 1.0 - min(1.0, t / balance.BOSS_PHASE_INVULN) * 0.5
+        elif state == "drop":
+            t = (now % balance.BOSS_PHASE_INVULN) if forced else c.state_time
+            land = c.bstats["land_at"] if hasattr(c, "bstats") else balance.BOSS_PHASE_INVULN / 2
+            k = min(1.0, t / land)
+            height = spec["drop_height"] * (1.0 - k * k)
+        curl, topple, alpha = 0.0, 0.0, 255
+        dying = state == "dying"
+        if dying:
+            span = balance.BOSS_DEATH_TIME
+            t = (now % span) if forced else c.state_time
+            k = min(1.0, t / span)
+            curl = spec["death_curl"] * k
+            topple = balance.DEATH_TOPPLE * 0.3 * k
+            alpha = round(255 * (1 - k))
+            sac = len(self.scales) - (1 if k > 0.5 else 2)
+        tint = 0
+        hurt = state == "hurt" and forced and (now % (2 * balance.CREATURE_HIT_FLASH)) < balance.CREATURE_HIT_FLASH
+        if not dying and 0 <= now - getattr(c, "locked_at", -1e9) < balance.HP_LOCK_FLASH_TIME:
+            tint = 2
+        elif not dying and (white or hurt or 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH):
+            tint = 1
+        lean = 0.0
+        kb = math.hypot(c.kbx, c.kby) / balance.CREATURE_KNOCKBACK_DECAY
+        if kb > 0 and not c.dead:
+            side = math.cos(c.facing) * c.kby - math.sin(c.facing) * c.kbx
+            lean = spec["knock_lean"] * min(1.0, kb) * (1 if side >= 0 else -1)
+        return {"facing": math.degrees(c.facing), "body": math.degrees(c.facing) + swing * 0.2 + lean + topple,
+                "swing": swing, "head": head, "sac": sac, "sac_shift": sac_shift, "curl": curl, "tint": tint,
+                "white": tint == 1, "glow": glow, "dying": dying, "alpha": alpha, "held_at": None,
+                "translucent": False, "summon": summon, "height": height, "now": now}
+
+    def blits(self, c, pose: dict, to_screen) -> list:
+        spec = balance.BOSS_RIGS[self.key]
+        body = math.radians(pose["body"])
+        tint = pose["tint"]
+        h = pose["height"]
+        x, y = c.x, c.y - h                           # in the air: drawn further up the screen
+        out = []
+        if h > 0:
+            px = balance.TILE_PX
+            k = 1.0 - h / spec["drop_height"]
+            sh = self.shadows[max(0, min(len(self.shadows) - 1, round(k * (len(self.shadows) - 1))))]
+            out.append((sh, _topleft(sh, to_screen(c.x, c.y))))
+            bx, by = to_screen(x, y)
+            out.append((self.thread, (round(bx) - self.thread.get_width() // 2,
+                                      round(by) - self.thread.get_height() + round(spec["head"][1] * px / 4))))
+        leg_len = spec["leg"][0]
+        for side, name in ((1, "leg_r"), (-1, "leg_l")):
+            for i, ((hx, hy), base) in enumerate(zip(spec["hips"], spec["leg_angles"])):
+                alt = 1 if (i + (side > 0)) % 2 else -1
+                fold = pose["curl"] * (1 if i < 2 else -1)
+                ang = body + math.radians(base + pose["swing"] * alt + fold) * side
+                hip = _rot((hx, hy * side), body)
+                cx = x + hip[0] + math.cos(ang) * leg_len / 2
+                cy = y + hip[1] + math.sin(ang) * leg_len / 2
+                img = self._img(name, math.degrees(ang), tint)
+                out.append((img, _topleft(img, to_screen(cx, cy))))
+        ab_local = (-spec["abdomen_back"] + pose["sac_shift"], 0.0)
+        ab = _rot(ab_local, body)
+        sac_tint = tint if pose["sac"] == 0 else 0
+        img = self._img(("abdomen", pose["sac"]), pose["body"], sac_tint)
+        out.append((img, _topleft(img, to_screen(x + ab[0], y + ab[1]))))
+        wob = spec["egg_wobble"] * (3.0 if pose["summon"] else 1.0)
+        k = self.scales[pose["sac"]]
+        t = pose["now"]
+        for i, (ex, ey) in enumerate(spec["eggs"]):
+            ox = wob * math.sin(2 * math.pi * spec["egg_wobble_hz"] * t + i * 1.7)
+            oy = wob * math.cos(2 * math.pi * spec["egg_wobble_hz"] * t + i * 2.3)
+            e = _rot((ab_local[0] + (ex + ox) * k, (ey + oy) * k), body)
+            img = self._img("egg", pose["body"] + i * 40, tint)
+            out.append((img, _topleft(img, to_screen(x + e[0], y + e[1]))))
+        hd = _rot((pose["head"], 0.0), body)
+        img = self._img("head", pose["body"], tint)
+        out.append((img, _topleft(img, to_screen(x + hd[0], y + hd[1]))))
+        out.extend(self.overlay_blits(c, pose, to_screen))
+        return out
+
+    def overlay_blits(self, c, pose: dict, to_screen) -> list:
+        spec = balance.BOSS_RIGS[self.key]
+        body = math.radians(pose["body"])
+        ey = _rot((pose["head"] - spec["head_forward"] + spec["eyes_forward"], 0.0), body)
+        img = self._img("eyes", pose["body"], pose["tint"])
+        return [(img, _topleft(img, to_screen(c.x + ey[0], c.y - pose["height"] + ey[1])))]

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="250" height="215" viewBox="0 0 250 215">
+  <!-- Spider Queen egg-sac abdomen from above (doc 12 B4): huge, pale, see-through, veined; the eggs are drawn
+       on top by the rig (queen_egg). Facing right (+x); the narrow waist at the right joins the head. -->
+  <defs>
+    <radialGradient id="sac" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#fbf4e2" stop-opacity="0.82"/>
+      <stop offset="70%" stop-color="#e6d6b0" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#b89a68" stop-opacity="0.85"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="118" cy="107" rx="112" ry="100" fill="url(#sac)" stroke="#1b1216" stroke-width="6"/>
+  <ellipse cx="118" cy="107" rx="94" ry="82" fill="none" stroke="#a88a5a" stroke-width="3" opacity="0.6"/>
+  <path d="M40 70 C70 92 92 96 118 107 C144 118 170 120 206 104" fill="none" stroke="#a07a48" stroke-width="2.5" opacity="0.55"/>
+  <path d="M46 150 C78 128 98 120 118 107 C142 92 168 82 200 86" fill="none" stroke="#a07a48" stroke-width="2.5" opacity="0.55"/>
+  <path d="M118 12 C112 50 114 80 118 107 C122 134 120 166 116 202" fill="none" stroke="#a07a48" stroke-width="2" opacity="0.45"/>
+  <path d="M212 88 L246 100 L246 114 L212 126 Z" fill="#5a3a1e" stroke="#1b1216" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="92" cy="62" rx="34" ry="16" fill="#ffffff" opacity="0.35"/>
+</svg>

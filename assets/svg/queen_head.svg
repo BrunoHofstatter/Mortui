@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="125" height="130" viewBox="0 0 125 130">
+  <!-- Spider Queen head (doc 12 B4): darker than the brood, chevron marks, big pale fangs at the front. Facing right. -->
+  <defs>
+    <radialGradient id="hd" cx="45%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#6a4426"/>
+      <stop offset="100%" stop-color="#2c1a0e"/>
+    </radialGradient>
+  </defs>
+  <path d="M96 40 C112 30 122 36 121 48 C116 46 108 48 100 54 Z" fill="#e6dac0" stroke="#1b1216" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M96 90 C112 100 122 94 121 82 C116 84 108 82 100 76 Z" fill="#e6dac0" stroke="#1b1216" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="56" cy="65" rx="52" ry="58" fill="url(#hd)" stroke="#1b1216" stroke-width="6"/>
+  <path d="M96 65 L70 36 L62 45 L80 65 L62 85 L70 94 Z" fill="#c89a58"/>
+  <path d="M64 65 L40 30 L31 40 L48 65 L31 90 L40 100 Z" fill="#c89a58" opacity="0.8"/>
+  <path d="M30 65 L14 44 L8 52 L18 65 L8 78 L14 86 Z" fill="#c89a58" opacity="0.6"/>
+</svg>

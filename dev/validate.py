@@ -66,6 +66,7 @@ def main() -> int:
     checks.check_chests(report)
     checks.check_perks(report)
     checks.check_upgrades(report)
+    checks.check_bosses(report)
     checks.check_power(report)
     checks.check_clues(report)
     round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])

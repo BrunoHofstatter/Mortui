@@ -18,7 +18,12 @@ simulation uses a fake one), so the same rules run in the game, in scenarios and
 Round flow:  grace (ROUND_START_DELAY) -> waves -> everything spawned AND nothing alive (closets included)
 -> break (ROUND_BREAK_TIME) -> the next round ... round 20 cleared = victory (stand-in boss, plan §2.6).
 A wave starts on its timer (wave_interval after the previous one STARTED) or early (everything before it
-spawned, nothing held back, alive <= WAVE_EARLY_THRESHOLD: after WAVE_EARLY_DELAY). Every start and every
+spawned, nothing held back, alive <= WAVE_EARLY_THRESHOLD: after WAVE_EARLY_DELAY).
+Slice 22, BOSS MODE (a round whose boss is built, balance.BOSSES): no timers. Wave n starts when the boss fight
+releases it (`boss_release`: phase n started, systems/boss.py); `allowed_rooms` limits the barricades (the arena's,
+doc 04 §9); the alive cap counts only normal creatures (`env.cap_count`: the brood and the boss ignore MAX_ALIVE);
+when the boss dies, waves of phases that never started are dropped (`boss_dead`). The round still ends only when
+everything is dead, the boss and her brood included. Every start and every
 release of held-back creatures waits for a current flow field (walking distances, doc 04 §3.1).
 Each planned creature is an Entry: planned -> queued (dealt to a barricade) [-> held (over the alive cap) ->
 queued again] -> closet -> alive (out) -> dead; `endround` marks the rest skipped.
@@ -92,6 +97,9 @@ class Director:
         self.coins_at_begin = 0.0
         self.history: list[dict] = []        # one summary per finished round
         self._unreachable_logged = False
+        self.boss_mode = False               # slice 22: the round's boss is built (its phases start the waves)
+        self.boss_due = 0                    # waves released by the boss fight (phase n started -> n)
+        self.allowed_rooms: set | None = None    # boss fight: only these rooms' barricades spawn
 
     # ---- what other code reads -------------------------------------------------------------------
     def cap(self) -> int:
@@ -125,6 +133,8 @@ class Director:
         """(seconds, how) until the next wave of this round starts, or None."""
         if self.phase != "waves" or self.next_wave >= len(self.waves):
             return None
+        if self.boss_mode:
+            return (0.0, f"boss phase {self.next_wave + 1}") if self.boss_due > self.next_wave else None
         if self.waiting:
             return 0.0, f"waiting for the {self.waiting}"
         t = self.wave_started + self.interval - self.clock
@@ -179,6 +189,9 @@ class Director:
         self.waiting = ""
         self.last_spawn.clear()
         self.last_choice = []
+        self.boss_mode = bool(row.get("boss")) and row["boss"] in balance.BOSSES
+        self.boss_due = 0
+        self.allowed_rooms = None
         self.phase = phase
         self.timer_end = self.clock + delay
         env.emit("round", f"round {n} ({self.difficulty}, tier {self.tier}: hp x{self.hp_mult:g}, dmg x{self.dmg_mult:g}): "
@@ -188,7 +201,7 @@ class Director:
                  what="round_start", round=n)
         notes = []
         self.last_pack.clear()
-        if row.get("boss"):
+        if row.get("boss") and not self.boss_mode:
             notes.append(f"stand-in boss: {row['boss']} isn't built, its round plays {len(self.waves)} normal waves "
                          f"every {self.interval:g} s" + (" and clearing it wins" if row["boss"] == rp.BLOB else ""))
         if owners:
@@ -238,6 +251,29 @@ class Director:
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
 
+    # ---- boss mode (slice 22, systems/boss.py) ---------------------------------------------------
+    def boss_release(self, env, n: int, skip_before: bool = False) -> None:
+        """The boss's phase n started: wave n may start now (it still waits for a current field). skip_before
+        (`boss phase <n>`): waves before n that haven't started are dropped."""
+        if skip_before:
+            for i in range(self.next_wave, min(n - 1, len(self.waves))):
+                for e in self.waves[i]:
+                    if e.status == "planned":
+                        self._set(env, e, "skipped", f"boss phase {i + 1} skipped")
+            self.next_wave = max(self.next_wave, min(n - 1, len(self.waves)))
+        self.boss_due = max(self.boss_due, n)
+
+    def boss_dead(self, env) -> int:
+        """The boss died: the waves of phases that never started are dropped. Returns how many creatures."""
+        n = 0
+        for i in range(self.next_wave, len(self.waves)):
+            for e in self.waves[i]:
+                if e.status == "planned":
+                    self._set(env, e, "skipped", "the boss died before this phase")
+                    n += 1
+        self.next_wave = max(self.next_wave, len(self.waves))
+        return n
+
     # ---- per step --------------------------------------------------------------------------------
     def update(self, env, dt: float) -> None:
         if self.paused or self.phase in ("off", "won"):
@@ -265,7 +301,11 @@ class Director:
         if i >= len(self.waves):
             return
         why = ""
-        if self.force_wave:
+        if self.boss_mode:
+            if self.boss_due <= i:
+                return                       # its boss phase hasn't started
+            why = f"boss phase {i + 1}"
+        elif self.force_wave:
             why = "nextwave"
         elif i == 0:
             why = "round start"
@@ -299,7 +339,12 @@ class Director:
         """Pick the barricades (doc 04 §3.1-§3.2) and deal the creatures into their queues (§3.3)."""
         if not entries:
             return
-        cands, fallback = rp.eligible(env.barricade_dists(), balance.SPAWN_PATH_RADIUS, balance.SPAWN_FALLBACK_COUNT)
+        dists = env.barricade_dists()
+        if self.allowed_rooms:
+            room_of = getattr(env, "barricade_room", None)
+            if room_of is not None:
+                dists = [d for d in dists if room_of(d[0]) in self.allowed_rooms]
+        cands, fallback = rp.eligible(dists, balance.SPAWN_PATH_RADIUS, balance.SPAWN_FALLBACK_COUNT)
         if not cands:
             for e in entries:
                 self._hold(env, e, "no reachable barricade")
@@ -351,7 +396,7 @@ class Director:
         """Held-back creatures are dealt again (from the barricades near the player NOW) when the cap has room."""
         if not self.held:
             return
-        room = self.cap() - env.alive_count() - self.queued()
+        room = self.cap() - _cap_count(env) - self.queued()
         if room <= 0 or not env.field_ready():
             return
         batch = [self.held.popleft() for _ in range(min(room, len(self.held)))]
@@ -361,7 +406,7 @@ class Director:
         if not self.queues:
             return
         cap = self.cap()
-        alive = env.alive_count()
+        alive = _cap_count(env)
         for bid in sorted(self.queues):
             q = self.queues[bid]
             while q:
@@ -457,7 +502,16 @@ class Director:
         info["creatures"] = " · ".join(f"{s} {c[s]}" for s in STATUSES if c[s] or s in ("planned", "dead")) + \
             f" / {len(self.entries)}"
         info["cap"] = f"{self.cap()}" + (" (maxalive)" if self.max_alive_override is not None else "")
+        if self.boss_mode:
+            info["boss"] = (f"{(self.row or {}).get('boss')}: waves released {self.boss_due}/{len(self.waves)}"
+                            + (f" · only {', '.join(sorted(self.allowed_rooms))}" if self.allowed_rooms else ""))
         return info
+
+
+def _cap_count(env) -> int:
+    """Creatures the alive cap counts: the boss and her brood don't (doc 04 §9.1)."""
+    fn = getattr(env, "cap_count", None)
+    return fn() if fn is not None else env.alive_count()
 
 
 def _table(entries: list[Entry]) -> dict[str, int]:
@@ -489,7 +543,13 @@ def plan_lines(n: int, difficulty: str) -> list[str]:
     lines = [head]
     for i, w in enumerate(waves):
         lines.append(f"  w{i + 1} ({sum(w.values())}): {rp.describe_wave(w)}")
-    if rd.get("boss"):
+    if rd.get("boss") in balance.BOSSES:
+        b = balance.BOSSES[rd["boss"]]
+        bw = (rd.get("boss_waves") or {}).get(difficulty) or []
+        lines.append(f"  boss {rd['boss']}: {b['hp'][difficulty]:g} HP, phases at "
+                     + " / ".join(f"{f * 100:g}%" for f in b["phases"]) + "; each phase starts its wave above + brood "
+                     + " | ".join(rp.describe_wave(t) for t in bw))
+    elif rd.get("boss"):
         lines.append(f"  boss {rd['boss']}: stand-in (not built); boss_waves / boss HP not played yet")
     return lines
 

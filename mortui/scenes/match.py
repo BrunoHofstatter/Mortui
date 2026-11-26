@@ -12,6 +12,7 @@ Slice 20: the perk station side panel (ui/menus/perk.py: non-pausing, left side;
 so its Esc closes it first), the perk sounds.
 Slice 21: the Upgrade Machine side panel (ui/menus/upgrade.py, same layer rules), its sounds, right click -> the
 weapons' `press_alt` (Knife U3 stab), the machine look's events.
+Slice 22: the Round 10 boss's sounds (drop, landing, summon roar, web, bite, egg bursts, the HP lock's clink, death).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from mortui.mapdata import MapData
 from mortui.render.camera import Camera
 from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
+from mortui.systems import boss as boss_sys
 from mortui.systems import clue as clue_sys
 from mortui.systems import interact
 from mortui.systems import player as player_sys
@@ -77,6 +79,9 @@ SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "ta
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
 SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
 SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
+SOUNDS += tuple(f"{k}_{s}" for k in balance.BOSSES for s in ("windup", "attack", "death"))
+SOUNDS += ("queen_drop", "queen_land", "queen_roar", "queen_web_splat", "egg_burst", "boss_lock")
+_BOSS_SOUNDS = {"lockin": "queen_drop", "land": "queen_land", "phase": "queen_roar", "burst": "egg_burst"}
 _PERK_SOUNDS = {"gain": "perk_drink", "golden": "perk_golden", "lose": "perk_lose"}
 _CLUE_SOUNDS = {"reveal": "clue_reveal", "pickup": "clue_pickup", "panel": "clue_panel"}
 _POWER_SOUNDS = {"ready": "task_ready", "win": "task_win", "fail": "task_fail"}
@@ -145,7 +150,7 @@ class MatchScene(Scene):
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
                                                     "pickup", "status", "explosion", "chest", "clue",
-                                                    "announce", "perk", "machine"))
+                                                    "announce", "perk", "machine", "boss"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -184,7 +189,8 @@ class MatchScene(Scene):
             self.camera.set_zoom(self.camera.zoom)
         creature_base.refresh(self.world, changed)
         spawner.refresh(self.world, changed)
-        if "DUMMY_HITBOX_RADIUS" in changed:
+        boss_sys.refresh(self.world, changed)
+        if "DUMMY_HITBOX_RADIUS" in changed or "BOSSES" in changed:
             self.world.max_creature_radius = creature_base.max_radius()
         if "SPATIAL_CELL" in changed:
             self.world.spatial = SpatialHash(balance.SPATIAL_CELL)
@@ -214,12 +220,17 @@ class MatchScene(Scene):
         elif ev.kind == "hit":
             if not ev.data.get("shield"):
                 audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
+            if ev.data.get("locked"):
+                audio.play("boss_lock")
         elif ev.kind == "creature" and ev.data.get("what") == "shield_break":
             audio.play("shield_break")
         elif ev.kind == "creature" and ev.data.get("what") == "fuse":
             audio.play("bomb_fuse")
         elif ev.kind == "explosion" and ev.data.get("style") == "enemy":
             audio.play("bomb_explosion")
+        elif ev.kind == "projectile" and ev.data.get("shot_kind") == "web" and ev.data.get("what") in ("hit", "wall",
+                                                                                                    "range"):
+            audio.play("queen_web_splat")
         elif ev.kind == "projectile" and ev.data.get("what") == "wall":
             audio.play("enemy_shot_wall")
         elif ev.kind == "pickup":
@@ -251,6 +262,12 @@ class MatchScene(Scene):
             audio.play("bleed_start")
         elif ev.kind == "machine" and ev.data.get("what") == "upgrade":
             audio.play("upgrade_buy")
+        elif ev.kind == "boss":
+            what = ev.data.get("what")
+            if what == "death":
+                audio.play(f"{ev.data.get('key')}_death")
+            elif what in _BOSS_SOUNDS and not (what == "phase" and ev.data.get("phase") == 1):
+                audio.play(_BOSS_SOUNDS[what])
         elif ev.kind == "kill":
             audio.play("kill_creature")
             if ev.data.get("look") in balance.ENEMIES:

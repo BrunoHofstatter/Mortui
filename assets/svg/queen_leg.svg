@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="205" height="34" viewBox="0 0 205 34">
+  <!-- One long hairy Spider Queen leg (doc 12 B4), hip at the LEFT end, foot at the right, knee in the middle. -->
+  <path d="M6 17 L100 8 L198 20" fill="none" stroke="#1b1216" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M6 17 L100 8 L198 20" fill="none" stroke="#6e4a26" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M30 14 L26 6 M46 12.5 L42 4 M62 11 L58 3 M78 9.5 L74 1 M120 10.5 L117 2 M140 13 L137 4 M160 15.5 L157 7 M180 18 L178 10" stroke="#2a1a10" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M34 15 L32 24 M54 13 L52 22 M128 12 L127 21 M152 15 L151 24" stroke="#2a1a10" stroke-width="2" stroke-linecap="round"/>
+  <path d="M60 11.5 L70 10.5" stroke="#3a2614" stroke-width="4" stroke-linecap="round"/>
+  <path d="M136 12.5 L146 13.8" stroke="#3a2614" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="100" cy="8" r="6.5" fill="#4a3018"/>
+</svg>

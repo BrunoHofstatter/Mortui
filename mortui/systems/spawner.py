@@ -61,6 +61,15 @@ class WorldEnv:
     def alive_count(self) -> int:
         return sum(1 for c in self.world.creatures if not c.dead and c.family != "dummy")
 
+    def cap_count(self) -> int:
+        """What the alive cap counts: not the boss, not her brood (doc 04 §9.1)."""
+        return sum(1 for c in self.world.creatures if not c.dead and c.family != "dummy"
+                   and not getattr(c, "boss", False) and not getattr(c, "brood", False))
+
+    def barricade_room(self, bid: int) -> str | None:
+        obj = self.world.map.barricades.get(bid)
+        return self.world.map.data.object_room(obj) if obj is not None else None
+
     def kill_all(self) -> int:
         from mortui.creatures import registry
         return registry.killall(self.world, "endround", closets=True)
@@ -118,10 +127,13 @@ def barricade_dists(world) -> list[tuple[int, int]]:
 
 
 def autokill(world) -> int:
-    """Every living creature outside a barricade dies through the real damage path (it pays its coins)."""
+    """Every living creature outside a barricade dies through the real damage path (it pays its coins). A boss takes
+    the same hit (its HP lock holds it at each phase line, so it takes a few steps); `autokill noboss` spares it."""
     n = 0
     for c in list(world.creatures):
         if c.dead or c.family == "dummy" or c.barricade is not None:
+            continue
+        if world.autokill == "noboss" and getattr(c, "boss", False):
             continue
         combat.hit_creature(world, c, combat.CreatureHit(c.hp, AUTOKILL_SOURCE))
         n += 1
@@ -230,9 +242,13 @@ def register_commands(reg) -> None:
 
     def autokill_(ctx, state=None):
         world = ctx.require_world()
-        world.autokill = (not world.autokill) if state is None else state == "on"
-        ctx.emit("dev", f"autokill {'on' if world.autokill else 'off'}")
-        return ("Autokill on: every creature that leaves its closet is killed (real damage path, coins paid)."
+        if state == "noboss":
+            world.autokill = "noboss"
+        else:
+            world.autokill = (not world.autokill) if state is None else state == "on"
+        spared = " (bosses spared)" if world.autokill == "noboss" else ""
+        ctx.emit("dev", f"autokill {'on' if world.autokill else 'off'}{spared}")
+        return (f"Autokill on{spared}: every creature that leaves its closet is killed (real damage path, coins paid)."
                 if world.autokill else "Autokill off.")
 
     def expect(ctx, what):
@@ -285,7 +301,7 @@ def register_commands(reg) -> None:
                                     choices=["easy", "hard", "both"])],
             help="a round's expanded wave plan without playing it (no round given: the live plan)",
             example="plan 1..20")
-    reg.add("autokill", autokill_, args=[Arg("state", ONOFF, optional=True)],
+    reg.add("autokill", autokill_, args=[Arg("state", CHOICE, optional=True, choices=["on", "off", "noboss"])],
             help="test tool: creatures that leave their closet die at once through the real damage path")
 
 

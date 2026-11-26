@@ -8,6 +8,9 @@ Layout:
                 thin reload bar under holstered reloading guns, plain ammo text next to the boxes (the Laser's
                 heat bar, the Saber's battery in kJ instead)
 - Cursor:       White-gold dot + ring filling with held gun's reload or melee cooldown (hides system cursor)
+- Top-center:   the boss health bar while a boss lives (slice 22, doc 12 C1): its name in the title font above a wide
+                bar, ticks at the phase lines (the next one, the HP lock line, taller and silver), a short
+                light trail where HP was just lost, a gray rim while she can't be hurt (summon / HP lock)
 """
 
 from __future__ import annotations
@@ -153,12 +156,14 @@ class Hud:
         self._popup_amount = 0.0
         self._popup_time = -999.0
         self._popup_kind = ""              # "gain" | "loss"
+        self._boss_trail: tuple[int, float, float] | None = None    # (boss id, shown HP, game time) look only
         app.assets.font("title", balance.FONT_SIZE_ROUND)
         app.assets.font("ui", balance.FONT_SIZE_COINS)
         app.assets.font("ui", balance.FONT_SIZE_COIN_GAIN)
         app.assets.font("ui", balance.FONT_SIZE_AMMO)
         app.assets.font("ui", balance.FONT_SIZE_OVERHEAT)
         app.assets.font("ui", balance.HUD_SLOT_KEY_FONT_SIZE)
+        app.assets.font("title", balance.FONT_SIZE_BOSS_NAME)
         self.load()
         app.events.subscribe(self._on_coins, kinds=("coins",))
 
@@ -212,6 +217,7 @@ class Hud:
         if p is None or p.weapons is None:
             return
         self._top_left(target, world)
+        self._boss_bar(target, world)
         self._bottom_left(target, world, p)
         self._bottom_right(target, world, p)
         if not menu_open and not p.dead:
@@ -261,6 +267,52 @@ class Hud:
                 gx = tx + c_surf.get_width() + 10
                 gy = cy - g_surf.get_height() // 2
                 target.blit(g_surf, (gx, gy))
+
+    # ---- top-center: the boss health bar (doc 12 C1) ----------------------------------------------
+    def _boss_bar(self, target: pygame.Surface, world) -> None:
+        from mortui.systems import boss as boss_sys
+        q = boss_sys.queen(world)
+        if q is None:
+            self._boss_trail = None
+            return
+        now = world.time
+        hp = max(0.0, q.hp)
+        frac = hp / q.max_hp if q.max_hp else 0.0
+        trail = self._boss_trail
+        if trail is None or trail[0] != q.id:
+            shown = hp
+        else:
+            k = min(1.0, max(0.0, (now - trail[2]) / balance.BOSS_BAR_TRAIL_TIME))
+            shown = max(hp, trail[1] + (hp - trail[1]) * k)
+        self._boss_trail = (q.id, shown, now)
+        bw, bh = balance.BOSS_BAR_SIZE
+        sw = target.get_width()
+        x, y = sw // 2 - bw // 2, balance.BOSS_BAR_Y
+        name = texts.BOSS_NAMES.get(q.key, q.key)
+        assets = self.app.assets
+        shadow = assets.text("title", balance.FONT_SIZE_BOSS_NAME, name, balance.COLOR_OUTLINE)
+        surf = assets.text("title", balance.FONT_SIZE_BOSS_NAME, name, balance.COLOR_BOSS_NAME)
+        r = surf.get_rect(midbottom=(sw // 2, y - 2))
+        target.blit(shadow, r.move(2, 2))
+        target.blit(surf, r)
+        bg = pygame.Surface((bw, bh), pygame.SRCALPHA)
+        bg.fill((*balance.COLOR_BOSS_BAR_BG, balance.BOSS_BAR_ALPHA))
+        target.blit(bg, (x, y))
+        line = q.line() if not q.dead else 0.0
+        tw = round(bw * shown / q.max_hp) if q.max_hp else 0
+        if tw > 0:
+            pygame.draw.rect(target, balance.COLOR_BOSS_BAR_TRAIL, (x, y, tw, bh))
+        fw = round(bw * frac)
+        if fw > 0:
+            pygame.draw.rect(target, balance.COLOR_BOSS_BAR, (x, y, fw, bh))
+        for f in q.bstats["phases"][1:]:
+            tx = x + round(bw * f)
+            nxt = line > 0 and abs(q.max_hp * f - line) < 1e-6        # the HP lock line: she can't drop below it yet
+            color = balance.COLOR_BOSS_BAR_LOCK if nxt else balance.COLOR_BOSS_BAR_TICK
+            pygame.draw.line(target, color, (tx, y - (5 if nxt else 2)), (tx, y + bh + (4 if nxt else 1)), 3 if nxt else 2)
+        locked = not q.dead and (q.invulnerable(now) or 0 <= now - q.locked_at < balance.HP_LOCK_FLASH_TIME)
+        rim = balance.COLOR_HP_LOCK if locked else balance.COLOR_OUTLINE
+        pygame.draw.rect(target, rim, (x - 1, y - 1, bw + 2, bh + 2), 2)
 
     # ---- bottom-left: hearts (blink at low HP, doc 12 C2) + shields above (Minecraft-style) ------
     def _bottom_left(self, target: pygame.Surface, world, p) -> None:

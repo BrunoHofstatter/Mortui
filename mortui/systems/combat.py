@@ -67,7 +67,9 @@ def hit_line(hit: Hit, defense: float, hp_before: float, hp_after: float, note: 
 #     makes the creature absorb every other pellet of that same blast too (the hook; the Shotgun is slice 15).
 # Slice 20: the perks hook in here too: Slow Bullets slows every player hit that lands (perks.on_hit), Golden
 # Bullets counts every kill by the player (perks.on_kill). Slice 21: damage-over-time ticks (systems/status.py) are
-# hits too (`dot`: they reach into closets, pay coins, no push / interrupt / Slow Bullets).
+# hits too (`dot`: they reach into closets, pay coins, no push / interrupt / Slow Bullets). Slice 22: a creature with
+# `clamp_damage` (the Spider Queen) decides how much of a hit gets through (HP lock, summon invulnerability) BEFORE the
+# coins are counted, so a locked hit pays only for the HP it really removed.
 # ==================================================================================================
 @dataclass
 class CreatureHit:
@@ -125,10 +127,14 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     if shield_absorbs(creature, hit):
         return _absorb(world, creature, hit)
     before = creature.hp
-    removed, coins = economy.hit_coins(before, hit.damage, creature.coin_mult)
+    damage = hit.damage
+    clamp = getattr(creature, "clamp_damage", None)
+    if clamp is not None:                        # bosses: the HP lock and the summon's invulnerability (slice 22)
+        damage = clamp(world, damage)
+    removed, coins = economy.hit_coins(before, damage, creature.coin_mult)
     if not hit.pays:
         coins = 0.0
-    creature.hp = before - hit.damage
+    creature.hp = before - damage
     killed = creature.hp < balance.DEATH_EPSILON
     if killed:
         creature.hp = 0.0
@@ -143,11 +149,12 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     name = creature.name
     hp_text = f"{_hp(before)}->{_hp(creature.hp)}"
     text = (f"{hit.source} -> {name}: {hit.damage:g} dmg, hp {hp_text}, coins +{coins:g} (x{creature.coin_mult:g})"
-            + (", overkill" if killed and removed < hit.damage else ""))
+            + (", overkill" if killed and removed < hit.damage else "")
+            + (f", {_hp(hit.damage - damage)} stopped by the HP lock" if damage < hit.damage else ""))
     dx, dy = hit.direction if hit.direction is not None else (0.0, 0.0)
     world.emit("hit", text, target=creature.id, weapon=hit.source, damage=hit.damage, removed=removed,
                coins=coins, killed=killed, shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y,
-               look=creature.look, family=creature.family, dx=dx, dy=dy, dot=hit.dot)
+               look=creature.look, family=creature.family, dx=dx, dy=dy, dot=hit.dot, locked=damage < hit.damage)
     if coins:
         economy.add(world, coins, "hit", f"{hit.source} -> {name}")
     if killed:

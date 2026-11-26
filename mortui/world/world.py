@@ -32,6 +32,9 @@ its reveal (range + line of sight) and fade; E picks it up through systems/inter
 Slice 20: perk stations (systems/perks.py: `perk_stations`, the Golden Bullets bag in `perks`) and the non-pausing
 side panel (systems/sidepanel.py, `panel`): E at a station opens it; every step, before the E key, it closes when
 the player is out of range. Later slices add machines...
+Slice 22: the Round 10 boss fight (systems/boss.py, `boss`): gates, lock-in, the Spider Queen (bosses/queen.py), her
+brood eggs and phases, stepped after the creatures (before the director, so a phase's wave starts the same step). The
+BIG-BODY field (`flow_big`, world/flowfield.BigBody) exists only while she lives and shares the per-frame budget.
 """
 
 from __future__ import annotations
@@ -43,8 +46,8 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import (armor, barricades, chest, clue, doors, economy, interact, machines, perks, pickups, power,
-                            rounds, sidepanel, spawner, status)
+from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy, interact, machines, perks, pickups,
+                            power, rounds, sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
@@ -77,6 +80,7 @@ class World:
         self.flow_fly = flowfield.Builder(flowfield.Grid.from_map(mapstate, FLYER_WALKABLE))
         self.flow_fly.before_start = lambda: self.flow_fly.grid.sync(self.map)
         self.flyers_alive = 0                   # living creatures that fly (the flying field runs only for them)
+        self.flow_big = None                    # the big-body field (flowfield.BigBody) while a boss lives (slice 22)
         self.flow_budget: int | None = None     # tiles left this frame (begin_frame); None = a full budget per step
         self.spatial = SpatialHash(balance.SPATIAL_CELL)
         self.max_creature_radius = creature_base.max_radius()     # spatial hash queries pad by this
@@ -99,6 +103,7 @@ class World:
         self.visibility = Visibility(mapstate, power_switch=self.power.switch)
         self.lights = lights.build(mapstate)     # light sources (doc 12 A6), sorted by id
         self.rounds = rounds.Director(difficulty)     # off until `round <n>` (test mode) or normal play starts it
+        self.boss = boss.Fight(mapstate)         # the Round 10 boss fight (off until round 10 begins)
         self.spawn_env = spawner.WorldEnv(self)
         self.autokill = False                   # test tool: creatures that leave their closet die at once
         self.player = player_sys.create(self)
@@ -137,12 +142,19 @@ class World:
         self.request_flow()
         budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
         fly = self.flyers_alive > 0 and self.flow_fly.running()
-        share = budget // 2 if fly and self.flow.running() else budget
+        big = self.flow_big.builder if self.flow_big is not None and self.flow_big.builder.running() else None
+        others = int(fly) + int(big is not None)
+        share = budget // (1 + others) if others and self.flow.running() else budget
         nodes = self.flow.step(share) if share > 0 else 0
         if fly and budget - nodes > 0:
-            fly_nodes = self.flow_fly.step(budget - nodes)
+            fly_share = (budget - nodes) // 2 if big is not None else budget - nodes
+            fly_nodes = self.flow_fly.step(fly_share)
             nodes += fly_nodes
             self.perf["flow_ms"] += self.flow_fly.ms_last if fly_nodes else 0.0
+        if big is not None and budget - nodes > 0:
+            big_nodes = big.step(budget - nodes)
+            nodes += big_nodes
+            self.perf["flow_ms"] += big.ms_last if big_nodes else 0.0
         if self.flow_budget is not None:
             self.flow_budget -= nodes
         self.perf["flow_nodes"] += nodes
@@ -158,6 +170,7 @@ class World:
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
         pickups.update(self, dt)
         chest.update(self)
+        boss.update(self, dt)                    # gates, lock-in, phases, eggs (slice 22)
         spawner.update(self, dt)
         self.perf["steps"] += 1
         player_sys.resolve_hits(self, p)
@@ -201,5 +214,5 @@ class World:
                 "perks": perks.describe(self, self.player) if self.player is not None else "-",
                 "side panel": self.panel.debug_info(self.time),
                 "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
-                "round": self.rounds.round, "phase": self.rounds.phase,
+                "round": self.rounds.round, "phase": self.rounds.phase, "boss": self.boss.state,
                 "coins": round(self.wallet.coins, 3)}

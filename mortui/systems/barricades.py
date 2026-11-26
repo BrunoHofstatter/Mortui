@@ -282,9 +282,23 @@ def exit_creature(world, b: Barricade, c) -> None:
 
 def spawn_point(world, b: Barricade, key: str) -> tuple[float, float]:
     """Where a new creature stands inside: the middle of the closet's depth, at the first free slots along
-    the row (by the slot space the occupants already use)."""
+    the row (by the slot space the occupants already use). If creatures inside already chose their openings, it
+    appears in front of the opening IT will go for (slice 22 fix: a 2-tile creature spawned where the first one was
+    heading, and the two could never pass each other in the 2-deep closet)."""
     used = slots_used(world, b)
     need = need_of(key)
+    taken = set()
+    for cid in b.occupants:
+        o = _creature(world, cid)
+        if o is not None and o.window is not None:
+            taken.update(o.window)
+    if taken:
+        p = world.player
+        planks = b.planks(world.map)
+        player_along = b.along(p.x, p.y) if p is not None else b.width / 2
+        window = choose_window(planks, need, player_along, taken)
+        if not set(window) & taken:
+            return b.point(window[0] + len(window) / 2, -2.0)
     per_tile = balance.CLOSET_SLOTS_PER_TILE
     start = min(used, max(0, b.slots() - need)) / per_tile
     along = start + need / per_tile / 2

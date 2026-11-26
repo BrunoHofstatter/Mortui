@@ -11,8 +11,9 @@ spawn list on their own, and it lights up on the Tab map (slice 9). An open foot
 shots, sight and flow fields (world/mapstate.py); every change bumps the map revision, so the flow field
 rebuilds and the room visibility updates.
 
-Gates are closed walls until their rules come (round 10 and the boss: slice 22); the `gate` command opens
-them for tests. E on a closed gate shows "Locked" and does nothing.
+Gates are closed walls until their rules fire (slice 22, systems/boss.py): `round_10` opens when round 10 begins,
+both slam at the boss lock-in, `round_10` opens again when the boss dies and `after_boss` once the boss is dead and
+both its rooms are unlocked. The `gate` command opens / closes them for tests. E on a closed gate shows "Locked".
 """
 
 from __future__ import annotations
@@ -221,5 +222,5 @@ def register_commands(reg) -> None:
             example='door "music-dining" open')
     reg.add("gate", gate, args=[Arg("which", "str", help="music, library (the room it leads to), #id or all"),
                                 Arg("state", CHOICE, optional=True, default="open", choices=["open", "close"])],
-            help="open / close the Ballroom gates (their round-10 rules come in slice 22)", example="gate music open")
+            help="open / close the Ballroom gates for free (test; their rules: systems/boss.py)", example="gate music open")
     reg.add("doors", doors_list, help="every door and gate: rooms, tier, price, open or closed; unlocked rooms")

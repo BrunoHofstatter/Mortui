@@ -64,6 +64,9 @@ OVERLAYS = {
              "soon), E's range; the open side panel's close range (E range + MENU_CLOSE_MARGIN, blue)",
     "machines": "the Upgrade Machine: #id, power, E's range, the open panel's close range (blue) and selected weapon; "
                 "stunned creatures (yellow ring + seconds left) and bleeding ones (dark red ring + dps)",
+    "boss": "the Round 10 fight: gates (rule, open / closed) + the lock-in depth, the big-body field's valid tiles "
+            "(blue tiles) and root, the queen (hitbox, phase / lock line / mode / steering), her keep band, hug, web and "
+            "bite reach, the brood ring (3-8, up to 12 tiles), the last brood spots and the egg sacs",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -176,6 +179,8 @@ class Overlays:
             self._draw_perks(target, cam, getattr(scene, "world", None))
         if "machines" in self.on:
             self._draw_machines(target, cam, getattr(scene, "world", None))
+        if "boss" in self.on:
+            self._draw_boss(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -671,6 +676,90 @@ class Overlays:
                 pygame.draw.circle(target, col, (round(sx), round(sy)), round(c.hitbox * px) + 3 + 3 * i, lw)
                 surf = self._label_text(text, col)
                 target.blit(surf, surf.get_rect(midleft=(round(sx + c.hitbox * px + 6), round(sy) + i * 13)))
+
+    def _draw_boss(self, target, cam, world) -> None:
+        if world is None or not hasattr(world, "boss"):
+            return
+        from mortui.systems import boss as boss_sys
+        px = balance.TILE_PX
+        col = balance.OVERLAY_BOSS_COLORS
+        lw = balance.OVERLAY_LINE_PX
+        f = world.boss
+        st = world.map
+        p = world.player
+        w, h = target.get_size()
+        big = world.flow_big
+        if big is not None:                              # valid tiles of the big-body field in view
+            grid = big.grid
+            x0, y0 = int(cam.x // px), int(cam.y // px)
+            x1, y1 = int((cam.x + w) // px) + 1, int((cam.y + h) // px) + 1
+            dot = self._fill(col["field"])
+            blits = []
+            for ty in range(max(0, y0), min(grid.height, y1)):
+                for tx in range(max(0, x0), min(grid.width, x1)):
+                    if grid.walkable[ty * grid.width + tx]:
+                        blits.append((dot, cam.world_to_screen(tx * px, ty * px)))
+            if blits:
+                target.fblits(blits)
+            field = big.builder.field
+            if field is not None:
+                rx, ry = field.root % grid.width, field.root // grid.width
+                pygame.draw.circle(target, col["root"], cam.world_to_screen(rx * px + px // 2, ry * px + px // 2),
+                                   px // 2, lw)
+        depth = boss_sys.lockin_depth(world, p) if p is not None else None
+        for did, rule in f.gates.items():
+            obj = st.doors[did]
+            x, y, gw, gh = obj.rect
+            r = pygame.Rect(x * px, y * px, gw * px, gh * px)
+            r.topleft = cam.world_to_screen(r.x, r.y)
+            is_open = st.door_open.get(did)
+            c = col["gate_open"] if is_open else col["gate_closed"]
+            pygame.draw.rect(target, c, r, lw)
+            d = round(balance.BOSS_LOCKIN_DEPTH * px)
+            pygame.draw.rect(target, col["lockin"], r.inflate(2 * d, 2 * d), 1, border_radius=d)
+            text = f"#{did} gate {rule} · {'OPEN' if is_open else 'closed'}"
+            surf = self._label_text(text, c)
+            target.blit(surf, surf.get_rect(midbottom=(r.centerx, r.top - 4)))
+        if p is not None and f.state == "waiting":
+            text = f"lock-in: {'-' if depth is None else f'{depth:.1f}'} / {balance.BOSS_LOCKIN_DEPTH:g} tiles in"
+            surf = self._label_text(text, col["lockin"])
+            sx, sy = cam.world_to_screen(p.x * px, p.y * px)
+            target.blit(surf, surf.get_rect(midtop=(sx, sy + round(p.hitbox * px) + 4)))
+        for sx_, sy_ in f.last_spots:
+            sx, sy = cam.world_to_screen(sx_ * px, sy_ * px)
+            pygame.draw.line(target, col["spot"], (sx - 4, sy - 4), (sx + 4, sy + 4), lw)
+            pygame.draw.line(target, col["spot"], (sx - 4, sy + 4), (sx + 4, sy - 4), lw)
+        now = world.time
+        for egg in f.eggs:
+            sx, sy = cam.world_to_screen(egg.x * px, egg.y * px)
+            pygame.draw.circle(target, col["egg"], (sx, sy), round(balance.BROOD_EGG_SIZE * px / 2), 1)
+            surf = self._label_text(f"{egg.key} {max(0.0, egg.hatch_at - now):.1f}s", col["egg"])
+            target.blit(surf, surf.get_rect(midtop=(sx, sy + 8)))
+        q = boss_sys.queen(world)
+        if q is None or q.dead:
+            return
+        b = q.bstats
+        sx, sy = cam.world_to_screen(q.x * px, q.y * px)
+        pygame.draw.circle(target, col["queen"], (sx, sy), round(q.hitbox * px), lw)
+        br = b["brood"]
+        for rad in (br["ring"][0], br["ring"][1], br["ring_max"]):
+            pygame.draw.circle(target, col["ring"], (sx, sy), round(rad * px), 1)
+        if p is not None:
+            base = q.hitbox + p.hitbox
+            for rad, key in ((b["keep"][0], "keep"), (b["keep"][1], "keep"), (b["hug"], "hug"),
+                             (b["web"]["range"], "web"), (b["bite"]["range"] + balance.MELEE_HIT_LENIENCY, "bite")):
+                pygame.draw.circle(target, col[key], (sx, sy), round((base + rad) * px), 1)
+        if q.goal is not None:
+            gx, gy = cam.world_to_screen(q.goal[0] * px, q.goal[1] * px)
+            pygame.draw.line(target, col["queen"], (sx, sy), (gx, gy), lw)
+        lines = [f"{q.name} phase {q.phase}/{len(b['phases'])} · {round(q.hp):g}/{q.max_hp:g} HP · lock {q.line():g}",
+                 f"{q.state} {q.attack_kind or ''} · {q.mode} ({q.brood_alive} brood) · {q.steer}"
+                 + (" · INVULNERABLE" if q.invulnerable(now) else "")]
+        y = sy - round(q.hitbox * px) - 4
+        for text in reversed(lines):
+            surf = self._label_text(text, col["queen"])
+            target.blit(surf, surf.get_rect(midbottom=(sx, y)))
+            y -= surf.get_height()
 
     def _draw_power(self, target, cam, world) -> None:
         ps = getattr(world, "power", None)

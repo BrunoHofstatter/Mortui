@@ -9,6 +9,8 @@ through the player or a thin wall when dt is large:
 - it stops at the first tile that blocks shots (walls, closed doors, `O`, plank rows); it flies over `+`;
 - it vanishes after PROJ_MAX_DISTANCE tiles;
 - creatures never stop it, and it never hurts them.
+Slice 22: the Spider Queen's web glob ("web"): its own speed / damage / range from balance.BOSSES, it slows the player
+it hits (`slow`, the strongest slow counts) and leaves a cobweb patch where it stops (`patch`).
 The player's own moving shots (Pulse Cannon, Slime Gun, Tech Charge, Boomerang) join this file later.
 
 Plain functions: fire (the creature's release), update (once per step, after the creatures), clear.
@@ -29,7 +31,8 @@ from mortui.world.physics import ray_tiles
 class EnemyShot:
     """One flying enemy shot."""
     __slots__ = ("id", "kind", "owner", "owner_name", "x", "y", "x0", "y0", "dx", "dy", "speed", "travelled",
-                 "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time", "state_time")
+                 "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time", "state_time", "slow",
+                 "patch")
 
     def __init__(self, sid: int, kind: str, owner, x: float, y: float, angle: float, speed: float, now: float):
         self.id = sid
@@ -51,6 +54,8 @@ class EnemyShot:
         self.end = ""                           # "player" | "wall" | "range"
         self.end_time = 0.0
         self.state_time = 0.0
+        self.slow: tuple | None = None          # (amount, seconds, source): slows the player it hits (Queen web)
+        self.patch = False                      # leaves a cobweb patch where it stops (Queen web)
 
     # ---- what other systems read ----------------------------------------------------------------
     @property
@@ -83,13 +88,22 @@ def speed_of(kind: str) -> float:
     return {"bone": balance.SKELETON_PROJ_SPEED}[kind]
 
 
-def fire(world, owner, kind: str, tx: float, ty: float) -> EnemyShot | None:
-    """Release a shot from `owner` toward the point (tx, ty) (where the player is now)."""
+def fire(world, owner, kind: str, tx: float, ty: float, speed: float | None = None, damage: float | None = None,
+         max_dist: float | None = None, slow: tuple | None = None, patch: bool = False) -> EnemyShot | None:
+    """Release a shot from `owner` toward the point (tx, ty) (where the player is now). The Spider Queen's web (slice
+    22) passes its own speed / damage / range, a slow for the player it hits and `patch` (a cobweb where it stops)."""
     dx, dy = tx - owner.x, ty - owner.y
     if math.hypot(dx, dy) < 1e-9:
         dx, dy = math.cos(owner.facing), math.sin(owner.facing)
     angle = math.atan2(dy, dx)
-    shot = EnemyShot(world.next_id(), kind, owner, owner.x, owner.y, angle, speed_of(kind), world.time)
+    shot = EnemyShot(world.next_id(), kind, owner, owner.x, owner.y, angle,
+                     speed_of(kind) if speed is None else speed, world.time)
+    if damage is not None:
+        shot.damage = damage
+    if max_dist is not None:
+        shot.max_dist = max_dist
+    shot.slow = slow
+    shot.patch = patch
     world.projectiles.append(shot)
     if len(world.projectiles) > balance.ENEMY_SHOTS_MAX:
         del world.projectiles[0:len(world.projectiles) - balance.ENEMY_SHOTS_MAX]
@@ -117,6 +131,12 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
             s.travelled += t
             origin = (s.x - s.dx, s.y - s.dy)           # pushed away along the flight
             player_sys.queue_hit(p, Hit(s.damage, s.owner_name, s.pierce, origin, s.tier))
+            if s.slow is not None:                       # the Queen's web: slowed (strongest slow counts)
+                from mortui.systems import status
+                amount, secs, source = s.slow
+                status.set_slow(p, source, amount, world.time + secs)
+                world.emit("status", f"player slowed {amount * 100:.0f}% for {secs:g} s by {s.owner_name}'s {s.kind}",
+                           what="slow", source=source, amount=amount, x=p.x, y=p.y)
             owner = next((c for c in world.creatures if c.id == s.owner), None)
             if owner is not None:
                 owner.landed += 1
@@ -139,6 +159,13 @@ def _end(world, s: EnemyShot, why: str) -> None:
     s.dead = True
     s.end = why
     s.end_time = world.time
+    if s.patch:                                      # the Queen's web leaves a cobweb where it lands (doc 04 §9.1)
+        from mortui.systems import status
+        if why == "wall":                            # stopped AT the wall: the patch goes a little back onto the floor
+            x, y = s.x - s.dx * balance.WEB_RADIUS, s.y - s.dy * balance.WEB_RADIUS
+        else:
+            x, y = s.x, s.y
+        status.drop_web(world, x, y, s.owner)
     text = {"player": "hits the player", "wall": "hits a wall", "range": f"falls after {s.travelled:.1f} tiles"}[why]
     world.emit("projectile", f"{s.kind} #{s.id} of {s.owner_name} {text}", what=("hit" if why == "player" else why),
                shot=s.id, shot_kind=s.kind, x=s.x, y=s.y, angle=s.facing, owner=s.owner)
