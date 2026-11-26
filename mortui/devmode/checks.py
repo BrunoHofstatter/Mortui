@@ -357,6 +357,63 @@ def check_upgrades(report: Report) -> None:
                          f"uniques built {len(built)}/{len(uniques_seen)} ({', '.join(built)})")
 
 
+def check_machines(report: Report) -> None:
+    """Slice 23 (doc 10 §3-§6, doc 02 §6): one Specialis Machine in the Ballroom, one Rota Fortunae in the Alchemy Lab;
+    the odds are fair (chance x payout = 1 for every wheel / color), the segments make the counts, bets are whole steps,
+    every payout of a bet step is whole coins; the texts exist for every card, wheel, color and refusal."""
+    from mortui.data import texts
+    from mortui.mapdata import MapData
+    from mortui.systems import gamble
+    errors = []
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        data = None
+    if data is not None:
+        for kind, room in (("specialis_machine", "Ballroom"), ("rota_fortunae", "Alchemy Lab")):
+            found = [o for o in data.objects if o.type == kind]
+            if len(found) != 1:
+                errors.append(f"{len(found)} {kind} on the map (want 1)")
+            for o in found:
+                r = data.object_room(o)
+                if not r or data.room_name(r) != room:
+                    errors.append(f"{kind} #{o.id} is in {data.room_name(r) if r else 'no room'} (doc 02: {room})")
+    odds = []
+    for wheel in gamble.WHEELS:
+        segs = gamble.segments(wheel)
+        if any(segs.count(c) != n for c, n in balance.GAMBLE_WHEELS[wheel].items()):
+            errors.append(f"{wheel} wheel: segments {segs} don't match GAMBLE_WHEELS")
+        for color in gamble.COLORS:
+            f = gamble.fair(wheel, color)
+            if abs(f - 1.0) > 1e-9:
+                errors.append(f"{wheel} {color}: chance x payout = {f:.4f} (must be 1)")
+            win = balance.GAMBLE_BET_STEP * gamble.payout(wheel, color)
+            if abs(win - round(win)) > 1e-9:
+                errors.append(f"{wheel} {color}: a {balance.GAMBLE_BET_STEP} bet pays {win:g} (not whole coins)")
+            odds.append(f"{wheel} {color} {gamble.chance(wheel, color):.3f} x {gamble.payout(wheel, color):g}")
+        if wheel not in texts.ROTA_WHEELS:
+            errors.append(f"texts.ROTA_WHEELS has no {wheel!r}")
+    for color in gamble.COLORS:
+        if color not in texts.ROTA_COLORS:
+            errors.append(f"texts.ROTA_COLORS has no {color!r}")
+    for card in ("ammo", "wrath"):
+        if card not in texts.SPECIALIS_CARDS or card not in texts.SPECIALIS_DESCRIPTIONS:
+            errors.append(f"texts: the Specialis card {card!r} needs a name and a description")
+    for key in ("wheel_spinning", "wrath_used", "ammo_full"):
+        if key not in texts.REFUSALS:
+            errors.append(f"texts.REFUSALS has no {key!r} (doc 12b §7)")
+    if "rumor_r8" not in texts.ANNOUNCEMENTS:
+        errors.append("texts.ANNOUNCEMENTS has no 'rumor_r8' (doc 12b §6)")
+    if gamble.max_bet(balance.GAMBLE_MAX_BET * 10) != balance.GAMBLE_MAX_BET:
+        errors.append("Max bet with plenty of coins isn't GAMBLE_MAX_BET")
+    report.errors += [f"machines: {e}" for e in errors]
+    if not errors:
+        report.ok.append(f"machines: Specialis (Ballroom) ammo {balance.AMMO_REFILL_PRICE:,} / Wrath "
+                         f"{balance.DRAGONS_WRATH_PRICE:,} r {balance.DRAGONS_WRATH_RADIUS:g}; Rota Fortunae (Alchemy "
+                         f"Lab) fair odds: {', '.join(odds)}; bets {balance.GAMBLE_MIN_BET}-{balance.GAMBLE_MAX_BET:,} "
+                         f"in {balance.GAMBLE_BET_STEP}s")
+
+
 def check_power(report: Report) -> None:
     """Slice 18 (doc 07 §1, doc 08): one switch spot in each of POWER_ROOMS (and none elsewhere), every built task
     has its balance rows, and TASK_VALIDATE_INSTANCES instances of each task per difficulty generate and play
@@ -728,6 +785,7 @@ def required_looks() -> list[str]:
     looks.append("clue_note")
     looks.append("perk_station")
     looks.append("upgrade_machine")                       # slice 21
+    looks.extend(("specialis_machine", "rota_fortunae"))  # slice 23
     for key, rig in balance.BOSS_RIGS.items():            # slice 22
         looks.extend(f"{rig['art']}_{part}" for part in ("abdomen", "head", "eyes", "leg", "egg"))
     looks.append(balance.BROOD_EGG_LOOK)

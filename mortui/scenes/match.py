@@ -34,6 +34,7 @@ from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
 from mortui.systems import boss as boss_sys
 from mortui.systems import clue as clue_sys
+from mortui.systems import gamble as gamble_sys
 from mortui.systems import interact
 from mortui.systems import player as player_sys
 from mortui.systems import power as power_sys
@@ -45,6 +46,8 @@ from mortui.ui.hud import Hud
 from mortui.ui.menus.chest import ChestMenu
 from mortui.ui.menus.pause import PauseMenu
 from mortui.ui.menus.perk import PerkPanel
+from mortui.ui.menus.rota import RotaPanel, WheelPanel
+from mortui.ui.menus.specialis import SpecialisPanel
 from mortui.ui.menus.upgrade import UpgradePanel
 from mortui.ui.menus.power import PowerMenu
 from mortui.ui.messages import Messages
@@ -79,6 +82,7 @@ SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "ta
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
 SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
 SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
+SOUNDS += ("specialis_refill", "dragons_wrath", "rota_spin", "rota_win", "rota_lose")
 SOUNDS += tuple(f"{k}_{s}" for k in balance.BOSSES for s in ("windup", "attack", "death"))
 SOUNDS += ("queen_drop", "queen_land", "queen_roar", "queen_web_splat", "egg_burst", "boss_lock")
 _BOSS_SOUNDS = {"lockin": "queen_drop", "land": "queen_land", "phase": "queen_roar", "burst": "egg_burst"}
@@ -137,6 +141,11 @@ class MatchScene(Scene):
         app.input.add_layer(self.perk_panel, app.input.layers.index(self.pause_menu))
         self.upgrade_panel = UpgradePanel(app, self)     # the Upgrade Machine: same side-panel rules
         app.input.add_layer(self.upgrade_panel, app.input.layers.index(self.pause_menu))
+        self.specialis_panel = SpecialisPanel(app, self)  # slice 23: the Specialis Machine and Rota Fortunae
+        app.input.add_layer(self.specialis_panel, app.input.layers.index(self.pause_menu))
+        self.rota_panel = RotaPanel(app, self)
+        app.input.add_layer(self.rota_panel, app.input.layers.index(self.pause_menu))
+        self.wheel_panel = WheelPanel(app)               # the HUD wheel while it spins (left side, middle)
         self.fade_in = 0.0 if (app.test_mode or view is not None) else float(balance.MATCH_FADE_IN_TIME)
         self.ending: dict | None = None              # death / victory transition -> StatsScene
         self._recorded_best = False
@@ -150,7 +159,7 @@ class MatchScene(Scene):
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
                                                     "pickup", "status", "explosion", "chest", "clue",
-                                                    "announce", "perk", "machine", "boss"))
+                                                    "announce", "perk", "machine", "boss", "gamble"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -182,6 +191,8 @@ class MatchScene(Scene):
         self.power_menu.refresh(changed)
         self.perk_panel.refresh(changed)
         self.upgrade_panel.refresh(changed)
+        self.specialis_panel.refresh(changed)
+        self.rota_panel.refresh(changed)
         audio.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
@@ -262,6 +273,16 @@ class MatchScene(Scene):
             audio.play("bleed_start")
         elif ev.kind == "machine" and ev.data.get("what") == "upgrade":
             audio.play("upgrade_buy")
+        elif ev.kind == "machine" and ev.data.get("what") == "ammo_refill":
+            audio.play("specialis_refill")
+        elif ev.kind == "machine" and ev.data.get("what") == "wrath":
+            audio.play("dragons_wrath")
+        elif ev.kind == "gamble" and ev.data.get("what") == "spin":
+            audio.play("rota_spin")
+        elif ev.kind == "gamble" and ev.data.get("what") == "result":
+            audio.play("rota_win" if ev.data.get("won") else "rota_lose")
+        elif ev.kind == "gamble" and ev.data.get("what") in ("wheel", "color", "bet"):
+            audio.play("ui_click")
         elif ev.kind == "boss":
             what = ev.data.get("what")
             if what == "death":
@@ -307,6 +328,7 @@ class MatchScene(Scene):
                 audio.play(sound)
             if ev.data.get("what") == "round_end":        # the power rumor (doc 07 §2): its counter is the save's
                 clue_sys.round_ended(self.world, int(ev.data.get("round", 0)), self.app.save)
+                gamble_sys.round_ended(self.world, int(ev.data.get("round", 0)))     # the round-8 rumor (doc 10 §5)
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
@@ -337,6 +359,8 @@ class MatchScene(Scene):
         self.power_menu.close()
         self.perk_panel.close()
         self.upgrade_panel.close()
+        self.specialis_panel.close()
+        self.rota_panel.close()
         self.pause_menu.close()
         self.messages.close()
         self.hud.close()
@@ -547,6 +571,8 @@ class MatchScene(Scene):
         self.power_menu.update(dt)
         self.perk_panel.update(dt)
         self.upgrade_panel.update(dt)
+        self.specialis_panel.update(dt)
+        self.rota_panel.update(dt)
         if self.ending is not None and not self.ending["manual"]:
             self.ending["elapsed"] += dt
             if self.ending["outcome"] == "death" and self.ending["elapsed"] >= balance.DEATH_SLOWMO_TIME:
@@ -599,6 +625,9 @@ class MatchScene(Scene):
         if not full_open:
             self.perk_panel.draw(target)                  # left side, middle (doc 12 C1); the game keeps running
             self.upgrade_panel.draw(target)
+            self.specialis_panel.draw(target)
+            self.rota_panel.draw(target)
+            self.wheel_panel.draw(target, self.world)     # the HUD wheel (hidden while a side panel shows)
         if full_open:
             r = self.minimap.draw_full(target)
             self.right_column_bottom = r.bottom if r is not None else None

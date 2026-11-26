@@ -5,6 +5,7 @@ border glow, a SIDE_PANEL_FADE_OUT fade-out when it closes (walking away, Esc, b
 running. The panel's state lives in the WORLD (systems/sidepanel.py); this layer only shows it and turns keys and
 clicks into the system's plain functions:
 - 1 / 2 / 3 / Q select inside the panel (instead of switching weapons), Esc closes (a second Esc: the pause menu),
+- - / + and the mouse wheel adjust (Rota Fortunae's bet; slice 23),
 - the mouse belongs to the panel: a left click on a row selects it, on the Buy button buys; any other click, the
   right button and the mouse wheel are eaten (no shooting, no weapon switching),
 - E is NOT handled here: the E key goes through systems/interact.py like every other E (key-down only).
@@ -29,6 +30,8 @@ audio.register("side_panel_open", "side_panel_close")
 
 _SELECT_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2, pygame.K_q: 3,
                 pygame.K_KP1: 0, pygame.K_KP2: 1, pygame.K_KP3: 2}
+_ADJUST_KEYS = {pygame.K_MINUS: -1, pygame.K_KP_MINUS: -1, pygame.K_EQUALS: 1, pygame.K_PLUS: 1,
+                pygame.K_KP_PLUS: 1}     # Rota Fortunae: the bet (systems/sidepanel.adjust)
 
 
 class SidePanelLayer:
@@ -114,8 +117,13 @@ class SidePanelLayer:
             if idx is not None:
                 sidepanel.select(world, p, idx)
                 return True
+            step = _ADJUST_KEYS.get(event.key)
+            if step is not None and sidepanel.adjust(world, p, step):
+                return True
             return False                                  # WASD, Shift, E (systems/interact.py), F...
         if event.type == pygame.MOUSEWHEEL:
+            if event.y:
+                sidepanel.adjust(world, p, 1 if event.y > 0 else -1)     # the Rota bet; elsewhere nothing
             return True                                   # no weapon switching
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 2:

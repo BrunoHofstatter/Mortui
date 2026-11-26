@@ -47,7 +47,7 @@ NEVER_REPLACED = ("perk_slot",)          # doc 09 §3.7: it adds the slot it tak
 SLOW_SOURCE = "slow_bullets"             # the creature slow's source name (systems/status.py)
 
 # `cooldowns reset` (doc 13 §13.10): every perk / machine cooldown registers a reset here (shield recharge and
-# Bob in slices 35-36, the Knife stab in 21, Dragon's Wrath in 23). Each hook: fn(world) -> str | None.
+# Bob in slices 35-36, the Knife stab in 21, Dragon's Wrath in 23: systems/machines.py). Each hook: fn(world) -> str | None.
 COOLDOWN_HOOKS: list = []
 
 
@@ -488,7 +488,7 @@ def register_commands(reg) -> None:
         done = [r for r in (hook(world) for hook in COOLDOWN_HOOKS) if r]
         world.emit("perk", f"cooldowns reset: {', '.join(done) or 'nothing running'}", what="cooldowns_reset")
         return ("Cooldowns reset: " + ", ".join(done)) if done else \
-            "Cooldowns reset: none to reset yet (shield recharge, Bob, stab and Wrath come with their slices)."
+            "Cooldowns reset: nothing running (shield recharge and Bob come with their slices)."
 
     def key_ok(v):
         return None if v in balance.PERK_ORDER else f"unknown perk (perks: {', '.join(balance.PERK_ORDER)})"

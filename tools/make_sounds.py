@@ -709,6 +709,35 @@ def _perk_sounds() -> dict[str, list[float]]:
     return out
 
 
+def _machine_sounds() -> dict[str, list[float]]:
+    """Slice 23: the Specialis Machine (refill clatter, Dragon's Wrath roar + whoosh) and Rota Fortunae (a ticking
+    spin that slows down over GAMBLE_SPIN_TIME, a win chime, a lose thud)."""
+    out: dict[str, list[float]] = {}
+    out["specialis_refill"] = _mix(_clicks("specialis_refill", (900, 700, 1100, 800), (0.06, 0.07, 0.09)),
+                                   _shift(_render(0.3, lambda t, d: math.sin(2 * math.pi * 1318.5 * t) * 0.16
+                                                  * _env(t, d, 0.004, 1.5)), 0.3))
+    r = _rng("dragons_wrath")
+    roar = _lowpass(_render(1.3, lambda t, d: (r.uniform(-1, 1) * 0.7 + math.sin(2 * math.pi * (70 + 30 * t) * t)
+                                               * 0.5) * _env(t, d, 0.05, 1.1)), 0.12)
+    r2 = _rng("dragons_wrath_whoosh")
+    whoosh = _highpass(_render(0.8, lambda t, d: r2.uniform(-1, 1) * 0.35 * math.sin(math.pi * t / d)), 0.5)
+    out["dragons_wrath"] = _mix(roar, whoosh, _thud("dragons_wrath_boom", 120, 0.5, 0.4))
+    ticks: list[float] = []
+    at, gap = 0.0, 0.045
+    while at < 2.9:
+        ticks = _mix(ticks, _shift(_clicks(f"rota_tick_{int(at * 1000)}", (2200,), (), 0.02), at))
+        at += gap
+        gap *= 1.09
+    out["rota_spin"] = ticks
+    out["rota_win"] = _mix(*[_shift(_render(0.3, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.26
+                                            * _env(t, d, 0.003, 1.4)), i * 0.08)
+                             for i, f in enumerate((783.99, 987.77, 1174.66, 1567.98))])
+    out["rota_lose"] = _mix(_thud("rota_lose", 140, 0.35, 0.2),
+                            _render(0.45, lambda t, d: math.sin(2 * math.pi * (330 - 260 * t) * t) * 0.22
+                                    * _env(t, d, 0.005, 1.2)))
+    return out
+
+
 def _boss_sounds() -> dict[str, list[float]]:
     """Slice 22: the Spider Queen (low, big chitters), her entrance and summon, egg sacs, the HP lock's clink."""
     out: dict[str, list[float]] = {}
@@ -819,6 +848,7 @@ def build_all() -> list[str]:
     bank.update(_clue_sounds())
     bank.update(_perk_sounds())
     bank.update(_boss_sounds())
+    bank.update(_machine_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

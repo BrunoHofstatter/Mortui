@@ -46,8 +46,8 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy, interact, machines, perks, pickups,
-                            power, rounds, sidepanel, spawner, status)
+from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy, gamble, interact, machines, perks,
+                            pickups, power, rounds, sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
@@ -95,6 +95,10 @@ class World:
         self.perks = perks.PerkState()             # the Golden Bullets bag (the player's perks: player.perks)
         self.panel = sidepanel.SidePanel()          # the open non-pausing side panel (closed: kind None)
         self.upgrade_machines = machines.machine_objs(mapstate)    # the Upgrade Machine (Kitchen) by id (slice 21)
+        self.specialis_machines = machines.machine_objs(mapstate, machines.KIND_SPECIALIS)   # Ballroom (slice 23)
+        self.specialis = machines.SpecialisState()     # Dragon's Wrath per round, refills
+        self.rota_machines = machines.machine_objs(mapstate, gamble.KIND)    # Rota Fortunae (Alchemy Lab, slice 23)
+        self.gamble = gamble.GambleState()          # its panel choices, the spin, the results
         self.chests = chest.chests(mapstate)     # lucky chest objects by id (slice 17)
         self.chest = chest.create(self)          # the active one (`setup` stream), its roll and menu
         self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
@@ -170,6 +174,7 @@ class World:
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
         pickups.update(self, dt)
         chest.update(self)
+        gamble.update(self)                      # a spin that stops pays wherever you are (slice 23)
         boss.update(self, dt)                    # gates, lock-in, phases, eggs (slice 22)
         spawner.update(self, dt)
         self.perf["steps"] += 1

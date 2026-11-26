@@ -62,7 +62,9 @@ OVERLAYS = {
             "test from you (green clear / red blocked), a gone / taken note (red)",
     "perks": "every perk station: #id, perk, price, state (buy / red: can't afford / owned / needs power / coming "
              "soon), E's range; the open side panel's close range (E range + MENU_CLOSE_MARGIN, blue)",
-    "machines": "the Upgrade Machine: #id, power, E's range, the open panel's close range (blue) and selected weapon; "
+    "machines": "the Upgrade / Specialis Machines and Rota Fortunae: #id, power, E's range, the open panel's close range "
+                "(blue), selected weapon / card states / the spin; Dragon's Wrath's radius + targets while its panel "
+                "is open; "
                 "stunned creatures (yellow ring + seconds left) and bleeding ones (dark red ring + dps)",
     "boss": "the Round 10 fight: gates (rule, open / closed) + the lock-in depth, the big-body field's valid tiles "
             "(blue tiles) and root, the queen (hitbox, phase / lock line / mode / steering), her keep band, hug, web and "
@@ -659,6 +661,7 @@ class Overlays:
                 text += f" · {machines.describe_weapon(world, p, which)}"
             surf = self._label_text(text, color)
             target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
+        self._draw_specialis_rota(target, cam, world)
         now = world.time
         for c in world.creatures:
             if c.dead:
@@ -676,6 +679,47 @@ class Overlays:
                 pygame.draw.circle(target, col, (round(sx), round(sy)), round(c.hitbox * px) + 3 + 3 * i, lw)
                 surf = self._label_text(text, col)
                 target.blit(surf, surf.get_rect(midleft=(round(sx + c.hitbox * px + 6), round(sy) + i * 13)))
+
+    def _draw_specialis_rota(self, target, cam, world) -> None:
+        """Slice 23: the Specialis Machine and Rota Fortunae (#id, power, E's range, the open panel's close range,
+        card / spin state); with the Specialis panel open, Dragon's Wrath's radius around the player and its targets."""
+        from mortui.systems import machines, sidepanel
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_PERK_COLORS
+        lw = balance.OVERLAY_LINE_PX
+        reach = balance.INTERACT_RADIUS * px
+        far = sidepanel.close_range() * px
+        p = world.player
+        sp = world.panel
+        for kind, objs in (("specialis", world.specialis_machines), ("rota", world.rota_machines)):
+            for mid, obj in objs.items():
+                x, y, w, h = obj.rect
+                r = pygame.Rect(x * px, y * px, w * px, h * px)
+                r.topleft = cam.world_to_screen(r.x, r.y)
+                color = colors["buy"] if world.power.on else colors["no_power"]
+                pygame.draw.rect(target, color, r, lw * 2)
+                pygame.draw.rect(target, color, r.inflate(2 * reach, 2 * reach), 1, border_radius=round(reach))
+                if kind == "specialis" and p is not None:
+                    text = (f"#{mid} Specialis · ammo {machines.card_state(world, p, 'ammo')} · wrath "
+                            f"{machines.card_state(world, p, 'wrath')}")
+                else:
+                    gs = world.gamble
+                    text = (f"#{mid} Rota Fortunae · {gs.wheel} {gs.color} {gs.bet}"
+                            + (f" · {gs.spin.debug_info(world.time)}" if gs.spin is not None else ""))
+                if not world.power.on:
+                    text += " · needs power"
+                if sp.open and sp.kind == kind and sp.station == mid:
+                    pygame.draw.rect(target, colors["open"], r.inflate(2 * far, 2 * far), lw, border_radius=round(far))
+                surf = self._label_text(text, color)
+                target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
+        if p is None or not (sp.open and sp.kind == "specialis"):
+            return
+        col = balance.COLOR_WRATH_INNER
+        cx, cy = cam.world_to_screen(p.x * px, p.y * px)
+        pygame.draw.circle(target, col, (round(cx), round(cy)), round(balance.DRAGONS_WRATH_RADIUS * px), lw)
+        for c in machines.wrath_targets(world, p):
+            sx, sy = cam.world_to_screen(c.x * px, c.y * px)
+            pygame.draw.circle(target, col, (round(sx), round(sy)), round(c.hitbox * px) + 3, lw)
 
     def _draw_boss(self, target, cam, world) -> None:
         if world is None or not hasattr(world, "boss"):

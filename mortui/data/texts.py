@@ -118,6 +118,9 @@ PROMPTS = {
     "perk_soon": "Press E – {perk}: Coming soon",
     "perk_no_power": "Needs power",
     "upgrade": "Press E – Upgrade Machine",
+    "specialis": "Press E – Specialis",
+    "rota": "Press E – Rota Fortunae",
+    "rota_spinning": "The wheel is still spinning.",
     "machine_no_power": "Needs power",
 }
 
@@ -131,6 +134,9 @@ REFUSALS = {
     "needs_power": "Needs power",
     "perk_owned": "Already owned",
     "perk_soon": "Coming soon",
+    "wheel_spinning": "The wheel is still spinning.",
+    "wrath_used": "Used this round",
+    "ammo_full": "Ammo already full",
     "heaven_closed": "i cant let you do that right now, sorry :(",    # Heaven's TP during the Round 10 fight (slice 35)
 }
 
@@ -374,6 +380,50 @@ UPGRADE_BOUGHT = "Bought"
 UPGRADE_BUY = "Buy"
 UPGRADE_EMPTY_SLOT = "Empty"
 UPGRADE_HINT = "1 / 2 / Q choose · E buys · Esc closes"
+
+# The Specialis Machine (doc 10 §3, doc 12b §7). Words only.
+SPECIALIS_TITLE = "Specialis"
+SPECIALIS_CARDS = {
+    "ammo": "Ammo refill",
+    "wrath": "Dragon's Wrath",
+}
+SPECIALIS_DESCRIPTIONS = {
+    "ammo": "Fills every gun you own, magazine and reserve, and recharges the saber. Like Max Ammo, but bought.",
+    "wrath": "The dragon wakes: everything near you burns at once, even behind walls and planks. "
+             "No coins for them. Bosses don't care. Once per round.",
+}
+SPECIALIS_STATES = {                    # a card's status line instead of its price
+    "full": "Ammo already full",
+    "used": "Used this round",
+    "no_power": "Needs power",
+}
+SPECIALIS_NO_TARGETS = "No creatures nearby"
+SPECIALIS_BUY = "Buy"
+SPECIALIS_HINT = "1 / 2 choose · E buys · Esc closes"
+
+# Rota Fortunae (doc 10 §4, doc 12b §7). The chances and payouts come from balance (the machine prints its odds).
+ROTA_TITLE = "Rota Fortunae"
+ROTA_WHEELS = {
+    "even": "Even wheel",
+    "lopsided": "Lopsided wheel",
+}
+ROTA_COLORS = {
+    "red": "Red",
+    "black": "Black",
+}
+ROTA_ODDS = "Chance {chance} · pays x{payout}"
+ROTA_BET = "Bet"
+ROTA_MAX = "Max"
+ROTA_SPIN = "Spin"
+ROTA_HINT = "1 / 2 wheel · 3 color · -/+ bet · Q max · E spins"
+ROTA_SPINNING = "{bet} on {color}"
+ROTA_WIN = "+{n}"
+ROTA_LOSE = "-{n}"                      # ASCII minus: the UI font has no U+2212
+ROTA_LANDED = "{color}!"
+ROTA_MIX = "{red} / {black}"            # a wheel's red / black segments (from balance)
+ROTA_COLOR_KEY = "3"
+ROTA_MINUS = "-"
+ROTA_PLUS = "+"
 
 # HUD / map labels.
 HUD_NO_ROOM = "-"

@@ -398,9 +398,28 @@ def _boss_panel(app) -> dict | list:
     return info
 
 
+def _machines_panel(app) -> dict | list:
+    """Slice 23: the Specialis Machine (both cards, Dragon's Wrath this round, targets in range) and Rota Fortunae
+    (the panel's choices, the spin, the results)."""
+    world = getattr(app.scene, "world", None)
+    if world is None or not hasattr(world, "gamble") or world.player is None:
+        return {"machines": "no match"}
+    from mortui.systems import machines
+    p = world.player
+    info = {"power": "on" if world.power.on else "off · Needs power",
+            "ammo refill": f"{machines.card_state(world, p, 'ammo')} · {balance.AMMO_REFILL_PRICE:,}",
+            "wrath": f"{machines.card_state(world, p, 'wrath')} · {balance.DRAGONS_WRATH_PRICE:,} · "
+                     f"{len(machines.wrath_targets(world, p))} in range · round {world.rounds.round}"}
+    info.update(world.specialis.debug_info())
+    info.update(world.gamble.debug_info(world.time))
+    if world.panel.open and world.panel.kind in ("specialis", "rota"):
+        info["panel"] = world.panel.debug_info(world.time)
+    return info
+
+
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
           "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel,
-          "chest": _chest_panel, "boss": _boss_panel}
+          "chest": _chest_panel, "boss": _boss_panel, "machines": _machines_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

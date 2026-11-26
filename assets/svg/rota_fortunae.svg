@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <defs>
+    <radialGradient id="stone" cx="45%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#8e8882"/>
+      <stop offset="100%" stop-color="#4a4642"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e6be5a"/>
+      <stop offset="100%" stop-color="#8a6424"/>
+    </linearGradient>
+    <radialGradient id="well" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2a2224"/>
+      <stop offset="100%" stop-color="#141012"/>
+    </radialGradient>
+  </defs>
+  <!-- stone pedestal (octagon, seen from above) -->
+  <path d="M38 6 H82 L114 38 V82 L82 114 H38 L6 82 V38 Z" fill="#2a2624"/>
+  <path d="M38 4 H82 L112 34 V80 L82 110 H38 L8 80 V34 Z" fill="url(#stone)" stroke="#2e2a28" stroke-width="2"/>
+  <path d="M42 12 H78 L104 38 V76 L78 102 H42 L16 76 V38 Z" fill="none" stroke="#6a6560" stroke-width="1.5"/>
+  <!-- brass plates in the corners (the odds are printed in the menu) -->
+  <path d="M14 36 L36 14 L40 18 L18 40 Z M106 36 L84 14 L80 18 L102 40 Z" fill="url(#brass)" stroke="#4a3410"
+        stroke-width="1"/>
+  <path d="M14 78 L36 100 L40 96 L18 74 Z M106 78 L84 100 L80 96 L102 74 Z" fill="url(#brass)" stroke="#4a3410"
+        stroke-width="1"/>
+  <!-- the well the wheel turns in (the wheel itself is drawn by the game) -->
+  <circle cx="60" cy="60" r="50" fill="url(#well)" stroke="#8a6424" stroke-width="3"/>
+  <circle cx="60" cy="60" r="47" fill="none" stroke="#3a2a12" stroke-width="2"/>
+  <!-- the pointer's mount at the top -->
+  <rect x="52" y="2" width="16" height="9" rx="2" fill="url(#brass)" stroke="#4a3410" stroke-width="1.5"/>
+</svg>

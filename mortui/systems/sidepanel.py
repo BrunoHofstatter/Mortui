@@ -1,12 +1,14 @@
 """Non-pausing side panels (doc 10 §1, doc 12 C1, C4). Pure module: no pygame.
 
-The perk stations (slice 20: the station view + the replace screen) and later the Upgrade, Specialis and Rota
-Fortunae menus (slice 21: the Upgrade Machine, systems/machines.py). The panel's state lives in the WORLD (`world.panel`), so the E key, commands, scenarios and the
+The perk stations (slice 20: the station view + the replace screen), the Upgrade Machine (slice 21,
+systems/machines.py), the Specialis Machine (slice 23, systems/machines.py) and Rota Fortunae (slice 23,
+systems/gamble.py). The panel's state lives in the WORLD (`world.panel`), so the E key, commands, scenarios and the
 UI layer (ui/panels.py) all go through these plain functions:
     open(world, kind, station)   E at the station (systems/interact.py)
     close(world, why)            Esc, walking away, bought, the player died, a command
     select(world, p, i)          1 / 2 / 3 / Q (i = 0..3) or a click on a row: what E then confirms
     confirm(world, p)            E (key-down only, systems/interact.py) or the Buy button
+    adjust(world, p, steps)      -/+ or the mouse wheel (Rota Fortunae: the bet)
     update(world, p)             every step: leaving INTERACT_RADIUS + MENU_CLOSE_MARGIN closes it
 Rules (doc 10 §1): the game keeps running; the player moves (WASD) but can't shoot or swing (weapons.update asks
 `blocks_weapons`); the mouse belongs to the panel; E buys on key-down only, so holding E from opening never buys;
@@ -17,7 +19,7 @@ from __future__ import annotations
 
 import balance
 
-KINDS = ("perk", "upgrade")              # slice 20 perk stations, slice 21 the Upgrade Machine; slice 23 the rest
+KINDS = ("perk", "upgrade", "specialis", "rota")   # slice 20 perks, 21 the Upgrade Machine, 23 Specialis + Rota
 
 
 class SidePanel:
@@ -48,6 +50,10 @@ def _obj(world, kind: str, station: int):
         return world.perk_stations.get(station)
     if kind == "upgrade":
         return world.upgrade_machines.get(station)
+    if kind == "specialis":
+        return world.specialis_machines.get(station)
+    if kind == "rota":
+        return world.rota_machines.get(station)
     return None
 
 
@@ -106,6 +112,12 @@ def choices(world, p) -> list[str]:
     if sp.kind == "upgrade":
         from mortui.systems import machines
         return machines.panel_choices(world, p)
+    if sp.kind == "specialis":
+        from mortui.systems import machines
+        return machines.specialis_choices(world, p)
+    if sp.kind == "rota":
+        from mortui.systems import gamble
+        return gamble.panel_choices(world, p)
     return []
 
 
@@ -115,6 +127,9 @@ def select(world, p, index: int) -> str | None:
     sp = world.panel
     if not sp.open:
         return None
+    if sp.kind == "rota":                         # 1 / 2 wheel, 3 color, Q Max: actions, not a highlighted row
+        from mortui.systems import gamble
+        return gamble.panel_select(world, p, index)
     got = choices(world, p)
     if not 0 <= index < len(got) or got[index] is None:
         return None
@@ -137,7 +152,23 @@ def confirm(world, p) -> bool:
     if sp.kind == "upgrade":
         from mortui.systems import machines
         return machines.panel_confirm(world, p)
+    if sp.kind == "specialis":
+        from mortui.systems import machines
+        return machines.specialis_confirm(world, p)
+    if sp.kind == "rota":
+        from mortui.systems import gamble
+        return gamble.panel_confirm(world, p)
     return False
+
+
+def adjust(world, p, steps: int) -> bool:
+    """-/+ and the mouse wheel inside the panel: the Rota Fortunae bet. False where it means nothing."""
+    sp = world.panel
+    if not sp.open or sp.kind != "rota" or not steps:
+        return False
+    from mortui.systems import gamble
+    gamble.change_bet(world, steps)
+    return True
 
 
 def blocks_weapons(world) -> bool:

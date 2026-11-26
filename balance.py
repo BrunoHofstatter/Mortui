@@ -915,6 +915,49 @@ UPGRADE_SPARKS = 18                     # sparks when an upgrade is bought
 UPGRADE_SPARK_TIME = 0.6                # s
 UPGRADE_SPARK_SPEED = 5.0               # tiles / s
 COLOR_UPGRADE_SPARK = (0xFF, 0xC8, 0x60)
+# Specialis Machine (doc 12 B5): a bronze dragon curled around a brass urn on a round stone base (SVG
+# specialis_machine). Power on: the dragon's eyes and the urn glow (additive, after the lighting).
+SPECIALIS_MACHINE_SIZE = 3.0            # tiles (the map object is 3 x 3)
+SPECIALIS_EYES = ((-0.42, -0.86), (-0.18, -0.92))   # tiles from the machine's center: the dragon's eyes
+SPECIALIS_EYE_GLOW = (0.3, 210, (0xFF, 0x60, 0x30))     # radius (tiles), alpha at the center, color
+SPECIALIS_URN_GLOW = (1.0, 120, (0xFF, 0xA0, 0x40))     # the urn (at the center)
+SPECIALIS_GLOW_PULSE = (0.18, 2.2)      # glow strength +/- this, rad / s
+SPECIALIS_CARD_H = 64                   # px: one card in the side panel
+# Dragon's Wrath (doc 12 B7): a ring of dragon fire bursting out from the player to the full radius.
+WRATH_RING_TIME = 0.7                   # s from the player to the full radius
+WRATH_RING_FADE = 0.35                  # s the ring burns at the full radius while it fades
+WRATH_RING_WIDTH = 1.2                  # tiles: the ring's thickness
+WRATH_FLAMES = 48                       # flame tongues around the ring
+WRATH_FLAME_LEN = 1.1                   # tiles a tongue licks outward at most
+COLOR_WRATH_OUTER = (0xC8, 0x30, 0x14)
+COLOR_WRATH_INNER = (0xFF, 0xB0, 0x30)
+COLOR_WRATH_CORE = (0xFF, 0xF0, 0xB0)
+# Rota Fortunae (doc 12 B5): a flat roulette wheel on a stone pedestal, brass rim, red / black segments, a pointer.
+# The pedestal is an SVG (rota_fortunae); the wheel is drawn with pygame.draw at its real angle (the machine and the
+# HUD wheel panel show the same spin). Printed odds sit in the menu.
+ROTA_MACHINE_SIZE = 3.0                 # tiles (the map object is 3 x 3)
+ROTA_WHEEL_RADIUS = 1.15                # tiles: the wheel on the pedestal
+GAMBLE_SPIN_TURNS = 5                   # full turns before it slows to a stop
+GAMBLE_LAND_SPREAD = 0.35               # of a segment: how far off its middle the pointer may stop (cosmetic stream)
+GAMBLE_RESULT_TIME = 2.0                # s the HUD wheel panel shows the result before it fades
+GAMBLE_RESULT_FADE = 0.6                # s its fade-out
+GAMBLE_PANEL_W = 230                    # px: the HUD wheel panel (left side, middle; doc 12 C1)
+GAMBLE_PANEL_WHEEL = 82                 # px: the wheel's radius in it
+GAMBLE_WHEEL_SIDES = 6                  # polygon points per segment arc
+FONT_SIZE_GAMBLE_RESULT = 34            # "+100" / "-200" (title font)
+COLOR_WHEEL_RED = (0xA8, 0x23, 0x2C)
+COLOR_WHEEL_BLACK = (0x1E, 0x1A, 0x1C)
+COLOR_WHEEL_RIM = (0xC3, 0x9A, 0x4C)    # brass
+COLOR_WHEEL_LINE = (0x8A, 0x6A, 0x34)
+COLOR_WHEEL_HUB = (0xE6, 0xBE, 0x5A)
+COLOR_WHEEL_POINTER = (0xEF, 0xE4, 0xCC)
+COLOR_WHEEL_DARK = (0x60, 0x58, 0x58)   # multiplied into the wheel without power
+COLOR_GAMBLE_WIN = (0xE6, 0xBE, 0x5A)   # "+100" gold
+COLOR_GAMBLE_LOSE = (0xD0, 0x4A, 0x40)  # "-200" red
+# Rota side panel (doc 10 §4): wheel buttons, color buttons, odds line, the bet row (-  bet  +  Max), Spin.
+ROTA_CHOICE_H = 38                      # px: a wheel / color button
+ROTA_BET_BUTTON_W = 44                  # px: - / + / Max
+ROTA_PANEL_WHEEL = 34                   # px: the little wheel icon on each wheel button (radius)
 # Upgrade side panel (doc 10 §2, doc 12 C4): weapon list (key, icon, name, n/3), header, the 3-square track with arrows.
 UPGRADE_ROW_ICON = (54, 27)             # px: weapon icons in the list
 UPGRADE_SQUARE_PX = 56                  # px: one square of the track
@@ -1606,8 +1649,8 @@ BOB_COOLDOWN = 45.0             # s, counted from building
 BOB_WALL_PATH_COST = 20         # extra flow-field tiles per wall plank tile
 
 # ==================================================================================================
-# MACHINES  (doc 10 §2, §6; doc 11 §4.5; doc 05 §6.1, §6.5) — the Upgrade Machine (slice 21); Specialis and Rota
-# Fortunae join in slice 23. Their menus are non-pausing side panels (MENU_CLOSE_MARGIN, PERKS section).
+# MACHINES  (doc 10 §2-§6; doc 11 §4.5; doc 05 §6.1, §6.5) — the Upgrade Machine (slice 21), the Specialis Machine and
+# Rota Fortunae (slice 23). Their menus are non-pausing side panels (MENU_CLOSE_MARGIN, PERKS section).
 # ==================================================================================================
 UPGRADE_BASE_PRICES = (1500, 2700, 3600)    # U1 / U2 / U3 base price (1 : 1.8 : 2.4)
 UPGRADE_PRICE_ROUND = 25                    # prices are base x (1 + adjustment), rounded to this
@@ -1617,6 +1660,21 @@ UPGRADE_PRICE_ADJUST = {                    # per weapon (doc 11 §4.5): how goo
     "hammer": 0.05, "tech_charge": 0.10,
 }
 UPGRADE_DAMAGE_MULTS = (1.34, 1.67, 2.00)   # damage step per upgrade (rounded up), = the Easy HP tiers (doc 04 §4)
+# Specialis Machine (doc 10 §3, Ballroom): Ammo refill and Dragon's Wrath
+AMMO_REFILL_PRICE = 1000                    # every gun full + the saber battery (like a Max Ammo drop)
+DRAGONS_WRATH_PRICE = 4000                  # very expensive
+DRAGONS_WRATH_RADIUS = 12.0                 # tiles: a creature dies if any part of its hitbox is inside
+DRAGONS_WRATH_PER_ROUND = 1                 # uses per round (a new round frees it)
+# Rota Fortunae (doc 10 §4, Alchemy Lab): fair odds, chance x payout = 1 (load check)
+GAMBLE_WHEELS = {"even": {"red": 6, "black": 6}, "lopsided": {"red": 4, "black": 8}}     # segments per color
+GAMBLE_PAYOUTS = {"even": {"red": 2.0, "black": 2.0}, "lopsided": {"red": 3.0, "black": 1.5}}   # a win = bet x this
+GAMBLE_MIN_BET = 10                         # smallest bet
+GAMBLE_BET_STEP = 10                        # bets go up / down by this (so x1.5 always gives whole coins)
+GAMBLE_MAX_BET = 3000                       # the only limit: biggest bet per spin
+GAMBLE_START_BET = 100                      # the panel's bet the first time it opens (kept between openings)
+GAMBLE_SPIN_TIME = 3.0                      # s the wheel spins (game clock: you move and fight meanwhile)
+GAMBLE_HINT_AFTER_ROUND = 8                 # the round whose end shows the gambling rumor (every match)
+GAMBLE_HINT_TIME = 8.0                      # s the round-8 rumor stays (message font; it isn't dismissed like round 1's)
 
 # ==================================================================================================
 # BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
@@ -2567,6 +2625,50 @@ def load_checks():
         need(isinstance(v, tuple) and len(v) == n and all(is_num(c) for c in v), f"{name} must be {n} numbers")
     need(is_num(HUD_UPGRADE_PIP_GAP) and HUD_UPGRADE_PIP_GAP >= 0 and is_num(STUN_STAR_SPEED),
          "HUD_UPGRADE_PIP_GAP must be >= 0 and STUN_STAR_SPEED a number")
+    # The Specialis Machine & Rota Fortunae (doc 10 §3-§6; slice 23).
+    for name in ("AMMO_REFILL_PRICE", "DRAGONS_WRATH_PRICE", "GAMBLE_MIN_BET", "GAMBLE_BET_STEP", "GAMBLE_MAX_BET",
+                 "GAMBLE_START_BET", "GAMBLE_HINT_AFTER_ROUND", "DRAGONS_WRATH_PER_ROUND", "WRATH_FLAMES",
+                 "GAMBLE_PANEL_W", "GAMBLE_PANEL_WHEEL", "GAMBLE_WHEEL_SIDES", "SPECIALIS_CARD_H", "ROTA_CHOICE_H",
+                 "ROTA_BET_BUTTON_W", "ROTA_PANEL_WHEEL", "FONT_SIZE_GAMBLE_RESULT"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("DRAGONS_WRATH_RADIUS", "GAMBLE_SPIN_TIME", "GAMBLE_HINT_TIME", "GAMBLE_RESULT_TIME",
+                 "GAMBLE_RESULT_FADE", "WRATH_RING_TIME", "WRATH_RING_FADE", "WRATH_RING_WIDTH", "WRATH_FLAME_LEN",
+                 "SPECIALIS_MACHINE_SIZE", "ROTA_MACHINE_SIZE", "ROTA_WHEEL_RADIUS"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_int(GAMBLE_SPIN_TURNS) and GAMBLE_SPIN_TURNS >= 0, "GAMBLE_SPIN_TURNS must be a whole number >= 0")
+    need(is_num(GAMBLE_LAND_SPREAD) and 0 <= GAMBLE_LAND_SPREAD < 0.5, "GAMBLE_LAND_SPREAD must be 0 .. < 0.5")
+    if all(is_int(g.get(n)) for n in ("GAMBLE_MIN_BET", "GAMBLE_BET_STEP", "GAMBLE_MAX_BET")) and GAMBLE_BET_STEP > 0:
+        need(GAMBLE_MIN_BET % GAMBLE_BET_STEP == 0 and GAMBLE_MAX_BET % GAMBLE_BET_STEP == 0
+             and GAMBLE_MIN_BET <= GAMBLE_MAX_BET, "GAMBLE_MIN_BET / GAMBLE_MAX_BET must be steps of GAMBLE_BET_STEP, "
+                                                   "min <= max")
+    wheels_ok = (isinstance(GAMBLE_WHEELS, dict) and isinstance(GAMBLE_PAYOUTS, dict)
+                 and set(GAMBLE_WHEELS) == {"even", "lopsided"} and set(GAMBLE_PAYOUTS) == set(GAMBLE_WHEELS))
+    need(wheels_ok, "GAMBLE_WHEELS and GAMBLE_PAYOUTS must both have the wheels 'even' and 'lopsided'")
+    if wheels_ok:
+        for wheel, counts in GAMBLE_WHEELS.items():
+            pays = GAMBLE_PAYOUTS[wheel]
+            ok = (isinstance(counts, dict) and isinstance(pays, dict) and set(counts) == {"red", "black"}
+                  and set(pays) == set(counts) and all(is_int(n) and n > 0 for n in counts.values())
+                  and all(is_num(v) and v > 0 for v in pays.values()))
+            need(ok, f"GAMBLE_WHEELS / GAMBLE_PAYOUTS[{wheel!r}] must give red and black: segments > 0, payout > 0")
+            if not ok:
+                continue
+            total = sum(counts.values())
+            for color, n in counts.items():          # fair odds (doc 10 §6): chance x payout = 1, or no load
+                need(abs(n / total * pays[color] - 1.0) < 1e-9,
+                     f"Rota Fortunae isn't fair: {wheel} {color} = {n}/{total} x {pays[color]:g} = "
+                     f"{n / total * pays[color]:.4f} (must be 1)")
+                if is_int(g.get("GAMBLE_BET_STEP")):
+                    v = GAMBLE_BET_STEP * pays[color]
+                    need(abs(v - round(v)) < 1e-9, f"GAMBLE_BET_STEP x {wheel} {color} payout must be whole coins")
+    for name in ("SPECIALIS_EYE_GLOW", "SPECIALIS_URN_GLOW"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 3 and is_num(v[0]) and is_int(v[1]) and 0 <= v[1] <= 255
+             and is_rgb(v[2]), f"{name} must be (radius tiles, alpha 0..255, (r, g, b))")
+    need(isinstance(SPECIALIS_EYES, tuple) and all(isinstance(e, tuple) and len(e) == 2 and all(is_num(c) for c in e)
+                                                   for e in SPECIALIS_EYES), "SPECIALIS_EYES must be (dx, dy) tiles")
+    need(isinstance(SPECIALIS_GLOW_PULSE, tuple) and len(SPECIALIS_GLOW_PULSE) == 2
+         and all(is_num(c) for c in SPECIALIS_GLOW_PULSE), "SPECIALIS_GLOW_PULSE must be 2 numbers")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

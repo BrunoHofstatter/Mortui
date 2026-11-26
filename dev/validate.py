@@ -67,6 +67,7 @@ def main() -> int:
     checks.check_chests(report)
     checks.check_perks(report)
     checks.check_upgrades(report)
+    checks.check_machines(report)
     checks.check_bosses(report)
     checks.check_power(report)
     checks.check_clues(report)
