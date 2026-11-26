@@ -46,9 +46,11 @@ def _draw_arrow(target: pygame.Surface, cx: float, cy: float, angle: float, radi
 
 
 def _draw_station_icon(target: pygame.Surface, obj_type: str, sx: int, sy: int, r: int,
-                       announced_only: bool = False) -> None:
-    """Distinct shape + color per station type (doc 12 A5: never color alone)."""
+                       announced_only: bool = False, locked: bool = False) -> None:
+    """Distinct shape + color per station type (doc 12 A5: never color alone). A locked lucky chest is gray."""
     color = balance.MINIMAP_ICON_COLORS.get(obj_type, balance.COLOR_MENU_BORDER)
+    if locked:
+        color = balance.COLOR_MINIMAP_CHEST_LOCKED
     outline = balance.COLOR_OUTLINE
     if announced_only:
         pygame.draw.circle(target, balance.COLOR_MENU_GLOW, (sx, sy), r + 3, 1)
@@ -254,7 +256,8 @@ class Minimap:
                 sy = round(box.top + (oy - iy0) * px_per_tile)
                 if inner.inflate(16, 16).collidepoint(sx, sy):
                     ann_only = obj.id in vis.announced and obj.id not in vis.seen
-                    _draw_station_icon(target, obj.type, sx, sy, balance.MINIMAP_ICON_PX, ann_only)
+                    _draw_station_icon(target, obj.type, sx, sy, balance.MINIMAP_ICON_PX, ann_only,
+                                       obj.type == "lucky_chest" and obj.id != self.world.chest.active)
             for pk in world.pickups:                       # Max Ammo while it lies on the floor
                 sx = box.left + (pk.x - ix0) * px_per_tile
                 sy = box.top + (pk.y - iy0) * px_per_tile
@@ -304,7 +307,8 @@ class Minimap:
             sx = round(ox0 + cx * scale)
             sy = round(oy0 + cy * scale)
             ann_only = obj.id in vis.announced and obj.id not in vis.seen
-            _draw_station_icon(target, obj.type, sx, sy, balance.FULLMAP_ICON_PX, ann_only)
+            _draw_station_icon(target, obj.type, sx, sy, balance.FULLMAP_ICON_PX, ann_only,
+                               obj.type == "lucky_chest" and obj.id != self.world.chest.active)
 
         for pk in world.pickups:
             _draw_pickup_icon(target, ox0 + pk.x * scale, oy0 + pk.y * scale, balance.MINIMAP_PICKUP_PX + 1)

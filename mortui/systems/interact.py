@@ -10,15 +10,17 @@ Slice 6: hold E repairs the nearest damaged barricade (systems/barricades.py).
 Slice 8: doors and armor stations; the CLOSEST interactable within INTERACT_RADIUS wins (ties: barricade,
 door, gate, armor, then id). Doors and armor are press-only (E going down); a repair keeps its lock while
 E is held. Refusals ("Not enough coins", "Already wearing better", "Can't repair now") show in red where the
-prompt is for REFUSAL_TIME. Later slices add the chest, power, perks, machines.
+prompt is for REFUSAL_TIME. Slice 17: the lucky chests. The active chest: E opens the menu (idle), takes the waiting weapon (waiting); F
+disposes it (in range only, `press_f`); nothing while it rolls. A locked chest: "Press E – Where is the chest?",
+E shows "The lucky chest is in the [Room]." Later slices add power, perks, machines.
 """
 
 from __future__ import annotations
 
 import balance
-from mortui.systems import armor, barricades, doors, economy
+from mortui.systems import armor, barricades, chest, doors, economy
 
-_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3}
+_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5}
 
 
 class State:
@@ -63,6 +65,15 @@ def candidates(world, p) -> list[tuple]:
         d = armor.distance(obj, p.x, p.y)
         if d <= reach:
             out.append((d, _ORDER["armor"], "armor", sid))
+    cst = world.chest
+    for cid, obj in world.chests.items():
+        d = chest.distance(obj, p.x, p.y)
+        if d > reach:
+            continue
+        if cid != cst.active:
+            out.append((d, _ORDER["chest_locked"], "chest_locked", cid))
+        elif cst.phase != "rolling":                 # nothing to do while the icons cycle
+            out.append((d, _ORDER["chest"], "chest", cid))
     out.sort()
     return out
 
@@ -99,6 +110,21 @@ def update(world, p) -> None:
         armor.buy(world, p, oid)
     elif kind == "gate":
         world.emit("map", f"gate #{oid} is locked (E does nothing)", what="gate_locked", door=oid)
+    elif kind == "chest":
+        if world.chest.phase == "waiting":
+            chest.take(world, p)
+        else:
+            chest.open_menu(world, p)
+    elif kind == "chest_locked":
+        refuse(world, "chest_locked", room=chest.room_name(world, world.chest.active))
+
+
+def press_f(world, p) -> bool:
+    """F (press): dispose the weapon waiting on the chest in range (doc 06 §4). Returns True if it did."""
+    t = target(world, p)
+    if t is None or t[0] != "chest" or world.chest.phase != "waiting":
+        return False
+    return chest.dispose(world, p)
 
 
 def prompt(world, p) -> tuple[str, str, dict] | None:
@@ -117,6 +143,12 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
         return "door", "prompt", {"price": doors.price(world, oid)}
     if kind == "gate":
         return "gate_locked", "prompt", {}
+    if kind == "chest":
+        if world.chest.phase == "waiting":
+            return "chest_take", "prompt", {"weapon": world.chest.weapon}
+        return "chest", "prompt", {}
+    if kind == "chest_locked":
+        return "chest_locked", "prompt", {}
     obj = world.armor_stations[oid]
     piece, tier = obj.props["piece"], obj.props["tier"]
     if armor.owns_better(p, piece, tier):
@@ -136,12 +168,18 @@ def describe(world, p) -> str:
 
 # ---- commands --------------------------------------------------------------------------------------
 def register_commands(reg) -> None:
-    def press(ctx):
+    from mortui.core.commands import CHOICE, Arg
+
+    def press(ctx, key="e"):
         world = ctx.require_world()
-        world.interact.press_queued = True
         t = target(world, world.player)
         what = "nothing in range" if t is None else f"{t[0]} #{t[1]}"
+        if key == "f":
+            done = press_f(world, world.player)
+            return f"F pressed (target: {what}): " + ("disposed." if done else "nothing to dispose.")
+        world.interact.press_queued = True
         return f"E pressed for one step (target now: {what})."
 
-    reg.add("press", press, help="test tool: press E once (doors, armor; hold-E repair needs 'use on')",
-            example="press")
+    reg.add("press", press, args=[Arg("key", CHOICE, optional=True, default="e", choices=["e", "f"])],
+            help="test tool: press E once (doors, armor, chest; hold-E repair needs 'use on'), or F (dispose)",
+            example="press f")

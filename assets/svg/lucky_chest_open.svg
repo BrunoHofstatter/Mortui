@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="100" viewBox="0 0 150 100">
+  <!-- Lucky chest, open (rolling / waiting): the lid stands up at the back (top edge), the dark inside with a
+       warm glow shows. -->
+  <defs>
+    <linearGradient id="wood" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#8e5e36"/>
+      <stop offset="1" stop-color="#5a3820"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#e6c26a"/>
+      <stop offset="0.5" stop-color="#c39a4c"/>
+      <stop offset="1" stop-color="#8a6a30"/>
+    </linearGradient>
+    <radialGradient id="inside" cx="50%" cy="60%" r="60%">
+      <stop offset="0" stop-color="#c8903c"/>
+      <stop offset="1" stop-color="#2a1a10"/>
+    </radialGradient>
+  </defs>
+  <rect x="5" y="6" width="140" height="88" rx="8" fill="#2a1a10"/>
+  <rect x="8" y="26" width="134" height="64" rx="6" fill="url(#wood)" stroke="#1b1216" stroke-width="4"/>
+  <rect x="18" y="34" width="114" height="46" rx="3" fill="url(#inside)" stroke="#1b1216" stroke-width="2"/>
+  <rect x="8" y="4" width="134" height="20" rx="5" fill="#6e4628" stroke="#1b1216" stroke-width="3"/>
+  <g fill="url(#brass)" stroke="#5a4626" stroke-width="1.5">
+    <rect x="34" y="4" width="10" height="20"/><rect x="106" y="4" width="10" height="20"/>
+    <rect x="34" y="26" width="10" height="8"/><rect x="106" y="26" width="10" height="8"/>
+    <rect x="34" y="80" width="10" height="10"/><rect x="106" y="80" width="10" height="10"/>
+    <rect x="63" y="82" width="24" height="12" rx="2"/>
+  </g>
+</svg>

@@ -111,6 +111,11 @@ def _match_panel(app) -> dict:
     sc = getattr(scene, "scenario_info", None)
     info = {"scenario": sc.id if sc else "-", "seed": world.seed, "difficulty": world.difficulty,
             "commands since load": len(app.commands_since_load)}
+    ch = world.chest
+    if ch.active is not None:
+        from mortui.systems import chest
+        info["lucky chest"] = (f"#{ch.active} {chest.room_name(world, ch.active)} · uses {ch.uses}/"
+                               f"{balance.LUCKY_CHEST_USES_BEFORE_MOVE} · last rolled {ch.last_rolled or '-'}")
     forced = world.rng.forced_list()
     info["forced results"] = "; ".join(forced) if forced else "-"
     st = getattr(scene, "stats", None)
@@ -303,8 +308,37 @@ def _power_panel(app) -> dict | list:
 
 
 # name -> fn(app). The order here is the order on screen.
+def _chest_panel(app) -> dict | list:
+    """Slice 17 (doc 13 §13.7): the active chest, its roll and timers, the pool and why weapons are out, prices,
+    where the next move may go."""
+    world = getattr(app.scene, "world", None)
+    if world is None or world.chest.active is None:
+        return {"chest": "none"}
+    from mortui.systems import chest
+    st, p = world.chest, world.player
+    info = {"active": f"#{st.active} {chest.room_name(world, st.active)}", "phase": st.phase,
+            "uses": f"{st.uses}/{balance.LUCKY_CHEST_USES_BEFORE_MOVE} · moves {st.moves} · rolls {st.rolls}",
+            "last rolled": st.last_rolled or "-", "menu": "open (paused)" if st.menu_open else "closed"}
+    now = world.time
+    if st.phase == "rolling":
+        info["roll"] = f"{st.option} -> {st.weapon} · shows in {max(0.0, st.ready_at - now):.1f} s"
+    elif st.phase == "waiting":
+        info["waiting"] = f"{st.weapon} · expires in {max(0.0, st.expire_at - now):.1f} s"
+    if p is not None:
+        info["pool"] = ", ".join(chest.pool(p)) or "-"
+        info["out"] = ", ".join(f"{k} ({why})" for k, why in chest.exclusions(st, p).items())
+        info["prices"] = " · ".join(f"{o} {chest.price(o)}" + ("x" if chest.option_problem(p, o) else "")
+                                    for o in chest.OPTIONS)
+    cands, rule = chest.move_candidates(world)
+    info["next move"] = f"{rule}: " + ", ".join(chest.room_name(world, c) for c in cands)
+    if st.history:
+        info["history"] = "; ".join(st.history[-3:])
+    return info
+
+
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
-          "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel}
+          "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel,
+          "chest": _chest_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

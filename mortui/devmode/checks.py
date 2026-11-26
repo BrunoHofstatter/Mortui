@@ -132,6 +132,59 @@ def check_doors(report: Report) -> None:
                          f"{sets['strong']:,})")
 
 
+def check_chests(report: Report) -> None:
+    """Slice 17 (doc 06 §1, §5): every chest spot sits in its own room, the start rooms have a chest, the first move
+    from every start chest has somewhere to go (fresh match: only the player's room unlocked), and the pool
+    serves every option even with the most weapons owned (WEAPON_SLOTS chest guns + 1 chest melee)."""
+    from mortui.core.clock import Clocks
+    from mortui.core.events import EventBus
+    from mortui.mapdata import MapData
+    from mortui.systems import chest
+    from mortui.world.mapstate import MapState
+    from mortui.world.world import World
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    errors = []
+    clock = Clocks()
+    world = World(MapState(data), balance.DEV_DEFAULT_SEED, clock, EventBus(lambda: clock.now))
+    rooms = {}
+    for cid, obj in world.chests.items():
+        r = data.object_room(obj)
+        if not r:
+            errors.append(f"chest #{cid} isn't in a room")
+        elif r in rooms:
+            errors.append(f"chests #{rooms[r]} and #{cid} are in the same room ({data.room_name(r)})")
+        else:
+            rooms[r] = cid
+    names = {data.room_name(r) for r in rooms}
+    missing = [n for n in balance.CHEST_START_ROOMS if n not in names]
+    if missing:
+        errors.append(f"no chest in start room(s) {', '.join(missing)}")
+    firsts = {}
+    for cid in sorted(world.chests):
+        if chest.room_name(world, cid) not in balance.CHEST_START_ROOMS:
+            continue
+        world.chest.active, world.chest.moves = cid, 0
+        cands, rule = chest.move_candidates(world)
+        if "no room within" in rule or not cands:
+            errors.append(f"first move from #{cid} ({chest.room_name(world, cid)}) has no room within "
+                          f"{balance.CHEST_FIRST_MOVE_MAX_LOCKED_DOORS} locked door(s)")
+        firsts[cid] = len(cands)
+    worst = len(chest.pool_all()) - balance.WEAPON_SLOTS - 1
+    need = max(balance.CHEST_ELIMINATE_COUNT + 1, balance.CHEST_PICK_COUNT, 1)
+    if worst < need:
+        report.warnings.append(f"chest: with every slot holding a chest weapon only {worst} weapons are left "
+                               f"(Eliminate / Pick need {need}): the small-pool guard disables them then")
+    report.errors += [f"chest: {e}" for e in errors]
+    if not errors:
+        report.ok.append(f"chests: {len(world.chests)} spots in {len(rooms)} rooms, start pool "
+                         f"{', '.join(balance.CHEST_START_ROOMS)}; first moves "
+                         + ", ".join(f"#{c}: {n} rooms" for c, n in firsts.items())
+                         + f"; pool {len(chest.pool_all())} built weapons ({', '.join(chest.pool_all())})")
+
+
 def check_barricades(report: Report) -> None:
     """Slice 6 (doc 02 §4): every barricade is 2-4 wide, faces one room with floor front tiles, its closet and
     plank row are where the map state put them, and its closet fits the biggest opening a creature needs."""
@@ -223,6 +276,7 @@ def required_looks() -> list[str]:
     looks.extend((balance.MAX_AMMO_LOOK, "cobweb"))
     looks.extend(("plank_intact", "plank_cracking", "plank_fallen"))
     looks.extend(("door_half", "gate_half", "armor_stand"))
+    looks.extend(("lucky_chest", "lucky_chest_open", "lucky_chest_chains"))
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks
 
@@ -396,6 +450,24 @@ def check_texts(report: Report) -> None:
             errors.append(f"texts.{name} missing (Laser heat bar / Saber battery HUD)")
     if "{kj}" not in getattr(texts, "HUD_BATTERY", ""):
         errors.append("texts.HUD_BATTERY needs a {kj} slot")
+    # Slice 17: the lucky chest menu, prompts and refusals.
+    from mortui.systems import chest
+    for key in chest.pool_all():
+        if not texts.WEAPON_DESCRIPTIONS.get(key):
+            errors.append(f"texts.WEAPON_DESCRIPTIONS missing chest weapon {key!r}")
+    for opt in chest.OPTIONS:
+        if not texts.CHEST_OPTIONS.get(opt) or not texts.CHEST_OPTION_HINTS.get(opt):
+            errors.append(f"texts.CHEST_OPTIONS / CHEST_OPTION_HINTS missing {opt!r}")
+        if chest.needs(opt) and not texts.CHEST_GRID_TITLES.get(opt):
+            errors.append(f"texts.CHEST_GRID_TITLES missing {opt!r}")
+    for key in ("chest", "chest_take", "chest_locked"):
+        if not texts.PROMPTS.get(key):
+            errors.append(f"texts.PROMPTS missing {key!r}")
+    for key in ("chest_locked", "hold_gun"):
+        if not texts.REFUSALS.get(key):
+            errors.append(f"texts.REFUSALS missing {key!r}")
+    if "{weapon}" not in texts.PROMPTS.get("chest_take", "") or "{room}" not in texts.REFUSALS.get("chest_locked", ""):
+        errors.append("texts: chest_take needs {weapon}, the chest_locked refusal needs {room}")
     if errors:
         report.errors += [f"texts: {e}" for e in errors]
     else:
@@ -409,6 +481,7 @@ def check_sounds(report: Report) -> None:
     # Import modules that register sound keys so audio.known() is complete.
     import mortui.scenes.match  # noqa: F401
     import mortui.ui.menus.pause  # noqa: F401
+    import mortui.ui.menus.chest  # noqa: F401
     import mortui.ui.widgets  # noqa: F401
     missing = audio.missing_known()
     known = audio.known()

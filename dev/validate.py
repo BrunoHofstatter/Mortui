@@ -56,6 +56,7 @@ def main() -> int:
     checks.check_creatures(report)
     checks.check_barricades(report)
     checks.check_doors(report)
+    checks.check_chests(report)
     round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])
     checks.check_scenarios(report, build_registry(), None)
     _check_rounds_copy(report, paths)

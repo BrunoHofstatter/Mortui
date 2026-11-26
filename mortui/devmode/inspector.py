@@ -133,6 +133,19 @@ class Inspector:
             info["points"] = economy.armor_points(piece, tier)
             info["player has"] = (f"{p.armor[piece]}" + (" (better or same)" if armor.owns_better(p, piece, tier)
                                                           else "")) if p is not None else "-"
+        if obj.id in getattr(world, "chests", {}):            # slice 17: the lucky chest (doc 13 §13.7)
+            from mortui.systems import chest
+            st = world.chest
+            if obj.id == st.active:
+                info.update(st.debug_info(world.time))
+                p = world.player
+                if p is not None:
+                    info["pool"] = ", ".join(chest.pool(p)) or "-"
+                    info["out"] = ", ".join(f"{k} ({why})" for k, why in chest.exclusions(st, p).items())
+                cands, rule = chest.move_candidates(world)
+                info["next rooms"] = f"{rule}: " + ", ".join(chest.room_name(world, c) for c in cands)
+            else:
+                info["chest"] = f"locked (active: #{st.active} {chest.room_name(world, st.active)})"
         li = next((x for x in getattr(world, "lights", ()) if x.id == obj.id), None)
         if li is not None:                              # slice 12: a light's room (tile -> rooms) and how lit it is
             from mortui.systems import power

@@ -599,6 +599,39 @@ def _hum(key: str, hz: float, dur: float, sweep: float) -> list[float]:
     return _render(dur, fn)
 
 
+def _chest_sounds() -> dict[str, list[float]]:
+    """Lucky chest (slice 17): menu open / close, the 3 s roll, the weapon appearing, take, dispose, expire, move."""
+    out: dict[str, list[float]] = {}
+    creak_r = _rng("chest_creak")
+    creak = _lowpass(_render(0.35, lambda t, d: (math.sin(2 * math.pi * (180 + 90 * math.sin(t * 23)) * t) * 0.5
+                                                  + creak_r.uniform(-0.2, 0.2)) * _env(t, d, 0.02, 1.2)), 0.5)
+    out["chest_menu_open"] = _mix(creak, _shift(_render(0.25, lambda t, d: math.sin(2 * math.pi * 1318.5 * t) * 0.25
+                                                        * _env(t, d, 0.004, 1.6)), 0.12))
+    out["chest_menu_close"] = _render(0.14, lambda t, d: math.sin(2 * math.pi * (700 - 300 * t / d) * t) * 0.3
+                                      * _env(t, d, 0.003, 1.5))
+    notes = (523.25, 659.25, 783.99, 1046.5, 783.99, 659.25)
+    ticks = [_shift(_render(0.09, lambda t, d, f=f: (math.sin(2 * math.pi * f * t) * 0.3
+                                                    + math.sin(2 * math.pi * f * 2 * t) * 0.1) * _env(t, d, 0.002, 2.2)),
+                    i * 0.1) for i, f in enumerate(notes * 5)]
+    out["chest_roll"] = _mix(*ticks)                                   # a music-box whirl, ~3 s
+    out["chest_ready"] = _mix(*[_shift(_render(0.5, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.3
+                                               * _env(t, d, 0.003, 1.3)), i * 0.05)
+                                for i, f in enumerate((783.99, 1046.5, 1318.5, 1568.0))])
+    out["chest_take"] = _mix(_clicks("chest_take", (900, 1400), (0.06,)),
+                             _shift(_render(0.2, lambda t, d: math.sin(2 * math.pi * 1568 * t) * 0.25
+                                            * _env(t, d, 0.002, 1.8)), 0.06))
+    r = _rng("chest_dispose")
+    out["chest_dispose"] = _lowpass(_render(0.3, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.005, 1.6)), 0.3)
+    out["chest_expire"] = _render(0.45, lambda t, d: math.sin(2 * math.pi * (1046.5 - 600 * t / d) * t) * 0.3
+                                  * _env(t, d, 0.01, 1.2))
+    r2 = _rng("chest_move")
+    chain = _highpass(_render(0.5, lambda t, d: r2.uniform(-1, 1) * (0.5 + 0.5 * math.sin(t * 90)) ** 4
+                              * _env(t, d, 0.005, 1.0)), 0.6)
+    out["chest_move"] = _mix([x * 0.6 for x in chain], _render(0.6, lambda t, d: math.sin(2 * math.pi * 110 * t) * 0.4
+                                                             * _env(t, d, 0.01, 1.5)))
+    return out
+
+
 def _weapon_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     out["shotgun_shot"] = _gun_shot("shotgun", 0.24, 150, 0.22, 0.95, boom=0.8)
@@ -683,6 +716,7 @@ def build_all() -> list[str]:
     }
     bank.update(_enemy_sounds())
     bank.update(_weapon_sounds())
+    bank.update(_chest_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

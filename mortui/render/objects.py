@@ -6,7 +6,11 @@
 - Gate: two iron halves (SVG gate_half, half medallion at the middle) that slide into the walls when it opens
   (GATE_OPEN_TIME, clipped to the footprint) and slam shut at once.
 - Armor stand: a round wooden stand (armor_stand) with its piece on top (armor_<piece>_<tier>).
-- Gold glow (doc 12 A5) on what E would use right now (a door or a stand in range), pulsing.
+- Lucky chest (slice 17): wooden chest (lucky_chest); locked = dull + chains and padlock (lucky_chest_chains);
+  rolling / waiting = lid open (lucky_chest_open) with weapon icons cycling above it, then the rolled weapon
+  floating with a shrinking timer ring, flickering over the last CHEST_EXPIRE_FLICKER s. When it moves, chains
+  drop onto the old chest and fall off the new one (CHEST_CHAIN_TIME).
+- Gold glow (doc 12 A5) on what E would use right now (a door, a stand or the active chest in range), pulsing.
 Every image is rasterized and rotated at load (5-degree steps), never during play.
 """
 
@@ -26,9 +30,26 @@ def _ease_out(k: float) -> float:
     return 1 - (1 - k) * (1 - k)
 
 
+def _outlined(img: pygame.Surface) -> pygame.Surface:
+    """The icon with a light outline (made once at load from its mask): dark metal guns read on any floor."""
+    n = balance.CHEST_ICON_OUTLINE_PX
+    w, h = img.get_size()
+    out = pygame.Surface((w + 2 * n, h + 2 * n), pygame.SRCALPHA)
+    sil = pygame.mask.from_surface(img).to_surface(setcolor=(*balance.COLOR_CHEST_ICON_OUTLINE, 255),
+                                                   unsetcolor=(0, 0, 0, 0))
+    for dx in range(-n, n + 1):
+        for dy in range(-n, n + 1):
+            if dx * dx + dy * dy <= n * n:
+                out.blit(sil, (n + dx, n + dy))
+    out.blit(img, (n, n))
+    return out.convert_alpha()
+
+
 class ObjectLook:
     NAMES = ("TILE_PX", "SVG_SCALE", "DOOR_THICKNESS", "GATE_THICKNESS", "ARMOR_STAND_SIZE", "ARMOR_PIECE_SIZE",
-             "COLOR_INTERACT_GLOW", "INTERACT_GLOW_PX")
+             "COLOR_INTERACT_GLOW", "INTERACT_GLOW_PX", "CHEST_ICON_SIZE", "CHEST_LOCKED_TINT", "CHEST_GLOW_RADIUS",
+             "COLOR_CHEST_GLOW", "WEAPONS", "CHEST_NEVER", "CHEST_ICON_OUTLINE_PX",
+             "COLOR_CHEST_ICON_OUTLINE", "CHEST_GLOW_ALPHA")
 
     def __init__(self, world, assets):
         self.world = world
@@ -38,6 +59,9 @@ class ObjectLook:
         self.gate_imgs: dict[tuple, pygame.Surface] = {}       # (length px, vertical, mirrored) -> half
         self.stands: dict[int, tuple[pygame.Surface, pygame.Surface]] = {}
         self.glows: dict[tuple, pygame.Surface] = {}
+        self.chest_imgs: dict[int, dict[str, pygame.Surface]] = {}   # chest id -> closed / open / locked / chains
+        self.chest_icons: dict[str, pygame.Surface] = {}
+        self.chest_glow: pygame.Surface | None = None
         self.load()
 
     # ---- loading ------------------------------------------------------------------------------------
@@ -67,12 +91,43 @@ class ObjectLook:
         for sid, obj in self.world.armor_stations.items():
             self.stands[sid] = (self.assets.image("armor_stand", (stand, stand)),
                                 self.assets.image(f"armor_{obj.props['piece']}_{obj.props['tier']}", (piece, piece)))
+        self._load_chests()
         self.glows = {}
         for did, obj in state.doors.items():
             if obj.type == "door":
                 self._glow_rect(obj)
         if self.world.armor_stations:
             self._glow_ring()
+        for obj in self.world.chests.values():
+            self._glow_rect(obj)
+
+    def _load_chests(self) -> None:
+        from mortui.systems import chest as chest_sys
+        px = balance.TILE_PX
+        self.chest_imgs = {}
+        for cid, obj in self.world.chests.items():
+            _x, _y, w, h = obj.rect
+            turned = obj.rot % 2 == 1                # the SVGs are drawn 3 x 2 (front = bottom edge)
+            size = (round(h * px), round(w * px)) if turned else (round(w * px), round(h * px))
+            imgs = {}
+            for name, look in (("closed", "lucky_chest"), ("open", "lucky_chest_open"),
+                               ("chains", "lucky_chest_chains")):
+                img = self.assets.image(look, size)
+                imgs[name] = pygame.transform.rotate(img, -90 * (obj.rot % 4)) if obj.rot % 4 else img
+            locked = imgs["closed"].copy()
+            locked.fill((*balance.CHEST_LOCKED_TINT, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            imgs["locked"] = locked
+            self.chest_imgs[cid] = imgs
+        iw, ih = balance.CHEST_ICON_SIZE
+        self.chest_icons = {k: _outlined(self.assets.image(f"{k}_icon", (round(iw * px), round(ih * px))))
+                            for k in chest_sys.pool_all()}
+        gr = max(2, round(balance.CHEST_GLOW_RADIUS * px))
+        glow = pygame.Surface((gr * 2, gr * 2))       # additive (BLEND_RGB_ADD): black adds nothing
+        glow.fill((0, 0, 0))
+        for i in range(gr, 0, -1):
+            k = balance.CHEST_GLOW_ALPHA / 255 * (1 - i / gr) ** 0.8
+            pygame.draw.circle(glow, tuple(round(c * k) for c in balance.COLOR_CHEST_GLOW), (gr, gr), i)
+        self.chest_glow = glow.convert()
 
     def refresh(self, changed: list[str]) -> None:
         if any(n in changed for n in self.NAMES):
@@ -111,6 +166,7 @@ class ObjectLook:
             c = (round(cx * px) - view.x, round(cy * px) - view.y)
             target.blit(stand, stand.get_rect(center=c))
             target.blit(piece, piece.get_rect(center=c))
+        self._draw_chests(target, view, now)
         if focus is not None:
             self._draw_glow(target, view, focus, now)
 
@@ -175,6 +231,95 @@ class ObjectLook:
             target.blit(img, r)
         target.set_clip(clip)
 
+    # ---- the lucky chest ----------------------------------------------------------------------------
+    def _draw_chests(self, target, view, now: float) -> None:
+        px = balance.TILE_PX
+        st = self.world.chest
+        moved = st.moved_from
+        lift = balance.CHEST_ICON_LIFT * px
+        for cid, obj in self.world.chests.items():
+            x, y, w, h = obj.rect
+            area = pygame.Rect(x * px, y * px, w * px, h * px)
+            if not area.inflate(round(lift * 2), round(lift * 2 + px * 2)).colliderect(view):
+                continue
+            imgs = self.chest_imgs.get(cid)
+            if imgs is None:
+                continue
+            cx, cy = obj.center
+            c = (round(cx * px) - view.x, round(cy * px) - view.y)
+            active = cid == st.active
+            if active:
+                body = imgs["open"] if st.phase in ("rolling", "waiting") else imgs["closed"]
+            else:
+                body = imgs["locked"]
+            target.blit(body, body.get_rect(center=c))
+            chains = imgs["chains"]
+            k = 1.0
+            if moved is not None and balance.CHEST_CHAIN_TIME > 0:
+                k = min(1.0, max(0.0, (now - moved[1]) / balance.CHEST_CHAIN_TIME))
+            if not active:
+                if moved is not None and cid == moved[0] and k < 1.0:      # chains drop onto the old chest
+                    off = -round((1 - _ease_out(k)) * balance.CHEST_CHAIN_DROP * px)
+                    chains.set_alpha(round(255 * k))
+                    target.blit(chains, chains.get_rect(center=(c[0], c[1] + off)))
+                    chains.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
+                else:
+                    target.blit(chains, chains.get_rect(center=c))
+            elif moved is not None and k < 1.0 and moved[0] != cid:       # ... and fall off the new one
+                off = round(_ease_out(k) * balance.CHEST_CHAIN_DROP * px)
+                chains.set_alpha(round(255 * (1 - k)))
+                target.blit(chains, chains.get_rect(center=(c[0], c[1] + off)))
+                chains.set_alpha(255)
+
+    def draw_bright(self, target: pygame.Surface, cam, now: float) -> None:
+        """After the lighting: the rolled weapon above the active chest (cycling icons, then the floating weapon
+        with its timer ring) stays bright, like the Max Ammo glow. Only while the chest's room is visible."""
+        st = self.world.chest
+        if st.active is None or st.phase not in ("rolling", "waiting"):
+            return
+        if not (self.world.visibility.reveal or self.world.visibility.object_visible(st.active)):
+            return
+        obj = self.world.chests.get(st.active)
+        if obj is None:
+            return
+        px = balance.TILE_PX
+        cx, cy = obj.center
+        c = (round(cx * px - cam.x), round(cy * px - cam.y))
+        w, h = target.get_size()
+        margin = round((balance.CHEST_ICON_LIFT + balance.CHEST_RING_RADIUS) * px) * 2
+        if -margin < c[0] < w + margin and -margin < c[1] < h + margin:
+            self._draw_chest_weapon(target, c, now)
+
+    def _draw_chest_weapon(self, target, c, now: float) -> None:
+        px = balance.TILE_PX
+        st = self.world.chest
+        keys = list(self.chest_icons)
+        if not keys:
+            return
+        ix, iy = c[0], c[1] - round(balance.CHEST_ICON_LIFT * px)
+        if st.phase == "rolling":
+            i = int(max(0.0, now - st.roll_start) / balance.CHEST_CYCLE_STEP)
+            key = keys[i % len(keys)]
+        else:
+            key = st.weapon
+            iy += round(math.sin(now * 2 * math.pi / balance.CHEST_ICON_BOB_PERIOD) * balance.CHEST_ICON_BOB * px)
+            left = st.expire_at - now
+            if left <= balance.CHEST_EXPIRE_FLICKER and int(left / balance.CHEST_FLICKER_PERIOD) % 2 == 1:
+                key = None                                     # flicker: hidden every other beat
+            frac = max(0.0, min(1.0, left / balance.CHEST_WEAPON_WAIT))
+            r = round(balance.CHEST_RING_RADIUS * px)
+            ring = pygame.Rect(ix - r, iy - r, 2 * r, 2 * r)
+            pygame.draw.circle(target, balance.COLOR_CHEST_RING_BG, (ix, iy), r, balance.CHEST_RING_PX)
+            if frac > 0:
+                pygame.draw.arc(target, balance.COLOR_CHEST_RING, ring, math.pi / 2,
+                                math.pi / 2 + 2 * math.pi * frac, balance.CHEST_RING_PX)
+        if self.chest_glow is not None:
+            target.blit(self.chest_glow, self.chest_glow.get_rect(center=(ix, iy)),
+                        special_flags=pygame.BLEND_RGB_ADD)
+        img = self.chest_icons.get(key) if key else None
+        if img is not None:
+            target.blit(img, img.get_rect(center=(ix, iy)))
+
     # ---- the gold glow ------------------------------------------------------------------------------
     def _glow_rect(self, obj) -> pygame.Surface:
         px = balance.TILE_PX
@@ -207,6 +352,9 @@ class ObjectLook:
         px = balance.TILE_PX
         if kind == "door":
             obj = self.world.map.doors.get(oid)
+            surf = self._glow_rect(obj) if obj is not None else None
+        elif kind == "chest":
+            obj = self.world.chests.get(oid)
             surf = self._glow_rect(obj) if obj is not None else None
         elif kind == "armor":
             from mortui.systems import armor

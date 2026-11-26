@@ -159,3 +159,143 @@ class Button:
             hint_color = balance.COLOR_MENU_BORDER if self.enabled else balance.COLOR_MENU_DISABLED
             hint = assets.text("ui", balance.FONT_SIZE_DEV, self.key_hint, hint_color)
             target.blit(hint, hint.get_rect(midleft=(self.rect.left + 12, self.rect.centery)))
+
+
+# ---- the pausing, centered menu (doc 12 C4) -------------------------------------------------------------
+CLOSE_KEYS = (pygame.K_ESCAPE, pygame.K_e)
+NUM_KEYS = {getattr(pygame, f"K_{i}"): i - 1 for i in range(1, 10)}
+NUM_KEYS.update({getattr(pygame, f"K_KP{i}"): i - 1 for i in range(1, 10)})
+
+
+class PausingMenu:
+    """Base of the centered menus that pause the game (lucky chest, power menu...). Its open state lives in the
+    WORLD (a system opens it with a pause owner), so commands and scenarios open it the same way the E key does;
+    this layer only shows it and turns clicks / keys into the system's plain functions.
+
+    Shared look & controls (doc 12 C4): the game dimmed to MENU_DIM, a lacquer panel with a gold border, a
+    MENU_OPEN_TIME fade-in with a border glow, the title in the title font, Esc or E closes, number keys and the
+    mouse choose. Subclasses give: `world_open()`, `request_close(source)`, `on_open()`, `on_number(i)`,
+    `on_key(event)`, `on_click(pos)`, `on_hover(pos)`, `draw_body(target, k)`, and set `panel_rect` + `title`.
+    It is a modal input layer: while open it takes every event (the input router eats the one that closes it).
+    """
+    name = "menu"
+    modal = True
+    listens_closed = False
+    open_sound = ""
+    close_sound = ""
+
+    def __init__(self, app, scene):
+        import weakref
+        self.app = app
+        self._scene = weakref.ref(scene)
+        self.elapsed = 0.0
+        self.was_open = False
+        self.panel_rect = pygame.Rect(0, 0, 1, 1)
+        self.title = ""
+        self.buttons: list[Button] = []
+        app.assets.font("title", balance.FONT_SIZE_MENU_TITLE)
+        app.assets.font("ui", balance.FONT_SIZE_MENU_BUTTON)
+
+    # ---- for subclasses ------------------------------------------------------------------------------
+    def world_open(self) -> bool:
+        return False
+
+    def request_close(self, source: str) -> None:
+        pass
+
+    def on_open(self) -> None:
+        pass
+
+    def on_number(self, index: int) -> None:
+        pass
+
+    def on_key(self, event) -> None:
+        pass
+
+    def on_click(self, pos) -> bool:
+        return False
+
+    def on_hover(self, pos) -> None:
+        pass
+
+    def on_button(self, action: str) -> None:
+        pass
+
+    def draw_body(self, target: pygame.Surface, k: float) -> None:
+        pass
+
+    # ---- shared --------------------------------------------------------------------------------------
+    def scene(self):
+        return self._scene() if self._scene is not None else None
+
+    def world(self):
+        return getattr(self.scene(), "world", None)
+
+    def is_open(self) -> bool:
+        return self.world() is not None and self.world_open()
+
+    def close(self) -> None:
+        """The scene is going away: stop being an input layer."""
+        self._scene = None
+        self.app.input.remove_layer(self)
+
+    def open_k(self) -> float:
+        return min(1.0, self.elapsed / balance.MENU_OPEN_TIME) if balance.MENU_OPEN_TIME > 0 else 1.0
+
+    def update(self, dt: float) -> None:
+        """Every frame (real time, also while paused): open / close transitions, the fade, hover."""
+        now_open = self.is_open()
+        if now_open and not self.was_open:
+            self.elapsed = 0.0
+            self.on_open()
+            if self.open_sound:
+                audio.play(self.open_sound)
+        elif self.was_open and not now_open and self.close_sound:
+            audio.play(self.close_sound)
+        self.was_open = now_open
+        if not now_open:
+            return
+        self.elapsed += dt
+        _w, mouse = self.app.screen.mouse()
+        self.on_hover(mouse)
+        for btn in self.buttons:
+            btn.update_hover(mouse)
+
+    def handle_event(self, event) -> bool:
+        if not self.is_open():
+            return False
+        if not self.was_open:                      # opened this frame: lay out before the first input
+            self.update(0.0)
+        if event.type == pygame.KEYDOWN:
+            if event.key in CLOSE_KEYS:
+                self.request_close("Esc" if event.key == pygame.K_ESCAPE else "E")
+                return True
+            idx = NUM_KEYS.get(event.key)
+            if idx is not None:
+                self.on_number(idx)
+            else:
+                self.on_key(event)
+            return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            pos = self.app.screen.to_internal(event.pos)
+            for btn in self.buttons:
+                if btn.hit(pos):
+                    self.on_button(btn.action)
+                    return True
+            self.on_click(pos)
+        return True
+
+    def draw(self, target: pygame.Surface) -> None:
+        if not self.is_open():
+            return
+        if not self.was_open:
+            self.update(0.0)
+        k = self.open_k()
+        draw_dim(target, round(255 * (1.0 - balance.MENU_DIM) * k))
+        draw_panel(target, self.panel_rect, open_k=k)
+        if self.title:
+            title = self.app.assets.text("title", balance.FONT_SIZE_MENU_TITLE, self.title, balance.COLOR_TITLE_TEXT)
+            target.blit(title, title.get_rect(midtop=(self.panel_rect.centerx, self.panel_rect.top + balance.MENU_PAD_PX)))
+        self.draw_body(target, k)
+        for btn in self.buttons:
+            btn.draw(target, self.app.assets, open_k=k)

@@ -193,6 +193,7 @@ class Renderer:
         self.lighting.draw(target, cam, vis)
         self.lighting.draw_glows(target, cam, vis)
         self.hazards.draw_bright(target, cam, now)
+        self.objects.draw_bright(target, cam, now)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)

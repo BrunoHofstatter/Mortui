@@ -21,6 +21,9 @@ flies (Bats) is alive; it shares the per-frame budget with the ground field (hal
 Bomber blasts go through systems/explosions.py.
 Slice 13: cobwebs and the player's slows (systems/status.py, before the player moves), enemy shots
 (weapons/projectiles.py, after the creatures) and pickups (systems/pickups.py: Max Ammo).
+Slice 17: the lucky chest (systems/chest.py): the active chest, its roll (rolling -> waiting -> taken / disposed /
+expired) and its moves; E / F reach it through systems/interact.py. While its menu is open the game is paused
+(owner "chest"), so a step that starts with the menu open does nothing.
 Later slices add perks, the real power...
 """
 
@@ -33,7 +36,7 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import armor, barricades, doors, economy, interact, pickups, power, rounds, spawner, status
+from mortui.systems import armor, barricades, chest, doors, economy, interact, pickups, power, rounds, spawner, status
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
@@ -75,6 +78,8 @@ class World:
         self.interact = interact.State()
         self.unlocked: set[str] = doors.start_rooms(mapstate)    # rooms reached through bought doors
         self.armor_stations = armor.stations(mapstate)
+        self.chests = chest.chests(mapstate)     # lucky chest objects by id (slice 17)
+        self.chest = chest.create(self)          # the active one (`setup` stream), its roll and menu
         self.visibility = Visibility(mapstate)
         self.lights = lights.build(mapstate)     # light sources (doc 12 A6), sorted by id
         self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
@@ -103,6 +108,8 @@ class World:
         before the step; it can't walk into creatures), its weapons act from the new position, the flow
         field works on its budget, the creatures act, then the hits on the player resolve (one per step)."""
         p = self.player
+        if self.chest.menu_open:                 # the menu opened inside this frame: later sub-steps wait
+            return
         self.spatial.rebuild([c for c in self.creatures if not c.dead])
         status.update(self, dt)
         player_sys.update(self, p, dt)
@@ -132,6 +139,7 @@ class World:
         projectiles.update(self, dt)
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
         pickups.update(self, dt)
+        chest.update(self)
         spawner.update(self, dt)
         self.perf["steps"] += 1
         player_sys.resolve_hits(self, p)
@@ -167,6 +175,7 @@ class World:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
                 "map revision": self.map.revision, "creatures": len(self.creatures),
                 "enemy shots": len(self.projectiles), "webs": len(self.webs), "pickups": len(self.pickups),
+                "chest": f"#{self.chest.active} {self.chest.phase} uses {self.chest.uses}",
                 "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
                 "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}

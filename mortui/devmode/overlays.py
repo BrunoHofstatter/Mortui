@@ -54,6 +54,8 @@ OVERLAYS = {
     "spawns": "per barricade: walking distance, eligible / far / unreachable, the last wave's picks, queue sizes",
     "rooms": "each room: visible / tease / dark + its light, the room(s) under you, map icons seen or not",
     "lights": "every light: pool radius, #id, kind, room, how lit; the Alchemy Lab's channels; room ambient light",
+    "chest": "every lucky chest: active (gold, phase, uses) / where the next move may go (green) / locked (gray), "
+             "locked doors away, interact range",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -156,6 +158,8 @@ class Overlays:
             self._draw_rooms(target, cam, getattr(scene, "world", None))
         if "lights" in self.on:
             self._draw_lights(target, cam, getattr(scene, "world", None), getattr(scene, "renderer", None))
+        if "chest" in self.on:
+            self._draw_chest(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -550,6 +554,36 @@ class Overlays:
                                         colors["core"])
             sx, sy = cam.world_to_screen(p.x * px, p.y * px)
             target.blit(surf, surf.get_rect(midtop=(sx, sy + 2 * px)))
+
+    def _draw_chest(self, target, cam, world) -> None:
+        if world is None or not getattr(world, "chests", None):
+            return
+        from mortui.systems import chest
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_CHEST_COLORS
+        st = world.chest
+        cands, _rule = chest.move_candidates(world)
+        dist = chest.door_distance(world)
+        lw = balance.OVERLAY_LINE_PX
+        reach = balance.INTERACT_RADIUS * px
+        for cid, obj in world.chests.items():
+            x, y, w, h = obj.rect
+            if cid == st.active:
+                kind, text = "active", f"#{cid} ACTIVE {st.phase} uses {st.uses}/{balance.LUCKY_CHEST_USES_BEFORE_MOVE}"
+            elif cid in cands:
+                kind, text = "next", f"#{cid} next move ok"
+            else:
+                kind, text = "locked", f"#{cid} locked"
+            d = dist.get(chest.room_of(world, cid))
+            text += f" · doors {'-' if d is None else d}"
+            r = pygame.Rect(x * px, y * px, w * px, h * px)
+            r.topleft = cam.world_to_screen(r.x, r.y)
+            color = colors[kind]
+            pygame.draw.rect(target, color, r, lw * 2)
+            if cid == st.active:
+                pygame.draw.rect(target, color, r.inflate(2 * reach, 2 * reach), 1, border_radius=round(reach))
+            surf = self._label_text(text, color)
+            target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
 
     def _draw_rooms(self, target, cam, world) -> None:
         vis = getattr(world, "visibility", None)

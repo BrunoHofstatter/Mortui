@@ -57,6 +57,47 @@ WEAPON_NAMES = {
     "saber": "Red Light Saber",
 }
 
+# Weapon descriptions in the lucky chest menu (doc 06 §3): one line each, no stats or numbers.
+WEAPON_DESCRIPTIONS = {
+    "shotgun": "Devastating up close. Useless at range.",
+    "sniper": "One shot, one kill. Pierces through two.",
+    "rifle": "Fast, steady fire. Hungry for ammo.",
+    "rainbow": "Colorful three-round bursts. A huge magazine.",
+    "pulse_cannon": "A widening wave that shoves the horde back.",
+    "ray_gun": "A beam that pierces everything in its path.",
+    "laser": "Never runs dry. Don't let it overheat.",
+    "slime_gun": "Weak straight on. Bounce it off the walls.",
+    "tech_charge": "Throw, then right click. Keep your distance.",
+    "boomerang": "Throw it, call it back. Hits both ways.",
+    "hammer": "Slow, wide swings that send them flying.",
+    "saber": "Cuts deep. Barely pushes.",
+}
+
+# Lucky chest menu (doc 06 §2-§3, doc 12 C4).
+CHEST_TITLE = "Lucky Chest"
+CHEST_OPTIONS = {
+    "normal": "Normal roll",
+    "eliminate": "Eliminate",
+    "pick": "Pick",
+    "exact": "Exact",
+}
+CHEST_OPTION_HINTS = {
+    "normal": "A random weapon.",
+    "eliminate": "Remove {n} weapons, then roll.",
+    "pick": "Choose {n}. One of them comes out.",
+    "exact": "Choose the exact weapon.",
+}
+CHEST_GRID_TITLES = {
+    "eliminate": "Choose {n} weapons to remove",
+    "pick": "Choose {n} weapons",
+    "exact": "Choose your weapon",
+}
+CHEST_SELECTED = "{k} / {n}"
+CHEST_ROLL = "Roll"
+CHEST_BACK = "Back"
+CHEST_CLOSE_HINT = "Esc or E closes"
+CHEST_OWNED = "Owned"
+
 # Interaction prompts (doc 12b §4): bottom-center, UI font, "Press E – [action]: [price]" (no price when free).
 # Keyed by what systems/interact.py says; {price} is written with thousands commas (1,175), {item} is the
 # armor name below. (12b's door example says 750; the real price comes from the door's tier, plan §9 #11.)
@@ -67,6 +108,9 @@ PROMPTS = {
     "gate_locked": "Locked",
     "armor": "Press E – Buy {item}: {price}",
     "armor_better": "Already wearing better",
+    "chest": "Press E – Lucky Chest",
+    "chest_take": "Press E – Take {weapon} · F – Dispose",
+    "chest_locked": "Press E – Where is the chest?",
 }
 
 # Refusals (doc 12b §7): short red text where the prompt is, REFUSAL_TIME s.
@@ -74,6 +118,8 @@ REFUSALS = {
     "cant_repair": "Can't repair now",
     "no_coins": "Not enough coins (you're poor)",
     "armor_better": "Already wearing better",
+    "chest_locked": "The lucky chest is in the {room}.",
+    "hold_gun": "Hold a gun to replace it.",
 }
 
 # Announcements & rumors (doc 12b §6, doc 12 C6).
@@ -124,6 +170,8 @@ def fill(template: str, args: dict) -> str:
         values["price"] = price(args["price"])
     if "piece" in args and "tier" in args:
         values["item"] = ARMOR_NAMES.get((args["piece"], args["tier"]), f"{args['tier']} {args['piece']}")
+    if "weapon" in args:                       # a weapon key -> its name ("ray_gun" -> "Ray Gun")
+        values["weapon"] = WEAPON_NAMES.get(args["weapon"], args["weapon"])
     try:
         return template.format(**values)
     except (KeyError, IndexError, ValueError):

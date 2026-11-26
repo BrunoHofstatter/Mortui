@@ -25,11 +25,13 @@ from mortui.mapdata import MapData
 from mortui.render.camera import Camera
 from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
+from mortui.systems import interact
 from mortui.systems import player as player_sys
 from mortui.systems import spawner
 from mortui.systems import stats as stats_mod
 from mortui.ui import widgets
 from mortui.ui.hud import Hud
+from mortui.ui.menus.chest import ChestMenu
 from mortui.ui.menus.pause import PauseMenu
 from mortui.ui.messages import Messages
 from mortui.ui.minimap import Minimap
@@ -58,6 +60,9 @@ SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
 SOUNDS += ("power_on", "power_off")
 SOUNDS += ("shield_break", "enemy_shot_wall", "max_ammo_drop", "max_ammo_pickup", "max_ammo_expire", "web_step")
 SOUNDS += ("bomb_fuse", "bomb_explosion")
+SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_expire", "chest_move")
+_CHEST_SOUNDS = {"roll": "chest_roll", "ready": "chest_ready", "take": "chest_take", "dispose": "chest_dispose",
+                 "expire": "chest_expire", "move": "chest_move"}
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
@@ -97,6 +102,8 @@ class MatchScene(Scene):
         self.prompts = Prompts(app)
         self.pause_menu = PauseMenu(app, self)
         app.add_menu_layer(self.pause_menu)
+        self.chest_menu = ChestMenu(app, self)           # above the pause menu: its Esc closes the chest first
+        app.input.add_layer(self.chest_menu, app.input.layers.index(self.pause_menu))
         self.fade_in = 0.0 if (app.test_mode or view is not None) else float(balance.MATCH_FADE_IN_TIME)
         self.ending: dict | None = None              # death / victory transition -> StatsScene
         self._recorded_best = False
@@ -106,7 +113,7 @@ class MatchScene(Scene):
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
-                                                    "pickup", "status", "explosion"))
+                                                    "pickup", "status", "explosion", "chest"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -131,6 +138,7 @@ class MatchScene(Scene):
         self.hud.refresh(changed)
         self.minimap.refresh(changed)
         self.pause_menu.refresh(changed)
+        self.chest_menu.refresh(changed)
         audio.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
@@ -177,6 +185,12 @@ class MatchScene(Scene):
                 ev.data.get("what"))
             if sound:
                 audio.play(sound)
+        elif ev.kind == "chest":
+            what = ev.data.get("what")
+            if not (what == "roll" and ev.data.get("instant")):      # Exact: only the "appears" sound
+                sound = _CHEST_SOUNDS.get(what)
+                if sound:
+                    audio.play(sound)
         elif ev.kind == "status" and ev.data.get("what") == "web_on":
             audio.play("web_step")
         elif ev.kind == "kill":
@@ -229,6 +243,9 @@ class MatchScene(Scene):
         self.app.clock.set_slowmo(1.0)
         if self.ending is not None and self.ending.get("manual"):
             self.app.clock.resume("menu")
+        if self.world.chest.menu_open:
+            self.app.clock.resume("chest")
+        self.chest_menu.close()
         self.pause_menu.close()
         self.messages.close()
         self.hud.close()
@@ -326,6 +343,8 @@ class MatchScene(Scene):
             if event.key == pygame.K_q:
                 weapons.toggle_melee(world, p)
                 return True
+            if event.key == pygame.K_f:
+                return interact.press_f(world, p)     # dispose the weapon waiting on the chest (in range)
             slot = _SLOT_KEYS.get(event.key)
             if slot is not None and slot < balance.WEAPON_SLOTS:
                 weapons.select(world, p, slot)
@@ -394,6 +413,7 @@ class MatchScene(Scene):
         if self.fade_in > 0:
             self.fade_in = max(0.0, self.fade_in - dt)
         self.pause_menu.update(dt)
+        self.chest_menu.update(dt)
         if self.ending is not None and not self.ending["manual"]:
             self.ending["elapsed"] += dt
             if self.ending["outcome"] == "death" and self.ending["elapsed"] >= balance.DEATH_SLOWMO_TIME:
@@ -441,6 +461,7 @@ class MatchScene(Scene):
             self.minimap.draw_full(target)
         if self.fade_in > 0 and balance.MATCH_FADE_IN_TIME > 0:
             widgets.draw_dim(target, round(255 * (self.fade_in / balance.MATCH_FADE_IN_TIME)))
+        self.chest_menu.draw(target)
         self.pause_menu.draw(target)
 
     def _draw_ending(self, target: pygame.Surface) -> None:

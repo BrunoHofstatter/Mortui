@@ -269,6 +269,7 @@ OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility
     "far": (150, 150, 150),             #   reachable, further than that
     "unreachable": (90, 90, 120),       #   not reachable (locked room)
 }
+OVERLAY_CHEST_COLORS = {"active": (255, 210, 80), "next": (140, 220, 140), "locked": (150, 150, 150)}   # `chest`
 INSPECT_PICK_SLACK = 0.5                # tiles: middle click picks a creature this far outside its hitbox
 COLOR_INSPECT = (255, 230, 120)         # inspector box border and the line to its target
 INSPECT_OFFSET = (24, -12)              # px from the target's screen position to the inspector box
@@ -598,6 +599,7 @@ COLOR_MINIMAP_LOCKED = (0x4A, 0x46, 0x4C)   # locked rooms grayed out
 COLOR_MINIMAP_WALL = (0x1D, 0x17, 0x1B)
 COLOR_MINIMAP_OBSTACLE = (0x2E, 0x25, 0x29)
 COLOR_MINIMAP_PLAYER = (0xFF, 0xF4, 0xD6)
+COLOR_MINIMAP_CHEST_LOCKED = (0x7A, 0x70, 0x66)   # a locked lucky chest's icon (the active one is gold)
 COLOR_MINIMAP_ROOM_LOCKED_TEXT = (0x8A, 0x84, 0x8C)
 COLOR_MINIMAP_ROOM_TEXT = (0xEF, 0xE4, 0xCC)
 MINIMAP_ICON_COLORS = {
@@ -718,6 +720,42 @@ COLOR_INTERACT_GLOW = (0xE8, 0xC0, 0x5A)    # gold glow on what E would use (doc
 INTERACT_GLOW_PX = 3                    # glow line width (doors, gates)
 INTERACT_GLOW_PULSE = 1.6               # glow pulses per second
 INTERACT_GLOW_ALPHA = (110, 200)        # glow alpha range of the pulse (0-255)
+
+# Lucky chest look (doc 12 B5). SVGs lucky_chest (closed) / lucky_chest_open / lucky_chest_chains, drawn for the
+# 3 x 2 station (rot 1 = turned 90 degrees); weapon icons (<key>_icon) cycle / float above it.
+CHEST_ICON_SIZE = (2.8, 1.4)            # tiles: the weapon icon above the chest
+CHEST_ICON_OUTLINE_PX = 2               # light outline around it (the icons are dark metal)
+COLOR_CHEST_ICON_OUTLINE = (0xFF, 0xF0, 0xC8)
+CHEST_ICON_LIFT = 1.9                   # tiles above the chest's center
+CHEST_ICON_BOB = 0.12                   # tiles up / down while it waits
+CHEST_ICON_BOB_PERIOD = 1.4             # s
+CHEST_CYCLE_STEP = 0.12                 # s per icon while it cycles (look only; the result was drawn at the roll)
+CHEST_FLICKER_PERIOD = 0.18             # s per flicker in the last CHEST_EXPIRE_FLICKER s
+CHEST_RING_RADIUS = 1.55                # tiles: the shrinking timer ring around the floating weapon
+CHEST_RING_PX = 3
+COLOR_CHEST_RING = (0xF2, 0xD7, 0x8A)
+COLOR_CHEST_RING_BG = (0x3A, 0x32, 0x2E)
+COLOR_CHEST_GLOW = (0xFF, 0xD8, 0x7A)   # warm light under the floating weapon (additive)
+CHEST_GLOW_RADIUS = 1.6                 # tiles
+CHEST_GLOW_ALPHA = 150                  # 0-255 at its center
+CHEST_CHAIN_TIME = 0.6                  # s: chains drop onto the old chest / fall off the new one when it moves
+CHEST_CHAIN_DROP = 1.2                  # tiles the chains fall
+CHEST_LOCKED_TINT = (150, 140, 135)     # multiplied into a locked chest (dull)
+
+# Lucky chest menu (doc 06 §3, doc 12 C4): centered, pausing.
+CHEST_PANEL_WIDTH = 760                 # px
+CHEST_OPTION_SIZE = (340, 64)           # px per option button (2 x 2)
+CHEST_OPTION_GAP = 16                   # px
+CHEST_CARD_SIZE = (168, 150)            # px per weapon card in the selection grid
+CHEST_CARD_GAP = 12                     # px
+CHEST_GRID_COLUMNS = 4
+CHEST_CARD_ICON = (120, 60)             # px: the icon drawn on a card
+FONT_SIZE_CHEST_PRICE = 20
+FONT_SIZE_CHEST_CARD = 17
+FONT_SIZE_CHEST_DESC = 13
+COLOR_CHEST_SELECTED = (0xE8, 0xC0, 0x5A)   # gold outline + fill tint of a selected card
+COLOR_CHEST_CARD = (0x30, 0x26, 0x28)
+COLOR_CHEST_ELIMINATED = (0xC8, 0x50, 0x46)   # Eliminate marks its picks red (they are removed)
 
 # Firing-lane dummy (doc 13 §13.5): a round target, no rotation
 DUMMY_LOOK = "dummy"
@@ -1127,6 +1165,25 @@ DOOR_PRICE_TIER_0 = 500         # Dining <-> Kitchen
 DOOR_PRICE_TIER_1 = 675         # the outer ring: Music <-> Dining / Trophy, Dining <-> Garden, Trophy <-> Reception
 DOOR_PRICE_TIER_2 = 875         # into the Library, Master Bedroom, Taxidermy Room
 DOOR_PRICE_TIER_3 = 1175        # Taxidermy <-> Alchemy Lab
+
+# ==================================================================================================
+# LUCKY_CHEST  (doc 06, doc 11 §4.2)
+# ==================================================================================================
+# The pool = every BUILT weapon (balance.WEAPONS) except these (doc 06 §1: never the Pistol or the Knife).
+CHEST_NEVER = ("pistol", "knife")
+CHEST_PRICE = 700               # x1, fixed for the whole match
+CHEST_MULT_NORMAL = 1.0
+CHEST_MULT_ELIMINATE = 1.5      # 1,050
+CHEST_MULT_PICK = 2.5           # 1,750
+CHEST_MULT_EXACT = 4.0          # 2,800
+CHEST_ELIMINATE_COUNT = 3       # weapons removed with Eliminate
+CHEST_PICK_COUNT = 3            # weapons chosen with Pick
+CHEST_ROLL_TIME = 3.0           # s the icons cycle above the chest (not for Exact)
+CHEST_WEAPON_WAIT = 20.0        # s the rolled weapon waits on the chest
+CHEST_EXPIRE_FLICKER = 3.0      # s: it flickers over the end of the wait
+LUCKY_CHEST_USES_BEFORE_MOVE = 3
+CHEST_FIRST_MOVE_MAX_LOCKED_DOORS = 1   # first move: at most this many closed doors from the unlocked rooms
+CHEST_START_ROOMS = ("Music Room", "Dining Room", "Trophy Room")    # the active chest at match start
 
 # ==================================================================================================
 # BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
@@ -1798,6 +1855,9 @@ def load_checks():
         need(isinstance(g.get(name), dict) and set(g[name]) == {"bone"}, f"{name} needs exactly the shot kinds: bone")
     need(isinstance(MAX_AMMO_SIZE, tuple) and len(MAX_AMMO_SIZE) == 2 and all(is_num(v) and v > 0 for v in MAX_AMMO_SIZE),
          "MAX_AMMO_SIZE must be (w, h) in tiles")
+    need(isinstance(OVERLAY_CHEST_COLORS, dict) and set(OVERLAY_CHEST_COLORS) == {"active", "next", "locked"}
+         and all(is_rgb(c) for c in OVERLAY_CHEST_COLORS.values()),
+         "OVERLAY_CHEST_COLORS needs an (r, g, b) for active, next and locked")
     need(isinstance(OVERLAY_SPAWN_COLORS, dict)
          and set(OVERLAY_SPAWN_COLORS) == {"core", "extra", "eligible", "far", "unreachable"}
          and all(is_rgb(c) for c in OVERLAY_SPAWN_COLORS.values()),
@@ -1869,6 +1929,30 @@ def load_checks():
          "AUDIO_KEY_COOLDOWNS values must be numbers >= 0")
     need(isinstance(AUDIO_KEY_VOLUMES, dict) and all(is_num(v) and 0 <= v <= 1 for v in AUDIO_KEY_VOLUMES.values()),
          "AUDIO_KEY_VOLUMES values must be 0..1")
+    # Lucky chest (doc 06 §6). The pool must allow every option after the worst exclusions (doc 06 §1).
+    need(is_int(CHEST_PRICE) and CHEST_PRICE > 0, "CHEST_PRICE must be a whole number > 0")
+    for name in ("CHEST_MULT_NORMAL", "CHEST_MULT_ELIMINATE", "CHEST_MULT_PICK", "CHEST_MULT_EXACT"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("CHEST_ELIMINATE_COUNT", "CHEST_PICK_COUNT", "LUCKY_CHEST_USES_BEFORE_MOVE"):
+        need(is_int(g.get(name)) and g[name] >= 1, f"{name} must be a whole number >= 1")
+    need(is_int(CHEST_FIRST_MOVE_MAX_LOCKED_DOORS) and CHEST_FIRST_MOVE_MAX_LOCKED_DOORS >= 0,
+         "CHEST_FIRST_MOVE_MAX_LOCKED_DOORS must be a whole number >= 0")
+    need(is_num(CHEST_ROLL_TIME) and CHEST_ROLL_TIME >= 0, "CHEST_ROLL_TIME must be a number >= 0")
+    need(is_num(CHEST_WEAPON_WAIT) and CHEST_WEAPON_WAIT > 0, "CHEST_WEAPON_WAIT must be a number > 0")
+    need(is_num(CHEST_EXPIRE_FLICKER) and 0 <= CHEST_EXPIRE_FLICKER <= CHEST_WEAPON_WAIT,
+         "CHEST_EXPIRE_FLICKER must be 0..CHEST_WEAPON_WAIT")
+    need(isinstance(CHEST_NEVER, tuple) and isinstance(CHEST_START_ROOMS, tuple) and CHEST_START_ROOMS,
+         "CHEST_NEVER and CHEST_START_ROOMS must be tuples (start rooms not empty)")
+    for name in ("CHEST_CYCLE_STEP", "CHEST_FLICKER_PERIOD", "CHEST_ICON_BOB_PERIOD", "CHEST_CHAIN_TIME"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("CHEST_ICON_SIZE", "CHEST_OPTION_SIZE", "CHEST_CARD_SIZE", "CHEST_CARD_ICON"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v), f"{name} must be (w, h) > 0")
+    need(is_int(CHEST_GRID_COLUMNS) and CHEST_GRID_COLUMNS >= 1, "CHEST_GRID_COLUMNS must be a whole number >= 1")
+    need(len(CHEST_LOCKED_TINT) == 3 and all(is_int(c) and 0 <= c <= 255 for c in CHEST_LOCKED_TINT),
+         "CHEST_LOCKED_TINT must be (r, g, b)")
+    if not weapon_errors and isinstance(CHEST_NEVER, tuple):
+        need(all(k in WEAPONS for k in CHEST_NEVER), "CHEST_NEVER names a weapon that isn't in WEAPONS")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

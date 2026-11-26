@@ -948,6 +948,54 @@ SCENARIOS = {
         ],
         "overlays": ["hitboxes"],
     },
+    "chest_cycle": {
+        "name": "Lucky chest cycle",
+        "about": "Slice 17: at the Music Room's lucky chest (#28, the active one) with 8,000 coins, Music <-> Dining "
+                 "open. Press E: the menu (game paused). Try all 4 options (Normal 700, Eliminate 1,050, Pick 1,750, "
+                 "Exact 2,800); E takes the weapon, F disposes it, or wait 20 s (it flickers the last 3 s, then is "
+                 "gone). After the 3rd use is done the chest moves (first move: a room at most 1 locked door away; "
+                 "'chest rooms' / overlay 'chest') with 'The lucky chest moved to the ...' and its icon on the Tab map. "
+                 "'coins 0' + E -> options grayed with red prices. Walk to the Dining chest (#33): 'Where is the chest?'",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel chest on",
+            "coins 8000",
+            "chest active music",
+            'door "music-dining" open',
+            "tp 290.5 98.3",
+            "aim 290.5 95",
+        ],
+        "overlays": ["chest"],
+    },
+    "chest_auto": {
+        "name": "Lucky chest cycle (automation)",
+        "about": "Slice 17: the chest_cycle checks on a timer (headless). 1 s Normal roll (cycling until 4 s), 5 s E "
+                 "takes it, 6 s Exact Saber (instant), 7 s F disposes it, 8 s Pick shotgun / sniper / ray_gun -> "
+                 "waits from 11 s, flickers from 28 s, expires at 31 s: 3 uses done, the chest moves (first move rule) "
+                 "and is announced; 33 s a second Normal at the old chest is 'Where is the chest?'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel chest on",
+            "coins 8000",
+            "chest active music",
+            'door "music-dining" open',
+            "tp 290.5 98.3",
+            "aim 290.5 95",
+            "after 1 chest roll normal",
+            "after 5 press",
+            "after 6 chest roll exact saber",
+            "after 7 press f",
+            "after 8 chest roll pick shotgun,sniper,ray_gun",
+            "after 33 press",
+        ],
+        "overlays": ["chest"],
+    },
     "hud_extremes": {
         "name": "HUD extremes",
         "about": "Slice 9: tests HUD layout and overlaps with the parts that exist: Roman Round XVIII + banner, "

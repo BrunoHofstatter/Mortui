@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="100" viewBox="0 0 150 100">
+  <!-- Chains crossed over a LOCKED lucky chest + a padlock (drawn on top of lucky_chest). -->
+  <defs>
+    <linearGradient id="iron" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#b8b4ae"/>
+      <stop offset="1" stop-color="#6a6660"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#2a2626" stroke-width="5">
+    <ellipse cx="17.7" cy="15.5" rx="7" ry="3.6" transform="rotate(31.1 17.7 15.5)"/>
+    <ellipse cx="29.2" cy="22.4" rx="7" ry="3.6" transform="rotate(31.1 29.2 22.4)"/>
+    <ellipse cx="40.6" cy="29.3" rx="7" ry="3.6" transform="rotate(31.1 40.6 29.3)"/>
+    <ellipse cx="52.1" cy="36.2" rx="7" ry="3.6" transform="rotate(31.1 52.1 36.2)"/>
+    <ellipse cx="63.5" cy="43.1" rx="7" ry="3.6" transform="rotate(31.1 63.5 43.1)"/>
+    <ellipse cx="75.0" cy="50.0" rx="7" ry="3.6" transform="rotate(31.1 75.0 50.0)"/>
+    <ellipse cx="86.5" cy="56.9" rx="7" ry="3.6" transform="rotate(31.1 86.5 56.9)"/>
+    <ellipse cx="97.9" cy="63.8" rx="7" ry="3.6" transform="rotate(31.1 97.9 63.8)"/>
+    <ellipse cx="109.4" cy="70.7" rx="7" ry="3.6" transform="rotate(31.1 109.4 70.7)"/>
+    <ellipse cx="120.8" cy="77.6" rx="7" ry="3.6" transform="rotate(31.1 120.8 77.6)"/>
+    <ellipse cx="132.3" cy="84.5" rx="7" ry="3.6" transform="rotate(31.1 132.3 84.5)"/>
+    <ellipse cx="132.3" cy="15.5" rx="7" ry="3.6" transform="rotate(148.9 132.3 15.5)"/>
+    <ellipse cx="120.8" cy="22.4" rx="7" ry="3.6" transform="rotate(148.9 120.8 22.4)"/>
+    <ellipse cx="109.4" cy="29.3" rx="7" ry="3.6" transform="rotate(148.9 109.4 29.3)"/>
+    <ellipse cx="97.9" cy="36.2" rx="7" ry="3.6" transform="rotate(148.9 97.9 36.2)"/>
+    <ellipse cx="86.5" cy="43.1" rx="7" ry="3.6" transform="rotate(148.9 86.5 43.1)"/>
+    <ellipse cx="75.0" cy="50.0" rx="7" ry="3.6" transform="rotate(148.9 75.0 50.0)"/>
+    <ellipse cx="63.5" cy="56.9" rx="7" ry="3.6" transform="rotate(148.9 63.5 56.9)"/>
+    <ellipse cx="52.1" cy="63.8" rx="7" ry="3.6" transform="rotate(148.9 52.1 63.8)"/>
+    <ellipse cx="40.6" cy="70.7" rx="7" ry="3.6" transform="rotate(148.9 40.6 70.7)"/>
+    <ellipse cx="29.2" cy="77.6" rx="7" ry="3.6" transform="rotate(148.9 29.2 77.6)"/>
+    <ellipse cx="17.7" cy="84.5" rx="7" ry="3.6" transform="rotate(148.9 17.7 84.5)"/>
+  </g>
+  <g fill="none" stroke="url(#iron)" stroke-width="2.6">
+    <ellipse cx="17.7" cy="15.5" rx="7" ry="3.6" transform="rotate(31.1 17.7 15.5)"/>
+    <ellipse cx="29.2" cy="22.4" rx="7" ry="3.6" transform="rotate(31.1 29.2 22.4)"/>
+    <ellipse cx="40.6" cy="29.3" rx="7" ry="3.6" transform="rotate(31.1 40.6 29.3)"/>
+    <ellipse cx="52.1" cy="36.2" rx="7" ry="3.6" transform="rotate(31.1 52.1 36.2)"/>
+    <ellipse cx="63.5" cy="43.1" rx="7" ry="3.6" transform="rotate(31.1 63.5 43.1)"/>
+    <ellipse cx="75.0" cy="50.0" rx="7" ry="3.6" transform="rotate(31.1 75.0 50.0)"/>
+    <ellipse cx="86.5" cy="56.9" rx="7" ry="3.6" transform="rotate(31.1 86.5 56.9)"/>
+    <ellipse cx="97.9" cy="63.8" rx="7" ry="3.6" transform="rotate(31.1 97.9 63.8)"/>
+    <ellipse cx="109.4" cy="70.7" rx="7" ry="3.6" transform="rotate(31.1 109.4 70.7)"/>
+    <ellipse cx="120.8" cy="77.6" rx="7" ry="3.6" transform="rotate(31.1 120.8 77.6)"/>
+    <ellipse cx="132.3" cy="84.5" rx="7" ry="3.6" transform="rotate(31.1 132.3 84.5)"/>
+    <ellipse cx="132.3" cy="15.5" rx="7" ry="3.6" transform="rotate(148.9 132.3 15.5)"/>
+    <ellipse cx="120.8" cy="22.4" rx="7" ry="3.6" transform="rotate(148.9 120.8 22.4)"/>
+    <ellipse cx="109.4" cy="29.3" rx="7" ry="3.6" transform="rotate(148.9 109.4 29.3)"/>
+    <ellipse cx="97.9" cy="36.2" rx="7" ry="3.6" transform="rotate(148.9 97.9 36.2)"/>
+    <ellipse cx="86.5" cy="43.1" rx="7" ry="3.6" transform="rotate(148.9 86.5 43.1)"/>
+    <ellipse cx="75.0" cy="50.0" rx="7" ry="3.6" transform="rotate(148.9 75.0 50.0)"/>
+    <ellipse cx="63.5" cy="56.9" rx="7" ry="3.6" transform="rotate(148.9 63.5 56.9)"/>
+    <ellipse cx="52.1" cy="63.8" rx="7" ry="3.6" transform="rotate(148.9 52.1 63.8)"/>
+    <ellipse cx="40.6" cy="70.7" rx="7" ry="3.6" transform="rotate(148.9 40.6 70.7)"/>
+    <ellipse cx="29.2" cy="77.6" rx="7" ry="3.6" transform="rotate(148.9 29.2 77.6)"/>
+    <ellipse cx="17.7" cy="84.5" rx="7" ry="3.6" transform="rotate(148.9 17.7 84.5)"/>
+  </g>
+  <path d="M66 46 v-6 a9 9 0 0 1 18 0 v6" fill="none" stroke="#2a2626" stroke-width="6"/>
+  <path d="M66 46 v-6 a9 9 0 0 1 18 0 v6" fill="none" stroke="#9a9690" stroke-width="3"/>
+  <rect x="61" y="45" width="28" height="22" rx="4" fill="url(#iron)" stroke="#2a2626" stroke-width="2.5"/>
+  <circle cx="75" cy="54" r="3" fill="#2a2626"/>
+  <rect x="73.8" y="55" width="2.4" height="7" fill="#2a2626"/>
+</svg>
