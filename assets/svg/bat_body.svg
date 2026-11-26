@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50" height="40" viewBox="0 0 50 40">
+  <!-- Bat body from above: muted dark plum (#6a4860), furry, tiny. Facing right (+x). -->
+  <ellipse cx="24" cy="20" rx="22" ry="17" fill="#6a4860" stroke="#1b1216" stroke-width="3"/>
+  <path d="M6 20 C14 14 30 14 40 20" fill="none" stroke="#4a3044" stroke-width="2"/>
+</svg>

@@ -209,10 +209,16 @@ def required_looks() -> list[str]:
             looks.extend(f"{art}_{part}" for part in ("abdomen", "head", "eyes", "leg"))
             if rig.get("overlay"):
                 looks.append(rig["overlay"])
+        elif rig.get("rig") == "bat":
+            looks.extend(f"{art}_{part}" for part in ("body", "head", "wing"))
+            if rig.get("wing_l"):
+                looks.append(rig["wing_l"])
         else:
             looks.extend(f"{art}_{part}" for part in ("body", "head", "arm"))
             if rig.get("held"):
                 looks.append(rig["held"][0])
+            if rig.get("back"):
+                looks.append(rig["back"][0])
     looks.extend(balance.ENEMY_SHOT_LOOK.values())
     looks.extend((balance.MAX_AMMO_LOOK, "cobweb"))
     looks.extend(("plank_intact", "plank_cracking", "plank_fallen"))

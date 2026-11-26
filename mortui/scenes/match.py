@@ -56,6 +56,7 @@ SOUNDS += ("round_start", "wave_start", "round_end", "victory", "match_start")
 SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
 SOUNDS += ("power_on", "power_off")
 SOUNDS += ("shield_break", "enemy_shot_wall", "max_ammo_drop", "max_ammo_pickup", "max_ammo_expire", "web_step")
+SOUNDS += ("bomb_fuse", "bomb_explosion")
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
@@ -104,7 +105,7 @@ class MatchScene(Scene):
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
-                                                    "pickup", "status"))
+                                                    "pickup", "status", "explosion"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -162,6 +163,10 @@ class MatchScene(Scene):
                 audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
         elif ev.kind == "creature" and ev.data.get("what") == "shield_break":
             audio.play("shield_break")
+        elif ev.kind == "creature" and ev.data.get("what") == "fuse":
+            audio.play("bomb_fuse")
+        elif ev.kind == "explosion" and ev.data.get("style") == "enemy":
+            audio.play("bomb_explosion")
         elif ev.kind == "projectile" and ev.data.get("what") == "wall":
             audio.play("enemy_shot_wall")
         elif ev.kind == "pickup":

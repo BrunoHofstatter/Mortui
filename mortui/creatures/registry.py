@@ -18,15 +18,20 @@ import math
 
 import balance
 from mortui.creatures.base import ANIM_STATES, Creature, carrier_ok, shield_ok
+from mortui.creatures.bat import Bat, ZigzagBat
+from mortui.creatures.bomber import BombSkeleton, VolatileBomber
 from mortui.creatures.skeleton import Skeleton
 from mortui.creatures.spider import Spider, TranslucentSpider, WebSpider
 from mortui.creatures.standin import StandIn
+from mortui.creatures.tank import Tank
 from mortui.creatures.zombie import Zombie
 from mortui.systems import barricades
 from mortui.world import physics
 
 CLASSES: dict[str, type[Creature]] = {"zombie": Zombie, "spider": Spider, "web_spider": WebSpider,
-                                      "translucent_spider": TranslucentSpider, "skeleton": Skeleton}
+                                      "translucent_spider": TranslucentSpider, "skeleton": Skeleton,
+                                      "bomb_skeleton": BombSkeleton, "volatile_bomber": VolatileBomber, "bat": Bat,
+                                      "zigzag_bat": ZigzagBat, "tank": Tank}
 _GOLDEN = 2.399963                         # radians between spiral points (no randomness needed)
 
 
@@ -113,6 +118,7 @@ def kill(world, c, cause: str = "dev") -> bool:
     if c.dead:
         return False
     c.hp = 0.0
+    c.dev_killed = True                    # dev deaths never set off a Volatile's blast
     c.die(world, cause)
     world.emit("kill", f"{c.name} killed by {cause}", target=c.id, weapon=cause, look=c.look, x=c.x, y=c.y)
     return True

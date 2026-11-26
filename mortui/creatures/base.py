@@ -48,8 +48,8 @@ from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.world import flowfield, physics
 
-STATES = ("idle", "walk", "windup", "attack", "break", "dying")
-ANIM_STATES = ("idle", "walk", "windup", "attack", "break", "hurt", "knocked", "dying")   # `anim` (art checks)
+STATES = ("idle", "walk", "windup", "attack", "break", "fuse", "dying")      # fuse: Bomb Skeletons (slice 14)
+ANIM_STATES = ("idle", "walk", "windup", "attack", "break", "fuse", "hurt", "knocked", "dying")   # `anim` (art checks)
 
 
 def shield_ok(key: str) -> bool:
@@ -66,6 +66,7 @@ def carrier_ok(key: str) -> bool:
 class Creature:
     family = "standin"                       # zombie, spider... (a stand-in until its slice)
     ranged = False                           # shoots (Skeleton) instead of striking
+    flies = False                            # Bats: the flying field and flyer physics (over `+`)
 
     def __init__(self, cid: int, key: str, x: float, y: float, origin: str = "dev"):
         self.id = cid
@@ -90,6 +91,7 @@ class Creature:
         self.planks_broken = 0
         self._exit_goal: tuple[float, float] | None = None    # its opening is open: where it walks out to
         self.dead = False
+        self.dev_killed = False              # killed by `kill` / `killall` / `endround` (no Volatile blast)
         self.gone = False                    # faded out: the world removes it
         self.died_at: float | None = None
         self.death_cause = ""
@@ -148,6 +150,12 @@ class Creature:
     def reach(self) -> float:
         """Melee attack range, edge to edge (doc 03 §7 attack_range)."""
         return self.stats["attack_range"]
+
+    @property
+    def hold_reach(self) -> float:
+        """Closer than this (edge to edge, clear line) it stops walking and stands (crowds ring the player).
+        Bombers press on (0)."""
+        return self.reach
 
     @property
     def cooldown(self) -> float:
@@ -329,7 +337,7 @@ class Creature:
             self.steer, self.goal = "direct", (p.x, p.y)
             return None
         edge = dist - self.hitbox - p.hitbox
-        if edge <= self.reach and self.melee_clear(world, p):
+        if edge <= self.hold_reach and self.melee_clear(world, p):
             self.steer, self.goal = "hold", (p.x, p.y)     # in reach: stand and attack (crowds ring, not stack)
             self._turn_to(math.atan2(dy, dx), self._dt)
             return None
@@ -338,15 +346,16 @@ class Creature:
             self.steer, self.goal = "exit", (gx, gy)
             d = math.hypot(gx - self.x, gy - self.y)
             return ((gx - self.x) / d, (gy - self.y) / d) if d > 1e-9 else None
-        if edge <= balance.FLOW_DIRECT_RADIUS and physics.walk_clear(world.map.blocks_creature, self.x, self.y,
+        if edge <= balance.FLOW_DIRECT_RADIUS and physics.walk_clear(self.move_blocker(world), self.x, self.y,
                                                                      p.x, p.y, self.hitbox):
             self.steer, self.goal = "direct", (p.x, p.y)
             return dx / dist, dy / dist
-        field = world.flow.field
+        flow = self.flow_of(world)
+        field = flow.field
         if field is None:
             self.steer, self.goal = "wait", None             # the first field is still being built
             return None
-        nxt = flowfield.next_tile(field, world.flow.grid, math.floor(self.x), math.floor(self.y))
+        nxt = flowfield.next_tile(field, flow.grid, math.floor(self.x), math.floor(self.y))
         if nxt is None:
             self.steer, self.goal = "unreached", None        # not reachable from the player (locked room)
             return None
@@ -407,8 +416,16 @@ class Creature:
             bar.exit_creature(world, b, self)
 
     def blocker(self, world):
-        """What stops this creature: map tiles (blocks_creature), plus its own way out while inside."""
-        return world.map.exit_blocker(self.barricade) if self.barricade is not None else world.map.blocks_creature
+        """What stops this creature: map tiles (move_blocker), plus its own way out while inside."""
+        return world.map.exit_blocker(self.barricade) if self.barricade is not None else self.move_blocker(world)
+
+    def move_blocker(self, world):
+        """Tiles it can't move through outside a barricade (Bats: blocks_flyer)."""
+        return world.map.blocks_creature
+
+    def flow_of(self, world):
+        """The flow field builder it follows (Bats: world.flow_fly)."""
+        return world.flow
 
     def _walk(self, world, want: tuple[float, float] | None, dt: float, blocked=None) -> None:
         speed = self.speed

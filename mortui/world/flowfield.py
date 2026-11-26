@@ -3,6 +3,7 @@
 One field from the player's tile, shared by every ground creature: each walkable tile knows its walking
 distance (BFS steps) to the root, and its arrow points to the neighbor that gets closer.
 
+- Flying field (slice 14): the same code on a Grid of MapState.FLYER_WALKABLE (`+` walkable too): Bats use it.
 - Grid: which tiles ground creatures may walk (MapState.CREATURE_WALKABLE: floor, open doors, closets;
   closed doors are walls, so locked rooms are never reached) and a precomputed FLAT NEIGHBOR ARRAY (the
   4 walkable side neighbors of every tile, as tile indexes). A map change (a door opens) only rebuilds
@@ -35,7 +36,8 @@ _DIAGONALS = ((1, 1), (1, -1), (-1, 1), (-1, -1))
 class Grid:
     """Walkable tiles and their side-neighbor arrays."""
 
-    def __init__(self, width: int, height: int, walkable):
+    def __init__(self, width: int, height: int, walkable, kinds=None):
+        self.kinds = kinds                           # map tile kinds that are walkable (None: CREATURE_WALKABLE)
         self.width = width
         self.height = height
         self.walkable = bytearray(walkable)          # 1 = ground creatures may stand here
@@ -52,10 +54,11 @@ class Grid:
         return cls(w, h, [0 if ch in blocked else 1 for row in rows for ch in row])
 
     @classmethod
-    def from_map(cls, state) -> "Grid":
+    def from_map(cls, state, kinds=None) -> "Grid":
         from mortui.world.mapstate import CREATURE_WALKABLE
-        walk = bytes(1 if k in CREATURE_WALKABLE else 0 for k in state.kinds)
-        grid = cls(state.width, state.height, walk)
+        ok = CREATURE_WALKABLE if kinds is None else kinds
+        walk = bytes(1 if k in ok else 0 for k in state.kinds)
+        grid = cls(state.width, state.height, walk, kinds)
         grid.revision = state.revision
         return grid
 
@@ -97,16 +100,17 @@ class Grid:
         if state.revision == self.revision:
             return False
         from mortui.world.mapstate import CREATURE_WALKABLE
+        ok = CREATURE_WALKABLE if self.kinds is None else self.kinds
         pending = [c for c in state.changes if c[0] > self.revision]
         if not pending or pending[0][0] != self.revision + 1:
             # Too far behind the change log: rebuild everything (rare, never during normal play).
-            fresh = Grid.from_map(state)
+            fresh = Grid.from_map(state, self.kinds)
             self.walkable, self.nbrs, self.revision = fresh.walkable, fresh.nbrs, state.revision
             return True
         changed = {}
         for _rev, tiles in pending:
             for i in tiles:
-                changed[i] = state.kinds[i] in CREATURE_WALKABLE
+                changed[i] = state.kinds[i] in ok
         self.set_walkable(changed)
         self.revision = state.revision
         return True

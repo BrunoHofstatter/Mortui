@@ -214,9 +214,12 @@ def _centered(img: pygame.Surface, cam, wx: float, wy: float) -> tuple[int, int]
 # renderer adds its purple glow at pose["held_at"]).
 # ==================================================================================================
 def make_rig(assets, key: str):
-    """The rig class a CREATURE_RIGS row asks for: "spider" -> SpiderRig, else the limb rig."""
-    if balance.CREATURE_RIGS[key].get("rig") == "spider":
+    """The rig class a CREATURE_RIGS row asks for: "spider" -> SpiderRig, "bat" -> BatRig, else the limb rig."""
+    kind = balance.CREATURE_RIGS[key].get("rig")
+    if kind == "spider":
         return SpiderRig(assets, key)
+    if kind == "bat":
+        return BatRig(assets, key)
     return CreatureRig(assets, key)
 
 
@@ -245,6 +248,10 @@ class CreatureRig:
         if held is not None:
             look, (hl, ht) = held
             base["held"] = self.assets.image(look, (max(1, round(hl * px)), max(1, round(ht * px))))
+        back = spec.get("back")
+        if back is not None:                         # Bomb Skeletons: the bomb on their back (slice 14)
+            look, (bl, bw_), _off = back
+            base["back"] = self.assets.image(look, (max(1, round(bl * px)), max(1, round(bw_ * px))))
         self.step = balance.RIG_ANGLE_STEP
         self.n_angles = 360 // self.step
         self.cache: dict[tuple, pygame.Surface] = {}
@@ -280,7 +287,7 @@ class CreatureRig:
             phase = now * c.speed / stride * 2 * math.pi
         else:
             phase = c.stride / stride * 2 * math.pi
-        walking = state == "walk"
+        walking = state in ("walk", "fuse")             # a fusing bomber keeps running
         sway = math.sin(phase) * spec["sway"] if walking else 0.0
         hx, hy = spec["hands"]
         right = [hx, hy]
@@ -341,9 +348,16 @@ class CreatureRig:
         if "held" in spec and state == "windup":
             hx_, hy_ = _rot(tuple(right), c.facing)
             held_at = (c.x + hx_, c.y + hy_)
+        back_white = False
+        if state == "fuse":                             # the bomb flashes white / normal + orange glow builds
+            start = getattr(c, "fuse_start", None)
+            since = (now % windup) if (forced or start is None) else now - start
+            glow = min(1.0, max(0.0, since / windup))
+            back_white = (since % (2 * balance.FUSE_FLASH_PERIOD)) < balance.FUSE_FLASH_PERIOD
         return {"facing": math.degrees(c.facing), "body": math.degrees(c.facing) + sway + lean + topple,
                 "hands": {"arm_r": tuple(right), "arm_l": tuple(left)}, "white": white, "glow": glow,
-                "dying": dead_look, "alpha": alpha, "held_at": held_at, "translucent": False}
+                "dying": dead_look, "alpha": alpha, "held_at": held_at, "translucent": False,
+                "back_white": back_white}
 
     def blits(self, c, pose: dict, to_screen) -> list:
         """(image, topleft) for the parts, given `to_screen(x tiles, y tiles) -> (sx, sy)`."""
@@ -366,6 +380,10 @@ class CreatureRig:
                 arm_r_angle = math.degrees(ang)
         img = self._img("body", pose["body"], white)
         out.append((img, _topleft(img, to_screen(c.x, c.y))))
+        if "back" in spec:
+            off = _rot((-spec["back"][2], 0.0), body)
+            img = self._img("back", pose["body"], white or pose.get("back_white", False))
+            out.append((img, _topleft(img, to_screen(c.x + off[0], c.y + off[1]))))
         head = _rot((spec["head_forward"], 0.0), body)
         img = self._img("head", pose["body"], white)
         out.append((img, _topleft(img, to_screen(c.x + head[0], c.y + head[1]))))
@@ -533,6 +551,133 @@ class SpiderRig:
         ey = _rot((pose["head"] - spec["head_forward"] + spec["eyes_forward"], 0.0), body)
         img = self._img("eyes", pose["body"], pose["white"])
         return [(img, _topleft(img, to_screen(c.x + ey[0], c.y + ey[1])))]
+
+
+# ==================================================================================================
+# Bat rig (doc 12 B3 Bat / Zigzag Bat): body, head, two wings from <art>_body|head|wing.svg (the wing root at
+# its LEFT end; the left wing mirrored, or its own look "wing_l": the torn wing of the Zigzag Bat). Rotations cached.
+#   flying   fast flap (flap_rate Hz, flap_angle degrees, on the game clock); the Zigzag Bat flaps unevenly and
+#            tilts its body into its weave (tilt degrees at full sideways speed)
+#   windup   head pulls back + white flash; the renderer draws the orange glow    attack  head lunges
+#   knocked  leans away from the push      dying  wings fold, tips over, darkens and fades
+# ==================================================================================================
+class BatRig:
+    NAMES = CreatureRig.NAMES
+
+    def __init__(self, assets, key: str):
+        self.assets = assets
+        self.key = key
+        self.load()
+
+    def load(self) -> None:
+        px = balance.TILE_PX
+        spec = balance.CREATURE_RIGS[self.key]
+        art = spec["art"]
+
+        def img(look, size):
+            return self.assets.image(look, (max(1, round(size[0] * px)), max(1, round(size[1] * px))))
+
+        base = {"body": img(f"{art}_body", spec["body"]), "head": img(f"{art}_head", spec["head"]),
+                "wing_r": img(f"{art}_wing", spec["wing"])}
+        base["wing_l"] = (pygame.transform.flip(img(spec["wing_l"], spec["wing"]), False, True) if spec["wing_l"]
+                          else pygame.transform.flip(base["wing_r"], False, True))
+        self.step = balance.RIG_ANGLE_STEP
+        self.n_angles = 360 // self.step
+        self.cache: dict[tuple, pygame.Surface] = {}
+        for name, im in base.items():
+            for ai in range(self.n_angles):
+                surf, white = _with_white(im, -ai * self.step)
+                self.cache[(name, ai, False)] = surf
+                self.cache[(name, ai, True)] = white
+        reach = math.hypot(*spec["shoulder"]) + spec["wing"][0] + spec["strike_lunge"] + spec["head_forward"]
+        side = max(4, int(math.ceil(reach * 2 * px)) + 6)
+        self.scratch = pygame.Surface((side, side), pygame.SRCALPHA)
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(n in changed for n in self.NAMES):
+            self.load()
+
+    def cached(self) -> int:
+        return len(self.cache)
+
+    def _img(self, name: str, angle_deg: float, white: bool) -> pygame.Surface:
+        return self.cache[(name, round(angle_deg / self.step) % self.n_angles, white)]
+
+    def pose(self, c, now: float) -> dict:
+        """The pose for this frame (tiles, degrees). Pure numbers."""
+        spec = balance.CREATURE_RIGS[self.key]
+        state = c.anim or c.state
+        forced = c.anim is not None
+        phase = now * 2 * math.pi * spec["flap_rate"] + c.id * 1.7
+        flap_r = math.sin(phase) * spec["flap_angle"]
+        flap_l = math.sin(phase + spec["flap_uneven"]) * spec["flap_angle"]
+        head = spec["head_forward"]
+        glow, white = 0.0, False
+        windup = c.stats["windup"]
+        if state == "windup":
+            since = (now % windup) if forced else now - (c.windup_start if c.windup_start is not None else now)
+            k = min(1.0, max(0.0, since / windup))
+            head -= spec["windup_rear"] * k
+            glow = k
+            white = since < balance.WINDUP_FLASH_TIME
+        elif state == "attack":
+            t = (now % balance.ATTACK_STRIKE_TIME) if forced else c.state_time
+            head += spec["strike_lunge"] * math.sin(math.pi * min(1.0, t / balance.ATTACK_STRIKE_TIME))
+        elif state == "break":
+            period = balance.PLANK_HIT_ANIM_PERIOD
+            head += spec["strike_lunge"] * math.sin(math.pi * ((now if forced else c.state_time) % period) / period)
+        lean = 0.0
+        if state == "knocked":
+            kbx, kby, kb_ref = -math.sin(c.facing), math.cos(c.facing), 1.0
+        else:
+            kbx, kby = c.kbx, c.kby
+            kb_ref = math.hypot(kbx, kby) / balance.CREATURE_KNOCKBACK_DECAY
+        if kb_ref > 0 and (kbx or kby) and not c.dead:
+            side = math.cos(c.facing) * kby - math.sin(c.facing) * kbx
+            lean = spec["knock_lean"] * min(1.0, kb_ref) * (1 if side >= 0 else -1)
+        tilt = 0.0
+        if spec["tilt"] and c.speed > 0 and not c.dead:     # rolls into its sideways motion (zigzag)
+            side_v = math.cos(c.facing) * c.vy - math.sin(c.facing) * c.vx
+            tilt = spec["tilt"] * max(-1.0, min(1.0, side_v / c.speed))
+        fold, topple, alpha = 0.0, 0.0, 255
+        dying = state == "dying"
+        if dying:
+            t = (now % balance.DEATH_FADE_TIME) if forced else c.state_time
+            k = min(1.0, t / balance.DEATH_FADE_TIME)
+            fold = 50.0 * k
+            flap_r = flap_l = 0.0
+            topple = balance.DEATH_TOPPLE * k
+            alpha = round(255 * (1 - k))
+        hurt = state == "hurt" and forced and (now % (2 * balance.CREATURE_HIT_FLASH)) < balance.CREATURE_HIT_FLASH
+        if not dying and (hurt or 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH):
+            white = True
+        return {"facing": math.degrees(c.facing), "body": math.degrees(c.facing) + lean + topple + tilt,
+                "flap_r": flap_r, "flap_l": flap_l, "fold": fold, "head": head, "white": white, "glow": glow,
+                "dying": dying, "alpha": alpha, "held_at": None, "translucent": False}
+
+    def blits(self, c, pose: dict, to_screen) -> list:
+        spec = balance.CREATURE_RIGS[self.key]
+        body = math.radians(pose["body"])
+        white = pose["white"]
+        span = spec["wing"][0]
+        sx, sy = spec["shoulder"]
+        out = []
+        for side, name, flap in ((1, "wing_r", pose["flap_r"]), (-1, "wing_l", pose["flap_l"])):
+            ang = body + math.radians(spec["wing_angle"] + flap + pose["fold"]) * side
+            sh = _rot((sx, sy * side), body)
+            cx = c.x + sh[0] + math.cos(ang) * span / 2
+            cy = c.y + sh[1] + math.sin(ang) * span / 2
+            img = self._img(name, math.degrees(ang), white)
+            out.append((img, _topleft(img, to_screen(cx, cy))))
+        img = self._img("body", pose["body"], white)
+        out.append((img, _topleft(img, to_screen(c.x, c.y))))
+        hd = _rot((pose["head"], 0.0), body)
+        img = self._img("head", pose["body"], white)
+        out.append((img, _topleft(img, to_screen(c.x + hd[0], c.y + hd[1]))))
+        return out
+
+    def overlay_blits(self, c, pose: dict, to_screen) -> list:
+        return []
 
 
 def _topleft(img: pygame.Surface, pos: tuple[float, float]) -> tuple[int, int]:

@@ -78,6 +78,7 @@ class CreatureHit:
     interrupts: bool = False                    # cancels the creature's wind-up (knife, hammer)
     shot: int = 0                               # which shot / swing it came from (lane, `shots` overlay)
     blast: bool = False                         # Shotgun pellets: a shield breaking on one absorbs the whole blast
+    pays: bool = True                           # False: an enemy's blast (doc 11 §1: only the player's damage pays)
 
 
 @dataclass
@@ -122,6 +123,8 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
         return _absorb(world, creature, hit)
     before = creature.hp
     removed, coins = economy.hit_coins(before, hit.damage, creature.coin_mult)
+    if not hit.pays:
+        coins = 0.0
     creature.hp = before - hit.damage
     killed = creature.hp < balance.DEATH_EPSILON
     if killed:

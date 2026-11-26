@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="135" height="135" viewBox="0 0 135 135">
+  <!-- Tank head: a boar head with tusks, big antlers to the sides, black glass eyes with a glint. Facing right. -->
+  <g fill="none" stroke="#1b1216" stroke-width="9" stroke-linecap="round">
+    <path d="M40 46 L26 10 M32 26 L10 22 M28 16 L40 2"/>
+    <path d="M40 89 L26 125 M32 109 L10 113 M28 119 L40 133"/>
+  </g>
+  <g fill="none" stroke="#c8b48c" stroke-width="5" stroke-linecap="round">
+    <path d="M40 46 L26 10 M32 26 L10 22 M28 16 L40 2"/>
+    <path d="M40 89 L26 125 M32 109 L10 113 M28 119 L40 133"/>
+  </g>
+  <path d="M30 67 C30 40 60 34 92 46 L124 58 C132 62 132 73 124 77 L92 89 C60 101 30 95 30 67 Z"
+        fill="#6e5038" stroke="#1b1216" stroke-width="5"/>
+  <ellipse cx="122" cy="67" rx="10" ry="12" fill="#a07a62" stroke="#1b1216" stroke-width="3"/>
+  <path d="M106 50 C116 44 122 40 126 34 M106 84 C116 90 122 94 126 100" fill="none" stroke="#efe4cc" stroke-width="5"
+        stroke-linecap="round"/>
+  <circle cx="84" cy="52" r="6" fill="#0c0a0c"/>
+  <circle cx="84" cy="82" r="6" fill="#0c0a0c"/>
+  <circle cx="86" cy="50" r="2" fill="#ffffff"/>
+  <circle cx="86" cy="80" r="2" fill="#ffffff"/>
+  <path d="M52 67 L100 67" stroke="#d2be98" stroke-width="2" stroke-dasharray="4 5"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="36" viewBox="0 0 32 36">
+  <!-- Bat head: two small ears, red eyes at the front. Facing right (+x). -->
+  <path d="M8 6 L4 0 L14 6 Z M8 30 L4 36 L14 30 Z" fill="#5a3a52" stroke="#1b1216" stroke-width="1.5"/>
+  <ellipse cx="15" cy="18" rx="13" ry="13" fill="#6a4860" stroke="#1b1216" stroke-width="2.5"/>
+  <circle cx="23" cy="13" r="2.4" fill="#d8313b"/>
+  <circle cx="23" cy="23" r="2.4" fill="#d8313b"/>
+</svg>

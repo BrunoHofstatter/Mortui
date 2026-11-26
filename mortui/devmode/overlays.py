@@ -48,6 +48,7 @@ OVERLAYS = {
                 "Max Ammo pickup circles (F3)",
     "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
     "flow": "ground flow field: an arrow per tile toward the player, walking distances (zoom in), its root",
+    "flowfly": "flying flow field (Bats: `+` is walkable; built only while bats are alive): arrows, distances, root",
     "ai": "per creature: state, steering, where it walks, wind-up timer, attack range + leniency ring, shooters' line "
           "of sight (green clear / red blocked), [shield], [ammo] carrier",
     "spawns": "per barricade: walking distance, eligible / far / unreachable, the last wave's picks, queue sizes",
@@ -145,6 +146,8 @@ class Overlays:
             self._draw_shots(target, cam, getattr(scene, "world", None))
         if "flow" in self.on:
             self._draw_flow(target, cam, getattr(scene, "world", None))
+        if "flowfly" in self.on:
+            self._draw_flow(target, cam, getattr(scene, "world", None), fly=True)
         if "ai" in self.on:
             self._draw_ai(target, cam, getattr(scene, "world", None))
         if "spawns" in self.on:
@@ -158,6 +161,8 @@ class Overlays:
         """Legends, in screen space (bottom-left)."""
         if "flow" in self.on:
             self._flow_legend(target)
+        if "flowfly" in self.on:
+            self._flow_legend(target, fly=True)
         if "tiles" not in self.on:
             return
         assets = self.app.assets
@@ -361,10 +366,11 @@ class Overlays:
             target.blit(surf, (x + 5, y - surf.get_height()))
 
     # `flow`: arrows (and distances when zoomed in) baked per map chunk, re-baked when a new field finishes.
-    def _draw_flow(self, target, cam, world) -> None:
-        if world is None or world.flow.field is None:
+    def _draw_flow(self, target, cam, world, fly: bool = False) -> None:
+        builder = getattr(world, "flow_fly" if fly else "flow", None) if world is not None else None
+        if builder is None or builder.field is None:
             return
-        field, grid = world.flow.field, world.flow.grid
+        field, grid = builder.field, builder.grid
         n = balance.CHUNK_TILES
         px = balance.TILE_PX
         cp = n * px
@@ -375,10 +381,10 @@ class Overlays:
         blits = []
         for cy in range(max(0, oy // cp), min(rows - 1, (oy + sh - 1) // cp) + 1):
             for cx in range(max(0, ox // cp), min(cols - 1, (ox + sw - 1) // cp) + 1):
-                cached = self._flow_chunks.get((cx, cy))
+                cached = self._flow_chunks.get((fly, cx, cy))
                 if cached is None or cached[0] != field.serial or cached[1] != numbers:
                     cached = (field.serial, numbers, self._bake_flow(field, grid, cx, cy, numbers))
-                    self._flow_chunks[(cx, cy)] = cached
+                    self._flow_chunks[(fly, cx, cy)] = cached
                 blits.append((cached[2], (cx * cp - ox, cy * cp - oy)))
         target.fblits(blits)
         rx, ry = field.root % grid.width, field.root // grid.width
@@ -431,15 +437,18 @@ class Overlays:
         surf.fblits(blits)
         return surf
 
-    def _flow_legend(self, target) -> None:
+    def _flow_legend(self, target, fly: bool = False) -> None:
         world = getattr(self.app.scene, "world", None)
         if world is None:
             return
-        info = world.flow.debug_info()
-        text = "flow · " + " · ".join(f"{k} {v}" for k, v in info.items())
+        info = (world.flow_fly if fly else world.flow).debug_info()
+        text = ("flying flow · " + f"{world.flyers_alive} flying · " if fly else "flow · ") + " · ".join(
+            f"{k} {v}" for k, v in info.items())
         surf = self.app.assets.text("ui", balance.FONT_SIZE_DEV, text, balance.OVERLAY_FLOW_TEXT_COLOR)
         m = balance.DEV_TEXT_MARGIN
         y = target.get_height() - surf.get_height() - 2 * m - (surf.get_height() + m if "tiles" in self.on else 0)
+        if fly and "flow" in self.on:
+            y -= surf.get_height() + m                  # above the ground field's line
         box = pygame.Surface((surf.get_width() + 2 * m, surf.get_height() + m), pygame.SRCALPHA)
         box.fill((0, 0, 0, balance.DEV_PANEL_ALPHA))
         target.blit(box, (m, y - m // 2))
@@ -478,7 +487,10 @@ class Overlays:
                     text += " LOS" if clear else " no LOS"
             if getattr(c, "barricade", None) is not None:
                 text += f" · #{c.barricade} " + ("-" if c.window is None else ",".join(str(i + 1) for i in c.window))
-            if c.state == "windup":
+            if c.state == "fuse":
+                pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(balance.BOMB_RADIUS * px), 1)
+                text += f" FUSE {c.windup_left(now):.2f}s"
+            elif c.state == "windup":
                 ring = c.hitbox + c.reach + balance.MELEE_HIT_LENIENCY
                 pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(ring * px), 1)
                 text += f" {c.windup_left(now):.2f}s"

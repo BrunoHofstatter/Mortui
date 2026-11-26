@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="95" height="60" viewBox="0 0 95 60">
+  <!-- Bat wing from above (doc 12 B3): membrane with finger bones, root at the LEFT end. -->
+  <path d="M2 30 L30 6 L60 10 L92 22 L80 30 L70 44 L56 36 L46 52 L32 40 L18 54 L10 40 Z" fill="#6a4860" stroke="#1b1216" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M4 30 L60 10 M4 30 L56 36 M4 30 L32 40 M4 30 L80 30" fill="none" stroke="#3a2434" stroke-width="2"
+        stroke-linecap="round"/>
+</svg>

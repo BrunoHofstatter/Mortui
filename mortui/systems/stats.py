@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import balance
 from mortui.systems import economy
 
-_IGNORE_KILL_SOURCES = frozenset({"dev", "killall", "endround"})
+_IGNORE_KILL_SOURCES = frozenset({"dev", "killall", "endround", "own blast"})   # own blast: a bomber blew itself up
 
 
 @dataclass(frozen=True)

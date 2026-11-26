@@ -16,6 +16,9 @@ visibility (world/visibility.py: visible / tease / dark rooms and their fading l
 updated every step after the E key (a door bought this step shows at once).
 Slice 12: the light sources (world/lights.py, from the map's `light` objects) and the power state
 (systems/power.py: the look only until slice 18). The renderer reads both; nothing in the world changes with them.
+Slice 14: the FLYING field (world/flowfield.py on FLYER_WALKABLE: `+` walkable), built only while something that
+flies (Bats) is alive; it shares the per-frame budget with the ground field (half each while both build).
+Bomber blasts go through systems/explosions.py.
 Slice 13: cobwebs and the player's slows (systems/status.py, before the player moves), enemy shots
 (weapons/projectiles.py, after the creatures) and pickups (systems/pickups.py: Max Ammo).
 Later slices add perks, the real power...
@@ -35,7 +38,7 @@ from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
 from mortui.world import flowfield, lights
-from mortui.world.mapstate import MapState
+from mortui.world.mapstate import FLYER_WALKABLE, MapState
 from mortui.world.spatial import SpatialHash
 from mortui.world.visibility import Visibility
 
@@ -59,6 +62,9 @@ class World:
         self.ai_on = True                       # `ai off`: creatures stand still
         self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
         self.flow.before_start = lambda: self.flow.grid.sync(self.map)
+        self.flow_fly = flowfield.Builder(flowfield.Grid.from_map(mapstate, FLYER_WALKABLE))
+        self.flow_fly.before_start = lambda: self.flow_fly.grid.sync(self.map)
+        self.flyers_alive = 0                   # living creatures that fly (the flying field runs only for them)
         self.flow_budget: int | None = None     # tiles left this frame (begin_frame); None = a full budget per step
         self.spatial = SpatialHash(balance.SPATIAL_CELL)
         self.max_creature_radius = creature_base.max_radius()     # spatial hash queries pad by this
@@ -106,7 +112,13 @@ class World:
         self.visibility.update(self, dt)
         self.request_flow()
         budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
-        nodes = self.flow.step(budget) if budget > 0 else 0
+        fly = self.flyers_alive > 0 and self.flow_fly.running()
+        share = budget // 2 if fly and self.flow.running() else budget
+        nodes = self.flow.step(share) if share > 0 else 0
+        if fly and budget - nodes > 0:
+            fly_nodes = self.flow_fly.step(budget - nodes)
+            nodes += fly_nodes
+            self.perf["flow_ms"] += self.flow_fly.ms_last if fly_nodes else 0.0
         if self.flow_budget is not None:
             self.flow_budget -= nodes
         self.perf["flow_nodes"] += nodes
@@ -139,6 +151,11 @@ class World:
         p = self.player
         if p is not None:
             self.flow.request(self.flow.grid.root_for(p.x, p.y), self.map.revision)
+        self.flyers_alive = sum(1 for c in self.creatures if not c.dead and getattr(c, "flies", False))
+        if self.flyers_alive and p is not None:
+            if not self.flow_fly.running():
+                self.flow_fly.grid.sync(self.map)
+            self.flow_fly.request(self.flow_fly.grid.root_for(p.x, p.y), self.map.revision)
 
     def flow_current(self) -> bool:
         """Is the finished field for the player's tile and this map revision? (wave starts wait for it)"""

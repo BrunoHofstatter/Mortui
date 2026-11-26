@@ -745,6 +745,35 @@ _SPIDER_RIG = {
 CREATURE_RIGS["spider"] = dict(_SPIDER_RIG)
 CREATURE_RIGS["web_spider"] = dict(_SPIDER_RIG, overlay="web_spider_web")
 CREATURE_RIGS["translucent_spider"] = dict(_SPIDER_RIG, translucent=True)
+# Bomb Skeletons (doc 12 B3): a baby skeleton (big skull, tiny bones) with its bomb on its back ("back": look,
+# (length, width), how far behind its center). During the fuse the bomb flashes white / orange (FUSE_FLASH_PERIOD).
+CREATURE_RIGS["bomb_skeleton"] = {
+    "art": "bomb_skeleton", "body": (0.42, 0.66), "head": 0.6, "arm": (0.46, 0.15), "shoulder": (0.0, 0.28),
+    "hands": (0.4, 0.3), "hands_uneven": 0.04, "head_forward": 0.2, "stride": 0.9, "sway": 9.0, "arm_bob": 0.12,
+    "arm_bob_phase": 3.14, "windup_pull": (-0.1, 0.12), "strike_reach": 0.2, "knock_lean": 14.0,
+    "back": ("bomb", (0.62, 0.62), 0.3),
+}
+CREATURE_RIGS["volatile_bomber"] = dict(CREATURE_RIGS["bomb_skeleton"], back=("volatile_bomb", (0.66, 0.66), 0.3))
+# Tank "Taxidermy Chimera" (doc 12 B3 option B): stuffed bear body, boar head with tusks + antlers, clawed front
+# paws; drawn bigger than its 1.6-tile hitbox, heavy lumbering sway.
+CREATURE_RIGS["tank"] = {
+    "art": "tank", "body": (1.5, 2.0), "head": 1.35, "arm": (1.0, 0.6), "shoulder": (0.25, 0.8),
+    "hands": (0.95, 0.62), "hands_uneven": 0.05, "head_forward": 0.78, "stride": 1.8, "sway": 5.0, "arm_bob": 0.16,
+    "arm_bob_phase": 3.14, "windup_pull": (-0.45, 0.18), "strike_reach": 0.55, "knock_lean": 4.0,
+}
+# Bat rigs (doc 12 B3): body, head, 2 wings (one wing SVG, root at its LEFT end; the left one mirrored or its own
+# look "wing_l"). Wings flap fast (flap_rate Hz, flap_angle degrees); the Zigzag Bat flaps unevenly
+# (flap_uneven: phase gap of the left wing) and tilts into its weave (tilt degrees at full weave speed).
+_BAT_RIG = {
+    "rig": "bat", "art": "bat",
+    "body": (0.5, 0.4), "head": (0.32, 0.36), "head_forward": 0.24,
+    "wing": (0.95, 0.6), "shoulder": (0.04, 0.14), "wing_angle": 88.0,
+    "flap_rate": 9.0, "flap_angle": 30.0, "flap_uneven": 0.0, "wing_l": None, "tilt": 0.0,
+    "windup_rear": 0.1, "strike_lunge": 0.25, "knock_lean": 12.0,
+}
+CREATURE_RIGS["bat"] = dict(_BAT_RIG)
+CREATURE_RIGS["zigzag_bat"] = dict(_BAT_RIG, art="zigzag_bat", wing_l="zigzag_bat_wing_torn", flap_uneven=1.1,
+                                   tilt=22.0, flap_rate=8.0)
 STANDIN_COLOR = (0x7A, 0x6E, 0x62)      # stand-in circle (a creature whose art isn't built yet)
 STANDIN_LABEL_COLOR = (0xEF, 0xE4, 0xCC)
 STANDIN_FACING_COLOR = (0xEF, 0xE4, 0xCC)
@@ -792,6 +821,15 @@ COLOR_MAX_AMMO_GLOW = (0xFF, 0xE0, 0x9A)    # white-gold: your shots' color (doc
 MAX_AMMO_GLOW_RADIUS = 1.1              # tiles
 COLOR_MINIMAP_PICKUP = (0xFF, 0xE0, 0x9A)   # minimap / full map icon of a Max Ammo on the floor
 MINIMAP_PICKUP_PX = 4                   # px half size
+FUSE_FLASH_PERIOD = 0.06                # s: a fusing bomb flips white / normal this fast (doc 12 B3)
+BLAST_TIME = 0.4                        # s: an enemy blast's fire ring grows and fades (doc 12 B7, dirtier than yours)
+BLAST_SMOKE_TIME = 1.1                  # s: its heavy black smoke lingers
+BLAST_SMOKE_PUFFS = 8
+BLAST_DEBRIS_COUNT = 16                 # bone and metal bits flying out
+COLOR_BLAST_FIRE = (0xC8, 0x5A, 0x1E)   # dirty orange
+COLOR_BLAST_CORE = (0xFF, 0xB8, 0x60)
+COLOR_BLAST_SMOKE = (0x22, 0x1E, 0x20)  # heavy black smoke
+BLAST_SMOKE_ALPHA = 170                 # 0-255 at its thickest
 
 # ==================================================================================================
 # CAMERA  (doc 01 §9)
@@ -954,6 +992,17 @@ PROJ_MAX_DISTANCE = 20.0        # tiles a Skeleton / Splasher shot flies at most
 ENEMY_SHOT_RADIUS = {"bone": 0.18}   # collision radius per shot kind (tiles)
 ENEMY_SHOTS_MAX = 150           # enemy shots alive at once (the oldest goes first)
 RANGED_KEYS = ("skeleton",)     # creatures that shoot instead of striking (the Splasher joins in slice 29)
+
+# Bomb Skeletons (doc 03 §2 Hazards, §7). The fuse is the row's `windup` (0.3 s, BOMB_FUSE_TIME in doc 03), the
+# trigger its attack_range (1.5 tiles edge to edge); the blast hits the player with the row's damage / armor_pierce.
+BOMB_RADIUS = 2.5               # tiles: the blast reaches what it can see within this (edge)
+BOMB_FRIENDLY_DAMAGE = 25       # flat damage to creatures in the blast (x the round's HP scale); pays no coins
+BOMB_FRIENDLY_KNOCKBACK = 1.5   # tiles of push on creatures in the blast (kb_resist 0)
+
+# Bats (doc 03 §2 Swarm, §5): fly over `+` (the flying field); the Zigzag Bat weaves in open space
+ZIGZAG_AMPLITUDE = 2.5          # tiles: total side-to-side width of the weave
+ZIGZAG_FREQUENCY = 0.9          # Hz: full weaves per second
+BAT_KEYS = ("bat", "zigzag_bat")     # creatures grouped into packs (doc 04 §3.3)
 
 # Combat (doc 03 §4)
 MELEE_HIT_LENIENCY = 0.3        # tiles: at the end of a wind-up the hit lands only within attack_range + this
@@ -1555,7 +1604,11 @@ def load_checks():
     rig_pairs = ("body", "arm", "shoulder", "hands", "windup_pull")
     rig_nums = ("head", "hands_uneven", "head_forward", "stride", "sway", "arm_bob", "arm_bob_phase",
                 "strike_reach", "knock_lean")
-    rig_optional = {"windup_one_hand", "held"}
+    rig_optional = {"windup_one_hand", "held", "art", "back"}
+    bat_pairs = ("body", "head", "wing", "shoulder")
+    bat_nums = ("head_forward", "wing_angle", "flap_rate", "flap_angle", "flap_uneven", "tilt", "windup_rear",
+                "strike_lunge", "knock_lean")
+    bat_keys = set(bat_pairs + bat_nums) | {"rig", "art", "wing_l"}
     spider_pairs = ("abdomen", "head", "eyes", "leg")
     spider_nums = ("abdomen_back", "head_forward", "eyes_forward", "step_swing", "stride", "windup_rear",
                    "strike_lunge", "knock_lean", "death_curl")
@@ -1563,6 +1616,20 @@ def load_checks():
     for key, rig in (CREATURE_RIGS.items() if isinstance(CREATURE_RIGS, dict) else ()):
         if isinstance(ENEMIES, dict):
             need(key in ENEMIES, f"CREATURE_RIGS[{key!r}]: no such creature in ENEMIES")
+        if isinstance(rig, dict) and rig.get("rig") == "bat":
+            if set(rig) != bat_keys:
+                errors.append(f"CREATURE_RIGS[{key!r}] (bat) needs exactly: {', '.join(sorted(bat_keys))}")
+                continue
+            for f in bat_pairs:
+                need(isinstance(rig[f], tuple) and len(rig[f]) == 2 and all(is_num(c) for c in rig[f]),
+                     f"CREATURE_RIGS[{key!r}][{f!r}] must be a pair of numbers (tiles)")
+            for f in bat_nums:
+                need(is_num(rig[f]), f"CREATURE_RIGS[{key!r}][{f!r}] must be a number")
+            need(all(c > 0 for c in rig["body"] + rig["head"] + rig["wing"]),
+                 f"CREATURE_RIGS[{key!r}]: body, head and wing sizes must be > 0")
+            need(rig["wing_l"] is None or isinstance(rig["wing_l"], str),
+                 f"CREATURE_RIGS[{key!r}]['wing_l'] must be None or a look key")
+            continue
         if isinstance(rig, dict) and rig.get("rig") == "spider":
             if set(rig) != spider_keys:
                 errors.append(f"CREATURE_RIGS[{key!r}] (spider) needs exactly: {', '.join(sorted(spider_keys))}")
@@ -1588,6 +1655,11 @@ def load_checks():
             errors.append(f"CREATURE_RIGS[{key!r}] needs exactly: {', '.join(rig_pairs + rig_nums)} "
                           f"(optional: {', '.join(sorted(rig_optional))})")
             continue
+        if "back" in rig:
+            b = rig["back"]
+            need(isinstance(b, tuple) and len(b) == 3 and isinstance(b[0], str) and isinstance(b[1], tuple)
+                 and len(b[1]) == 2 and all(is_num(c) and c > 0 for c in b[1]) and is_num(b[2]),
+                 f"CREATURE_RIGS[{key!r}]['back'] must be (look, (length, width), tiles behind the center)")
         if "held" in rig:
             h = rig["held"]
             need(isinstance(h, tuple) and len(h) == 2 and isinstance(h[0], str) and isinstance(h[1], tuple)
@@ -1624,6 +1696,17 @@ def load_checks():
          "WEB_FADE_TIME must not be longer than WEB_DURATION")
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
+    # Bombers, Bats, Tank (slice 14)
+    for name in ("BOMB_RADIUS", "ZIGZAG_FREQUENCY", "FUSE_FLASH_PERIOD", "BLAST_TIME", "BLAST_SMOKE_TIME"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("BOMB_FRIENDLY_DAMAGE", "BOMB_FRIENDLY_KNOCKBACK", "ZIGZAG_AMPLITUDE"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("BLAST_SMOKE_PUFFS", "BLAST_DEBRIS_COUNT"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    need(is_int(BLAST_SMOKE_ALPHA) and 0 <= BLAST_SMOKE_ALPHA <= 255, "BLAST_SMOKE_ALPHA must be 0-255")
+    need(isinstance(BAT_KEYS, tuple) and all(k in ENEMIES for k in BAT_KEYS), "BAT_KEYS must be a tuple of ENEMIES keys")
+    need(is_int(BAT_PACK_SIZE) and BAT_PACK_SIZE > 0, "BAT_PACK_SIZE must be a whole number > 0")
+    need(is_num(BAT_PACK_GAP) and BAT_PACK_GAP >= 0, "BAT_PACK_GAP must be a number >= 0")
     for name in ("ENEMY_SHOT_LOOK", "ENEMY_SHOT_SIZE", "ENEMY_SHOT_RADIUS"):
         need(isinstance(g.get(name), dict) and set(g[name]) == {"bone"}, f"{name} needs exactly the shot kinds: bone")
     need(isinstance(MAX_AMMO_SIZE, tuple) and len(MAX_AMMO_SIZE) == 2 and all(is_num(v) and v > 0 for v in MAX_AMMO_SIZE),

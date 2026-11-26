@@ -242,8 +242,8 @@ SCENARIOS = {
     "lineup": {
         "name": "Lineup",
         "about": "Every creature key in a row on the Music Room carpet, AI off, labels on: the built rigs (Zombie, the "
-                 "3 Spiders, Skeleton) + the stand-ins with their hitbox sizes. Try 'anim windup all', 'anim dying all', "
-                 "'art circle', 'art auto'.",
+                 "3 Spiders, Skeleton, 2 Bomb Skeletons, 2 Bats, Tank) + the stand-ins with their hitbox sizes. Try "
+                 "'anim windup all', 'anim fuse all', 'anim dying all', 'art circle', 'art auto'.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
@@ -402,6 +402,126 @@ SCENARIOS = {
             "after 5 kill skeleton",
         ],
         "overlays": ["hitboxes"],
+    },
+    "bombers": {
+        "name": "Bombers (Knife part)",
+        "about": "Slice 14: Bomb Skeletons and Volatile Bomb Skeletons run at you (1.55x: faster than your sprint), "
+                 "buddha on. Within 1.5 tiles a bomb lights a 0.3 s flashing fuse and KEEPS CHASING; it blows up where "
+                 "it is (2.5 tiles, walls block it). Knife it during the fuse (Q, click): the fuse is cancelled and it "
+                 "is knocked away. Shoot a Bomb Skeleton and it just dies (defused); a Volatile (spiked orange bomb) "
+                 "explodes when it dies too. Blasts hurt the other creatures (no coins). Hammer and Saber join in "
+                 "slice 16.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "buddha on",
+            "select q",
+            "spawn bomb_skeleton 3 at=ring:10",
+            "spawn volatile_bomber 2 at=ring:13",
+            "spawn zombie 3 at=ring:6",
+        ],
+        "overlays": ["ai"],
+    },
+    "bomber_knife": {
+        "name": "Bomber knife (automation)",
+        "about": "Automation check: one Bomb Skeleton runs at you from the east; the Knife is out, facing it, and "
+                 "swings at 0.7 s just as it lights its fuse: 'fuse cancelled by knife' in the log, it is knocked "
+                 "3 tiles away. It comes straight back while the knife is on its 2 s cooldown: the second fuse "
+                 "finishes and it explodes (god keeps you alive). One knife = one cancel.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 270 110",
+            "select q",
+            "aim 290 110",
+            "spawn bomb_skeleton at=281,110",
+            "after 0.7 trigger spam",
+        ],
+        "overlays": ["ai", "hitboxes"],
+    },
+    "bats": {
+        "name": "Bats",
+        "about": "Slice 14: 6 Bats and 6 Zigzag Bats around you in the Music Room (god on). They fly straight over "
+                 "the low tables (+) but not through walls or tall furniture (O); Zigzag Bats weave side to side in "
+                 "open space (same forward speed). 'overlay flowfly' shows the flying field (+ walkable), 'overlay "
+                 "flow' the ground one.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "spawn bat 6 at=ring:12",
+            "spawn zigzag_bat 6 at=ring:15",
+        ],
+        "overlays": ["flowfly"],
+    },
+    "tank": {
+        "name": "Tank",
+        "about": "Slice 14: two Tanks (the Taxidermy Chimera, drawn bigger than their 1.6-tile hitbox) walk at you "
+                 "slowly; god + infinite ammo. Knife pushes barely move them (kb_resist 0.75); their hits pierce 30% of "
+                 "armor ('armor strong all' to see it in the log). A third one breaks the 3-wide planks of #15 fast "
+                 "(0.5 s a plank).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "spawn tank 2 at=ring:10",
+            "spawn tank at=closet:#15",
+        ],
+        "overlays": ["ai"],
+    },
+    "bats_deadend_r13h": {
+        "name": "Bats dead end (Hard round 13)",
+        "about": "Hard round 13 (96 Bats + Zigzag Bats in packs of up to 10, 10 Tanks, cap 45) with you in the Kitchen, "
+                 "every door closed: only the Kitchen's 2 barricades (#26, #27) can spawn, so the 3 packs of a wave "
+                 "queue there (round panel, 'pack gap' / 'queued behind a pack' in the log) and the cap holds the rest "
+                 "back. At 45 s the Kitchen and Dining doors open, you are moved to the Dining Room and autokill starts "
+                 "freeing the cap: held creatures are dealt again from the barricades near you NOW (Dining Room). God "
+                 "on; F2 for frame times (60 FPS).",
+        "difficulty": "hard",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "tp kitchen",
+            "panel player off",
+            "panel round on",
+            "round 13",
+            "skipbreak",
+            "after 6 nextwave",
+            "after 12 nextwave",
+            "after 18 nextwave",
+            "after 45 door \"dining-kitchen\" open",
+            "after 45 door \"music-dining\" open",
+            "after 45.1 tp dining",
+            "after 46 autokill on",
+            "perf on",
+            "perf log on",
+        ],
+        "overlays": ["spawns"],
+    },
+    "stress150": {
+        "name": "Stress 150",
+        "about": "Diagnostic only (doc 13 §14): 150 creatures alive (maxalive 150): 60 Zombies, 30 Bats, 20 Zigzag "
+                 "Bats, 20 Spiders, 10 Skeletons, 10 Tanks around you in the Music Room, god on. Watch F2 (frame time, "
+                 "flow field, collisions); `perf log` writes the numbers to the log file.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "maxalive 150",
+            "panel player off",
+            "spawn zombie 60 at=ring:14",
+            "spawn bat 30 at=ring:9",
+            "spawn zigzag_bat 20 at=ring:11",
+            "spawn spider 20 at=ring:16",
+            "spawn skeleton 10 at=ring:12",
+            "spawn tank 10 at=ring:7",
+            "perf on",
+            "perf log on",
+        ],
     },
     "barricade": {
         "name": "Barricade",

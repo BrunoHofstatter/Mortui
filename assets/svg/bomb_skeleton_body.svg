@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="42" height="66" viewBox="0 0 42 66">
+  <!-- Bomb Skeleton (a baby skeleton) from above: short spine and tiny ribs. Facing right (+x). -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M21 6 L21 60" stroke="#1b1216" stroke-width="8"/>
+    <path d="M30 12 C20 22 20 44 30 54 M12 12 C22 22 22 44 12 54" stroke="#1b1216" stroke-width="6"/>
+    <path d="M21 6 L21 60" stroke="#dcd2bc" stroke-width="4"/>
+    <path d="M30 12 C20 22 20 44 30 54 M12 12 C22 22 22 44 12 54" stroke="#dcd2bc" stroke-width="3"/>
+  </g>
+</svg>

@@ -146,6 +146,34 @@ def deal(items: list, chosen: list) -> list[tuple[object, object]]:
     return [(item, chosen[i % len(chosen)]) for i, item in enumerate(items)]
 
 
+def pack_sizes(n: int, size: int) -> list[int]:
+    """Bat packs (doc 04 §3.3): as few packs as BAT_PACK_SIZE allows, split evenly, bigger first.
+    20 -> [10, 10]; 23 -> [8, 8, 7]; 7 -> [7]."""
+    if n <= 0:
+        return []
+    packs = -(-n // size)
+    return sorted(wave_sizes(n, packs), reverse=True)
+
+
+def make_packs(entries: list, keys, size: int) -> tuple[list[list], list]:
+    """The wave's Bats (keys) grouped into packs (by id), and every other creature."""
+    bats = sorted((e for e in entries if e.key in keys), key=lambda e: e.id)
+    others = [e for e in entries if e.key not in keys]
+    packs, i = [], 0
+    for n in pack_sizes(len(bats), size):
+        packs.append(bats[i:i + n])
+        i += n
+    return packs, others
+
+
+def deal_packs(packs: list, chosen: list) -> list[tuple[object, object]]:
+    """Each pack goes WHOLE to one barricade, one per barricade, closest first; more packs than barricades:
+    the extra ones go round again (closest first) and queue behind the earlier pack there."""
+    if not chosen:
+        return []
+    return [(pack, chosen[i % len(chosen)]) for i, pack in enumerate(packs)]
+
+
 # ==================================================================================================
 # Round modifiers (doc 04 §6 Energy Shields, §7 Max Ammo). Entries are the round's planned creatures: anything
 # with `.id` (stable, the planning order) and `.key`. Waves = the entries per wave, in order.

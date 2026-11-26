@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="66" height="66" viewBox="0 0 66 66">
+  <!-- The Volatile bomb: spiked and cracked, glowing orange inside (a different outline, doc 12 B3). -->
+  <defs>
+    <radialGradient id="vb" cx="0.45" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#4a3020"/>
+      <stop offset="1" stop-color="#161012"/>
+    </radialGradient>
+  </defs>
+  <path d="M30 2 L36 12 L48 6 L48 18 L62 18 L54 30 L64 38 L52 42 L56 56 L42 52 L36 64 L28 54 L16 60 L16 48 L2 46 L10 34 L2 24 L14 20 L12 8 L24 12 Z"
+        fill="url(#vb)" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M20 26 L28 32 L24 42 M36 20 L34 30 L44 36 M30 32 L38 46" fill="none" stroke="#ff8a2a" stroke-width="3"
+        stroke-linecap="round"/>
+  <circle cx="31" cy="32" r="5" fill="#ffb860" opacity="0.9"/>
+</svg>

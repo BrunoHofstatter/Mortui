@@ -38,7 +38,7 @@ STATUSES = ("planned", "queued", "held", "closet", "alive", "dead", "skipped")
 
 class Entry:
     """One planned creature of the round."""
-    __slots__ = ("id", "key", "wave", "status", "barricade", "creature", "since", "why", "shield", "carrier")
+    __slots__ = ("id", "key", "wave", "status", "barricade", "creature", "since", "why", "shield", "carrier", "pack")
 
     def __init__(self, eid: int, key: str, wave: int):
         self.id = eid
@@ -51,6 +51,7 @@ class Entry:
         self.why = ""                        # what it waits for ("closet full", "interval")
         self.shield = False                  # gets an Energy Shield when it spawns (doc 04 §6)
         self.carrier = False                 # carries the round's Max Ammo (doc 04 §7)
+        self.pack: int | None = None         # bat pack number (doc 04 §3.3): its bats come out BAT_PACK_GAP apart
 
     @property
     def label(self) -> str:
@@ -81,6 +82,8 @@ class Director:
         self.waiting = ""                    # why the due wave hasn't started ("flow field")
         self.queues: dict[int, deque] = {}
         self.last_spawn: dict[int, float] = {}
+        self.last_pack: dict[int, int | None] = {}    # barricade -> pack of the last creature out of it
+        self.packs_made = 0
         self.held: deque = deque()
         self.max_alive_override: int | None = None
         self.last_choice: list[tuple[int, int]] = []    # barricades the last wave / release used (closest first)
@@ -184,6 +187,7 @@ class Director:
                           f"cap {self.cap()}; {phase} {delay:g} s" + (f", {len(dropped)} unspawned dropped" if dropped else ""),
                  what="round_start", round=n)
         notes = []
+        self.last_pack.clear()
         if row.get("boss"):
             notes.append(f"stand-in boss: {row['boss']} isn't built, its round plays {len(self.waves)} normal waves "
                          f"every {self.interval:g} s" + (" and clearing it wins" if row["boss"] == rp.BLOB else ""))
@@ -195,8 +199,6 @@ class Director:
                      entry=carrier.id)
         elif row["max_ammo"]:
             env.emit("error", f"round {n}: max_ammo but no creature can carry it (load check missed it)")
-        if any(e.key in ("bat", "zigzag_bat") for e in self.entries):
-            notes.append("bat packs: later (slice 14), bats are dealt one by one")
         for note in notes:
             env.emit("round", f"round {n}: {note}", what="later", round=n)
 
@@ -307,25 +309,41 @@ class Director:
                 self._unreachable_logged = True
             return
         self._unreachable_logged = False
-        chosen = rp.select(cands, len(entries), balance.SPAWN_CORE_COUNT, balance.SPAWN_MAX_BARRICADES,
+        packs, others = rp.make_packs(entries, balance.BAT_KEYS, balance.BAT_PACK_SIZE)
+        units = len(packs) + len(others)             # a bat pack counts as one (it comes out of one hole)
+        chosen = rp.select(cands, units, balance.SPAWN_CORE_COUNT, balance.SPAWN_MAX_BARRICADES,
                            balance.SPAWN_PATH_RADIUS, balance.SPAWN_CLOSE_BONUS, env.draw)
         self.last_choice = chosen
         self.last_fallback = fallback
-        dealt = rp.deal(env.shuffle(entries), chosen)
         per: dict[int, int] = {}
+        pack_text = []
+        for pack, (bid, _dist) in rp.deal_packs(packs, chosen):
+            self.packs_made += 1
+            q = self.queues.setdefault(bid, deque())
+            behind = sum(1 for x in q if x.pack is not None)
+            for e in pack:
+                e.pack = self.packs_made
+                e.barricade = bid
+                q.append(e)
+                self._set(env, e, "queued", f"at #{bid}, bat pack {self.packs_made}")
+            per[bid] = per.get(bid, 0) + len(pack)
+            pack_text.append(f"pack {self.packs_made} ({len(pack)}) -> #{bid}" + (" (queued behind a pack)" if behind else ""))
+        dealt = rp.deal(env.shuffle(others), chosen) if others else []
         for e, (bid, _dist) in dealt:
             self.queues.setdefault(bid, deque()).append(e)
             e.barricade = bid
             self._set(env, e, "queued", f"at #{bid}")
             per[bid] = per.get(bid, 0) + 1
         dist = dict(chosen)
-        spread = ", ".join(f"#{bid} x{per[bid]} ({dist[bid]} tiles)" for bid, _ in chosen)
+        spread = ", ".join(f"#{bid} x{per[bid]} ({dist[bid]} tiles)" for bid, _ in chosen if per.get(bid))
         env.emit("round", f"{what}: {len(entries)} -> {spread}" + (" (fallback: nothing within "
-                                                                  f"{balance.SPAWN_PATH_RADIUS} tiles)" if fallback else ""),
-                 what="deal", round=self.round, barricades=[b for b, _ in chosen])
+                                                                  f"{balance.SPAWN_PATH_RADIUS} tiles)" if fallback else "")
+                 + (f"; bat packs: {', '.join(pack_text)}" if pack_text else ""),
+                 what="deal", round=self.round, barricades=[b for b, _ in chosen], packs=len(packs))
 
     def _hold(self, env, e: Entry, why: str) -> None:
         e.barricade = None
+        e.pack = None                        # dealt again on release: bats are packed again then
         self.held.append(e)
         self._set(env, e, "held", why)
 
@@ -349,8 +367,10 @@ class Director:
             while q:
                 e = q[0]
                 last = self.last_spawn.get(bid)
-                if last is not None and self.clock < last + self.spawn_interval - balance.TIME_EPSILON:
-                    e.why = "spawn interval"
+                same_pack = e.pack is not None and self.last_pack.get(bid) == e.pack
+                gap = balance.BAT_PACK_GAP if same_pack else self.spawn_interval
+                if last is not None and self.clock < last + gap - balance.TIME_EPSILON:
+                    e.why = "pack gap" if same_pack else "spawn interval"
                     break
                 if alive >= cap:
                     q.popleft()
@@ -368,6 +388,7 @@ class Director:
                 e.creature = cid
                 e.why = ""
                 self.last_spawn[bid] = self.clock
+                self.last_pack[bid] = e.pack
                 alive += 1
                 self._set(env, e, "closet", f"#{bid} as creature #{cid}")
         for bid in [b for b, q in self.queues.items() if not q]:

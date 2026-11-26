@@ -41,6 +41,7 @@ OUTSIDE, WALL_KIND, FLOOR, TALL, LOW, DOOR_CLOSED, DOOR_OPEN, PLANK, CLOSET = ra
 KIND_NAMES = ("outside", "wall", "floor", "tall", "low", "door_closed", "door_open", "plank", "closet")
 
 CREATURE_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET)   # ground creatures (flow field + physics)
+FLYER_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET, LOW)  # Bats fly over `+` (doc 03 §5 flying field), never # / O
 
 _LETTER_KIND = {EMPTY: OUTSIDE, WALL: WALL_KIND, OBSTACLE_SOLID: TALL, OBSTACLE_LOW: LOW}
 _NO_ROOMS: tuple[str, ...] = ()
@@ -170,6 +171,10 @@ class MapState:
         """Ground creatures walk on floor, open doors and closet tiles (creature-only space). Plank rows
         always block them; a creature INSIDE a barricade moves with `exit_blocker` instead (its way out)."""
         return self.kind(x, y) not in CREATURE_WALKABLE
+
+    def blocks_flyer(self, x: int, y: int) -> bool:
+        """Bats: like ground creatures, but they fly over low obstacles (`+`)."""
+        return self.kind(x, y) not in FLYER_WALKABLE
 
     def blocks_shots(self, x: int, y: int) -> bool:
         return self.kind(x, y) not in (FLOOR, DOOR_OPEN, LOW)

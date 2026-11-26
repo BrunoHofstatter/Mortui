@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+  <!-- The big baby skull: bone-white, dark sockets with red glints at the front. Facing right (+x). -->
+  <circle cx="28" cy="30" r="26" fill="#e6dcc6" stroke="#1b1216" stroke-width="4"/>
+  <ellipse cx="44" cy="20" rx="7" ry="6" fill="#2a1a14"/>
+  <ellipse cx="44" cy="40" rx="7" ry="6" fill="#2a1a14"/>
+  <circle cx="46" cy="20" r="2" fill="#d8313b"/>
+  <circle cx="46" cy="40" r="2" fill="#d8313b"/>
+</svg>

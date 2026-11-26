@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="200" viewBox="0 0 150 200">
+  <!-- Tank "Taxidermy Chimera" body from above (doc 12 B3): a stuffed bear body, mismatched hide patches,
+       stitches, tufts of leaking stuffing, two back paws. Facing right (+x). -->
+  <defs>
+    <radialGradient id="tb" cx="0.55" cy="0.5" r="0.6">
+      <stop offset="0" stop-color="#7a5a3c"/>
+      <stop offset="1" stop-color="#4a3424"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="18" cy="48" rx="16" ry="20" fill="#3e2c1e" stroke="#1b1216" stroke-width="4"/>
+  <ellipse cx="18" cy="152" rx="16" ry="20" fill="#3e2c1e" stroke="#1b1216" stroke-width="4"/>
+  <ellipse cx="78" cy="100" rx="70" ry="90" fill="url(#tb)" stroke="#1b1216" stroke-width="5"/>
+  <path d="M60 30 C90 24 118 44 120 70 C100 78 70 70 60 30 Z" fill="#8c6e4a" stroke="#1b1216" stroke-width="2"/>
+  <path d="M40 120 C60 112 80 130 74 158 C54 160 36 146 40 120 Z" fill="#5c4a3a" stroke="#1b1216" stroke-width="2"/>
+  <path d="M30 100 L130 100" stroke="#d2be98" stroke-width="3" stroke-dasharray="6 6"/>
+  <path d="M70 40 L70 160" stroke="#d2be98" stroke-width="2" stroke-dasharray="5 7"/>
+  <circle cx="122" cy="132" r="7" fill="#d2be98"/>
+  <circle cx="114" cy="140" r="5" fill="#e6d6b4"/>
+  <circle cx="36" cy="70" r="6" fill="#d2be98"/>
+</svg>
