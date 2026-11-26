@@ -13,6 +13,8 @@
 - Power switch (slice 18): only the chosen spot (the others are empty floor): an iron breaker box, lever down
   (power_switch) or up with amber bulbs (power_switch_on); pulling it crossfades over POWER_LEVER_TIME, sparks fly
   and the bulbs glow (after the lighting, draw_bright).
+- Clue note (slice 19): a folded yellowed sheet (clue_note) on its spot, faded in / out with the note's alpha
+  (systems/clue.py: range + line of sight); a soft gold glow while E can pick it up (after the lighting).
 - Gold glow (doc 12 A5) on what E would use right now (a door, a stand or the active chest in range), pulsing.
 Every image is rasterized and rotated at load (5-degree steps), never during play.
 """
@@ -64,7 +66,9 @@ class ObjectLook:
              "COLOR_INTERACT_GLOW", "INTERACT_GLOW_PX", "CHEST_ICON_SIZE", "CHEST_LOCKED_TINT", "CHEST_GLOW_RADIUS",
              "COLOR_CHEST_GLOW", "WEAPONS", "CHEST_NEVER", "CHEST_ICON_OUTLINE_PX",
              "COLOR_CHEST_ICON_OUTLINE", "CHEST_GLOW_ALPHA", "POWER_SWITCH_SIZE", "POWER_BULB_GLOW_RADIUS",
-             "POWER_BULB_GLOW_ALPHA", "COLOR_POWER_BULB")
+             "POWER_BULB_GLOW_ALPHA", "COLOR_POWER_BULB", "CLUE_NOTE_SIZE", "CLUE_GLOW_RADIUS", "CLUE_GLOW_ALPHA",
+             "COLOR_CLUE_GLOW")
+    GLOW_LEVELS = 4                          # the note's glow follows its fade in this many steps
 
     def __init__(self, world, assets):
         self.world = world
@@ -79,6 +83,8 @@ class ObjectLook:
         self.chest_glow: pygame.Surface | None = None
         self.switch_imgs: dict[str, pygame.Surface] = {}
         self.bulb_glow: pygame.Surface | None = None
+        self.note_img: pygame.Surface | None = None
+        self.note_glows: list[pygame.Surface] = []
         self.load()
 
     # ---- loading ------------------------------------------------------------------------------------
@@ -110,6 +116,11 @@ class ObjectLook:
                                 self.assets.image(f"armor_{obj.props['piece']}_{obj.props['tier']}", (piece, piece)))
         self._load_chests()
         self._load_switch()
+        size = max(1, round(balance.CLUE_NOTE_SIZE * px))
+        self.note_img = self.assets.image("clue_note", (size, size))
+        n = self.GLOW_LEVELS
+        self.note_glows = [_additive_glow(balance.CLUE_GLOW_RADIUS * px, round(balance.CLUE_GLOW_ALPHA * (i + 1) / n),
+                                          balance.COLOR_CLUE_GLOW) for i in range(n)]
         self.glows = {}
         for did, obj in state.doors.items():
             if obj.type == "door":
@@ -191,6 +202,7 @@ class ObjectLook:
             target.blit(piece, piece.get_rect(center=c))
         self._draw_chests(target, view, now)
         self._draw_switch(target, view, now)
+        self._draw_notes(target, view)
         if focus is not None:
             self._draw_glow(target, view, focus, now)
 
@@ -322,6 +334,40 @@ class ObjectLook:
             x0, y0 = sx + math.cos(a) * reach, sy + math.sin(a) * reach
             pygame.draw.line(target, balance.COLOR_POWER_SPARK, (x0, y0),
                              (x0 + math.cos(a) * length, y0 + math.sin(a) * length), 2)
+
+    # ---- the clue note -------------------------------------------------------------------------------
+    def _draw_notes(self, target, view) -> None:
+        img = self.note_img
+        if img is None:
+            return
+        px = balance.TILE_PX
+        for n in self.world.clue.notes.values():
+            if not n.alive or n.alpha <= 0.0:
+                continue
+            c = (round(n.x * px) - view.x, round(n.y * px) - view.y)
+            r = img.get_rect(center=c)
+            if not r.colliderect(target.get_rect()):
+                continue
+            if n.alpha >= 1.0:
+                target.blit(img, r)
+            else:
+                img.set_alpha(round(255 * n.alpha))
+                target.blit(img, r)
+                img.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
+
+    def draw_clue_bright(self, target: pygame.Surface, cam, now: float, focus) -> None:
+        """After the lighting: the soft gold glow of a note E can pick up now, pulsing, following its fade."""
+        if focus is None or focus[0] != "clue" or not self.note_glows:
+            return
+        n = self.world.clue.notes.get(focus[1])
+        if n is None or not n.alive or n.alpha <= 0:
+            return
+        px = balance.TILE_PX
+        k = 0.5 + 0.5 * math.sin(now * balance.INTERACT_GLOW_PULSE * 2 * math.pi)
+        level = n.alpha * (0.6 + 0.4 * k)
+        glow = self.note_glows[max(0, min(len(self.note_glows) - 1, round(level * len(self.note_glows)) - 1))]
+        target.blit(glow, glow.get_rect(center=(round(n.x * px - cam.x), round(n.y * px - cam.y))),
+                    special_flags=pygame.BLEND_RGB_ADD)
 
     # ---- the lucky chest ----------------------------------------------------------------------------
     def _draw_chests(self, target, view, now: float) -> None:

@@ -26,9 +26,13 @@ from mortui.ui import widgets
 audio.register("power_menu_open", "power_menu_close")
 
 _LAYOUT_KEYS = ("POWER_PANEL_SIZE", "POWER_CARD_SIZE", "POWER_CARD_GAP", "MENU_PAD_PX", "BUTTON_SIZE",
-                "FONT_SIZE_MENU_TITLE", "TASK_TIME_BAR_SIZE", "TIMING_BAR_SIZE")
+                "FONT_SIZE_MENU_TITLE", "TASK_TIME_BAR_SIZE", "TIMING_BAR_SIZE", "SIGNAL_ARROW_SIZE",
+                "COLOR_SIGNAL_ARROW")
 _ENTER = (pygame.K_RETURN, pygame.K_KP_ENTER)
 _MINUS = (pygame.K_MINUS, pygame.K_KP_MINUS)
+_DIRS = {pygame.K_LEFT: "left", pygame.K_a: "left", pygame.K_UP: "up", pygame.K_w: "up",
+         pygame.K_RIGHT: "right", pygame.K_d: "right", pygame.K_DOWN: "down", pygame.K_s: "down"}
+_DIR_ANGLE = {"right": 0, "up": 90, "left": 180, "down": 270}     # degrees, counter-clockwise (pygame rotate)
 
 
 class PowerMenu(widgets.PausingMenu):
@@ -42,6 +46,10 @@ class PowerMenu(widgets.PausingMenu):
         self.hover: str | None = None
         self.view: str | None = None             # the phase the layout was made for
         self.caret_t = 0.0
+        self.arena_rect: pygame.Rect | None = None   # the Aim Test arena on screen (set while drawing it)
+        self.arrows: dict[str, pygame.Surface] = {}  # Signal Conflict: the big arrow per direction
+        for size in (balance.FONT_SIZE_SIGNAL_BANNER, balance.FONT_SIZE_SIGNAL_WORD):
+            app.assets.font("ui", size)
         for size in (balance.FONT_SIZE_POWER_CARD, balance.FONT_SIZE_POWER_DESC, balance.FONT_SIZE_POWER_TEXT,
                      balance.FONT_SIZE_TASK_BIG, balance.FONT_SIZE_UI, balance.FONT_SIZE_DEV,
                      balance.FONT_SIZE_CHEST_PRICE):
@@ -64,8 +72,10 @@ class PowerMenu(widgets.PausingMenu):
         power_sys.close_menu(self.world(), source)
 
     def refresh(self, changed: list[str]) -> None:
-        if self.shown() and any(k in changed for k in _LAYOUT_KEYS):
-            self._layout()
+        if any(k in changed for k in _LAYOUT_KEYS):
+            self.arrows = {}
+            if self.shown():
+                self._layout()
 
     def on_open(self) -> None:
         self.hover = None
@@ -160,13 +170,21 @@ class PowerMenu(widgets.PausingMenu):
                 return True
             return super().handle_event(event)
         w = self.world()
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            r = self.arena_rect
+            if r is not None and ps.task is not None and ps.task.key == "aim_test":
+                x, y = self.app.screen.to_internal(event.pos)
+                power_sys.click(w, x - r.left, y - r.top)
+            return True
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 scene = self.scene()
                 if scene is not None:
                     scene.pause_menu.show()          # the pause menu freezes the task clock (doc 07 §5)
                 return True
-            if event.key == pygame.K_SPACE:
+            if event.key in _DIRS and ps.task is not None and ps.task.key == "signal_conflict":
+                power_sys.press_dir(w, _DIRS[event.key])
+            elif event.key == pygame.K_SPACE:
                 power_sys.press(w)
             elif event.key in _ENTER:
                 power_sys.submit(w)
@@ -393,6 +411,84 @@ class PowerMenu(widgets.PausingMenu):
             _mark(target, mx, bar.centery - mh // 2 - balance.TASK_MARK_PX, flash == "good", mcolor)
         self._text(target, texts.TASK_TIMING_HINT, balance.FONT_SIZE_POWER_TEXT, balance.COLOR_MENU_MUTED,
                    midtop=(cx, bar.bottom + 28))
+
+
+    def _task_aim_test(self, target, task, t: float, top: int) -> None:
+        cx = self.panel_rect.centerx
+        top = self._text(target, texts.fill(texts.TASK_AIM_PROGRESS, {"n": min(task.index + 1, task.total),
+                                                                       "total": task.total}),
+                         balance.FONT_SIZE_UI, balance.COLOR_MENU_MUTED, midtop=(cx, top - 6)).bottom + 4
+        w, h = balance.AIM_ARENA_SIZE
+        arena = pygame.Rect(cx - w // 2, top, w, h)
+        self.arena_rect = arena
+        pygame.draw.rect(target, balance.COLOR_AIM_ARENA, arena)
+        flash = self._flash(t)
+        border = {"good": balance.COLOR_TASK_GOOD, "bad": balance.COLOR_TASK_BAD}.get(flash, balance.COLOR_HUD_BOX_BORDER)
+        pygame.draw.rect(target, border, arena, balance.MENU_BORDER_PX if flash else 1)
+        r = task.current_radius(t)
+        if task.running and r > 0:
+            x, y = arena.left + round(task.pos[0]), arena.top + round(task.pos[1])
+            rr = max(balance.AIM_TARGET_MIN_DRAW_PX, round(r))
+            pygame.draw.circle(target, balance.COLOR_AIM_TARGET, (x, y), rr)       # rings + a dot: a shape,
+            if rr > 6:                                                            # not a color alone
+                pygame.draw.circle(target, balance.COLOR_AIM_TARGET_RING, (x, y), max(2, rr * 2 // 3), 2)
+                pygame.draw.circle(target, balance.COLOR_AIM_TARGET_RING, (x, y), max(1, rr // 4))
+        if flash == "good" and task.last_click is not None and task.last_click[3]:
+            _t, lx, ly, _hit = task.last_click
+            _mark(target, arena.left + round(lx), arena.top + round(ly), True, balance.COLOR_TASK_GOOD)
+        elif flash == "bad":                          # a target faded: a cross in the corner (not color alone)
+            _mark(target, arena.right - balance.TASK_MARK_PX, arena.top + balance.TASK_MARK_PX, False,
+                  balance.COLOR_TASK_BAD)
+        self._text(target, texts.TASK_AIM_HINT, balance.FONT_SIZE_UI, balance.COLOR_MENU_MUTED,
+                   midtop=(cx, arena.bottom + 6))
+
+    def _arrow(self, direction: str) -> pygame.Surface:
+        """The big Signal Conflict arrow, drawn once pointing right and rotated per direction (cached)."""
+        img = self.arrows.get(direction)
+        if img is None:
+            if "right" not in self.arrows:
+                w, h = balance.SIGNAL_ARROW_SIZE
+                base = pygame.Surface((w, h), pygame.SRCALPHA)
+                shaft = round(h * 0.35)
+                head = round(w * 0.40)
+                pts = [(0, h // 2 - shaft), (w - head, h // 2 - shaft), (w - head, 0), (w - 1, h // 2),
+                       (w - head, h - 1), (w - head, h // 2 + shaft), (0, h // 2 + shaft)]
+                pygame.draw.polygon(base, balance.COLOR_SIGNAL_ARROW, pts)
+                pygame.draw.polygon(base, balance.COLOR_OUTLINE, pts, 3)
+                self.arrows["right"] = base
+            img = pygame.transform.rotate(self.arrows["right"], _DIR_ANGLE[direction])
+            self.arrows[direction] = img
+        return img
+
+    def _task_signal_conflict(self, target, task, t: float, top: int) -> None:
+        cx = self.panel_rect.centerx
+        p = task.prompt
+        top = self._text(target, texts.fill(texts.TASK_SIGNAL_PROGRESS, {"n": min(task.index + 1, task.total),
+                                                                          "total": task.total}),
+                         balance.FONT_SIZE_UI, balance.COLOR_MENU_MUTED, midtop=(cx, top - 6)).bottom + 4
+        bw, bh = balance.SIGNAL_BANNER_SIZE
+        banner = pygame.Rect(cx - bw // 2, top, bw, bh)
+        color = balance.COLOR_SIGNAL_ARROW_RULE if p["rule"] == "arrow" else balance.COLOR_SIGNAL_WORD_RULE
+        grace = task.in_grace(t)
+        if grace and int((t - (task.shown_at or 0.0)) * balance.SIGNAL_FLASH_HZ * 2) % 2 == 0:
+            color = tuple(min(255, c + 70) for c in color)          # the rule switch flashes
+        pygame.draw.rect(target, color, banner, border_radius=6)
+        pygame.draw.rect(target, balance.COLOR_MENU_BORDER, banner, 3 if grace else 1, border_radius=6)
+        self._text(target, texts.TASK_SIGNAL_RULES[p["rule"]], balance.FONT_SIZE_SIGNAL_BANNER,
+                   balance.COLOR_MENU_TEXT, center=banner.center)
+        aw, _ah = balance.SIGNAL_ARROW_SIZE
+        mid = (cx, banner.bottom + 8 + aw // 2)
+        img = self._arrow(p["arrow"])
+        target.blit(img, img.get_rect(center=mid))
+        word = self.app.assets.text("ui", balance.FONT_SIZE_SIGNAL_WORD, texts.TASK_SIGNAL_WORDS[p["word"]],
+                                    balance.COLOR_SIGNAL_WORD)
+        target.blit(word, word.get_rect(center=mid))
+        flash = self._flash(t)
+        if flash and task.last_press is not None:
+            mc = balance.COLOR_TASK_GOOD if flash == "good" else balance.COLOR_TASK_BAD
+            _mark(target, mid[0] + aw // 2 + balance.TASK_MARK_PX * 2, mid[1], flash == "good", mc)
+        self._text(target, texts.TASK_SIGNAL_HINT, balance.FONT_SIZE_UI, balance.COLOR_MENU_MUTED,
+                   midbottom=(cx, self.panel_rect.bottom - balance.MENU_PAD_PX - 6))
 
 
 def _mark(target, x: int, y: int, good: bool, color) -> None:

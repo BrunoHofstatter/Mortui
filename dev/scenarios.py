@@ -1070,6 +1070,111 @@ SCENARIOS = {
             'afterframes 93 shot task_5_math_failed; afterframes 99 power close"',
         ],
     },
+    "task_screens2": {
+        "name": "Task screens 2",
+        "about": "Slice 19: practice Aim Test Hard (seed 4: 15 shrinking targets, 2 hearts) and Signal Conflict Easy "
+                 "(seed 2: the banner, the arrow with its word, 3 hearts). With 4 tasks built the offer rule applies "
+                 "('power offer', never the same 3). Try 'task aim_test', 'task signal_conflict hard', 'task solve', "
+                 "'task answer on'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panels off",
+            "power room library",
+            "tp 124.3 91",
+            'after 0.5 "task aim_test hard seed=4; afterframes 9 shot task_6_aim_instructions; '
+            'afterframes 15 power ready; afterframes 24 task solve; afterframes 33 task solve; '
+            'afterframes 45 shot task_7_aim_running; afterframes 120 shot task_8_aim_faded; '
+            'afterframes 126 task fail; afterframes 132 power close"',
+            'after 1 "task signal_conflict easy seed=2; afterframes 9 shot task_9_signal_instructions; '
+            'afterframes 15 power ready; afterframes 45 task solve; afterframes 75 task solve; '
+            'afterframes 81 shot task_10_signal_running; afterframes 87 task answer on; '
+            'afterframes 93 shot task_11_signal_answer; afterframes 99 task fail; '
+            'afterframes 105 shot task_12_signal_failed; afterframes 111 power close"',
+        ],
+    },
+    "clue_branch": {
+        "name": "Clue branch",
+        "about": "Slice 19: the note is on the Dining / Trophy branch ('clue spot #114': Dining, its Trophy pair kept). "
+                 "You stand at the Music <-> Dining door with 3,000 coins. Buy it (E): the Dining Room opened first, so "
+                 "the Trophy note is gone at once (log, clue overlay). Walk north to the long table: from its south "
+                 "side (5 tiles) the note is hidden behind it; walk round to the east end: it fades in (0.5 s). E "
+                 "picks it up: the panel opens under the minimap; C toggles it; hold Tab: the clue next to the map. "
+                 "Try 'clue browse' (<- / ->), 'clue L9', 'overlay clue', 'panel match'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "coins 3000",
+            "power room library",
+            "clue spot #114",
+            "clue L9",
+            "tp 275.5 95.4",
+            "aim 275.5 80",
+            "panel player off",
+            "panel match on",
+        ],
+        "overlays": ["clue"],
+    },
+    "clue_auto": {
+        "name": "Clue (automation)",
+        "about": "Slice 19: the clue_branch checks on a timer: E buys the Dining door (the Trophy note goes), 5 tiles "
+                 "south of the note with the table between (hidden), then east of it in the open (fades in), E picks "
+                 "it up (panel), C closes / opens it, the Tab map with the clue, then 'clue browse' on the longest "
+                 "acrostic. Shots: dev/screens/clue_*.png.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panels off",
+            "coins 3000",
+            "power room library",
+            "clue spot #114",
+            "clue L9",
+            "tp 275.5 95.4",
+            "aim 275.5 80",
+            "after 0.3 press",
+            "after 1 tp 297.5 52.5",
+            "after 2 shot clue_1_hidden_behind_table",
+            "after 2.1 tp 302.5 48.5",
+            "after 2.35 shot clue_2_fading_in",
+            "after 3 shot clue_3_shown",
+            "after 3.1 tp 298.9 47.5",
+            "after 3.3 shot clue_4_glow",
+            "after 3.4 press",
+            "after 3.6 shot clue_5_panel",
+            "after 3.7 clue panel off",
+            "after 3.8 shot clue_6_panel_closed",
+            "after 3.9 clue panel on",
+            "after 4 fullmap on",
+            "after 4.1 shot clue_7_tab_map",
+            "after 4.2 fullmap off",
+            "after 4.3 clue browse M26",
+            "after 4.4 shot clue_8_browse_acrostic",
+            "after 4.5 clue browse T4",
+            "after 4.6 shot clue_9_browse_long",
+            "after 4.7 fullmap on",
+            "after 4.8 shot clue_10_browse_tab",
+        ],
+        "overlays": [],
+    },
+    "rumor_r1": {
+        "name": "Round-1 rumor",
+        "about": "Slice 19: Easy round 1 with god + autokill. When it ends the power rumor shows (message font) and "
+                 "stays until E or a click dismisses it; the test save counts it ('panel match': counter 1/2). F9 "
+                 "twice: the 2nd match shows it too, the 3rd doesn't. 'hint reset' starts over. Normal play counts "
+                 "in save.json; test mode never touches it.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "autokill on",
+            "panel player off",
+            "panel match on",
+            "round 1",
+        ],
+    },
     "hud_extremes": {
         "name": "HUD extremes",
         "about": "Slice 9: tests HUD layout and overlaps with the parts that exist: Roman Round XVIII + banner, "

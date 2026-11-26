@@ -6,6 +6,8 @@ Slice 9: full HUD (round numeral, coins + merged gains, broken-chunk hearts, shi
 reload bar, crosshair ring), corner minimap & Hold-Tab full map, upper-middle message queue (round banners,
 announcements, rumors, hints), Esc pause menu (Resume / Quit match + confirm), match fade-in, death slow-mo +
 fade + "Mortuus es" -> Stats screen, victory fade + gold "Vicisti" -> Stats screen, match stats tracking.
+Slice 19: the clue panel (right, under the minimap; C toggles it; next to the Tab map), `clue browse` flipping with
+<- / ->, and the round-1 power rumor (its save counter; E / a click dismisses it, that input is eaten).
 """
 
 from __future__ import annotations
@@ -25,12 +27,14 @@ from mortui.mapdata import MapData
 from mortui.render.camera import Camera
 from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
+from mortui.systems import clue as clue_sys
 from mortui.systems import interact
 from mortui.systems import player as player_sys
 from mortui.systems import power as power_sys
 from mortui.systems import spawner
 from mortui.systems import stats as stats_mod
 from mortui.ui import widgets
+from mortui.ui.clue_panel import CluePanel
 from mortui.ui.hud import Hud
 from mortui.ui.menus.chest import ChestMenu
 from mortui.ui.menus.pause import PauseMenu
@@ -64,6 +68,8 @@ SOUNDS += ("shield_break", "enemy_shot_wall", "max_ammo_drop", "max_ammo_pickup"
 SOUNDS += ("bomb_fuse", "bomb_explosion")
 SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_expire", "chest_move")
 SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
+SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
+_CLUE_SOUNDS = {"reveal": "clue_reveal", "pickup": "clue_pickup", "panel": "clue_panel"}
 _POWER_SOUNDS = {"ready": "task_ready", "win": "task_win", "fail": "task_fail"}
 _CHEST_SOUNDS = {"roll": "chest_roll", "ready": "chest_ready", "take": "chest_take", "dispose": "chest_dispose",
                  "expire": "chest_expire", "move": "chest_move"}
@@ -102,6 +108,9 @@ class MatchScene(Scene):
         self.stats = stats_mod.MatchStats()
         self.hud = Hud(app)
         self.minimap = Minimap(app, self.world)
+        self.clue_panel = CluePanel(app)
+        self.right_column_bottom: int | None = None      # the clue panel's bottom (the dev info goes under it)
+        self.minimap.clue_panel = self.clue_panel
         self.messages = Messages(app)
         self.prompts = Prompts(app)
         self.pause_menu = PauseMenu(app, self)
@@ -122,7 +131,8 @@ class MatchScene(Scene):
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
-                                                    "pickup", "status", "explosion", "chest"))
+                                                    "pickup", "status", "explosion", "chest", "clue",
+                                                    "announce"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -146,6 +156,7 @@ class MatchScene(Scene):
         self.renderer.refresh(changed)
         self.hud.refresh(changed)
         self.minimap.refresh(changed)
+        self.clue_panel.refresh(changed)
         self.pause_menu.refresh(changed)
         self.chest_menu.refresh(changed)
         self.power_menu.refresh(changed)
@@ -201,6 +212,12 @@ class MatchScene(Scene):
                 sound = _CHEST_SOUNDS.get(what)
                 if sound:
                     audio.play(sound)
+        elif ev.kind == "clue":
+            sound = _CLUE_SOUNDS.get(ev.data.get("what"))
+            if sound:
+                audio.play(sound)
+        elif ev.kind == "announce" and ev.data.get("msg_kind") == "rumor":
+            audio.play("rumor")
         elif ev.kind == "status" and ev.data.get("what") == "web_on":
             audio.play("web_step")
         elif ev.kind == "kill":
@@ -240,6 +257,8 @@ class MatchScene(Scene):
             sound = _ROUND_SOUNDS.get(ev.data.get("what"))
             if sound and not (sound == "wave_start" and ev.data.get("wave") == 1):   # wave 1 = the round start
                 audio.play(sound)
+            if ev.data.get("what") == "round_end":        # the power rumor (doc 07 §2): its counter is the save's
+                clue_sys.round_ended(self.world, int(ev.data.get("round", 0)), self.app.save)
 
     def reload_assets(self) -> None:
         self.renderer.refresh(list(self.renderer._ASSET_NAMES))
@@ -342,7 +361,29 @@ class MatchScene(Scene):
             for line in out:
                 self.app.dev.message(line, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
             return True
+        if self._clue_input(event):
+            return True
         return self._weapon_input(event)
+
+    def _clue_input(self, event) -> bool:
+        """The rumor waiting on screen: E or a left click dismisses it (that input is eaten). C: the clue panel.
+        `clue browse`: <- / -> flip."""
+        world = self.world
+        dismiss = ((event.type == pygame.KEYDOWN and event.key == pygame.K_e)
+                   or (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1))
+        if dismiss and world.clue.rumor == "showing" and self.messages.queue.showing("rumor_r1"):
+            clue_sys.dismiss_rumor(world, "E" if event.type == pygame.KEYDOWN else "click")
+            self.app.input.eat_current()
+            return True
+        if event.type != pygame.KEYDOWN:
+            return False
+        if event.key == pygame.K_c and not self.app.clock.paused:
+            return clue_sys.toggle_panel(world, source="C") or world.clue.taken
+        if world.clue.browse is not None and event.key in (pygame.K_LEFT, pygame.K_RIGHT) \
+                and self.camera.mode == "follow":
+            self.app.run_command("clue browse " + ("next" if event.key == pygame.K_RIGHT else "prev"), source="key")
+            return True
+        return False
 
     def _weapon_input(self, event) -> bool:
         """Left click, R, 1 / 2 / 3, Q, the mouse wheel -> the weapons' plain functions (doc 01 §8)."""
@@ -489,11 +530,17 @@ class MatchScene(Scene):
         if not menu_open:
             self.prompts.draw(target, self.world)
         self.hud.draw(target, self.world, menu_open)
+        self.right_column_bottom = None
         if not full_open:
-            self.minimap.draw_corner(target)
+            mm = self.minimap.draw_corner(target)
+            if clue_sys.panel_visible(self.world):              # right, under the minimap (doc 12 C1)
+                r = self.clue_panel.draw(target, self.world, mm.right - balance.CLUE_PANEL_W,
+                                         mm.bottom + balance.CLUE_PANEL_GAP, balance.CLUE_PANEL_W)
+                self.right_column_bottom = r.bottom if r is not None else None
         self.messages.draw(target, self.world.time)
         if full_open:
-            self.minimap.draw_full(target)
+            r = self.minimap.draw_full(target)
+            self.right_column_bottom = r.bottom if r is not None else None
         if self.fade_in > 0 and balance.MATCH_FADE_IN_TIME > 0:
             widgets.draw_dim(target, round(255 * (self.fade_in / balance.MATCH_FADE_IN_TIME)))
         self.chest_menu.draw(target)

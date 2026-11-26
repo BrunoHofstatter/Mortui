@@ -55,6 +55,8 @@ def unlock(world, rooms, source: str) -> list[str]:
     for r in new:
         world.unlocked.add(r)
         world.emit("map", f"room unlocked: {world.map.data.room_name(r)} ({source})", what="unlock", room=r)
+        from mortui.systems import clue
+        clue.on_unlock(world, r, source)          # the clue branch: the first opened room keeps its note
     return new
 
 

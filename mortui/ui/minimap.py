@@ -6,6 +6,8 @@ Reads World only; never changes state.
 - Station icons (lucky chests, perk stations, armor stations, machines, power switch) appear ONLY for
   `world.visibility.map_icon_ids()` = seen (on screen in a visible room) UNION announced (moving chest).
 - Full map (Tab held): semi-transparent overlay, game does NOT pause, all 11 rooms named from the start.
+  Once the clue note is picked up (or while `clue browse` runs) the clue stands in a column right of the map
+  (slice 19): the map is laid out narrower then (re-baked only when that changes).
 - Performance: per-room patches are baked ONCE at match load; the composite map surface and scaled full map
   are updated ONLY when `world.unlocked` changes (at most 11 times a match).
 """
@@ -88,6 +90,7 @@ def _draw_pickup_icon(target: pygame.Surface, sx: float, sy: float, r: int) -> N
 
 class Minimap:
     NAMES = ("ROOM_TINTS", "MINIMAP_SIZE", "MINIMAP_ZOOM", "FULLMAP_MARGIN", "FONT_SIZE_FULLMAP_ROOM",
+             "CLUE_FULLMAP_W", "CLUE_FULLMAP_GAP",
              "COLOR_MINIMAP_BG", "COLOR_MINIMAP_LOCKED", "COLOR_MINIMAP_WALL", "COLOR_MINIMAP_OBSTACLE",
              "COLOR_MINIMAP_ROOM_TEXT", "COLOR_MINIMAP_ROOM_LOCKED_TEXT")
 
@@ -104,6 +107,8 @@ class Minimap:
         self._mini_surf: pygame.Surface | None = None
         self._crop_surf: pygame.Surface | None = None  # reused every frame (zero per-frame allocations)
         self._last_unlocked: frozenset | None = None
+        self._clue_column = False                     # the full map leaves room for the clue on its right
+        self.clue_panel = None                        # ui/clue_panel.CluePanel (the match scene sets it)
         self._label_points = world.map.data.room_label_points()
         app.assets.font("ui", balance.FONT_SIZE_MINIMAP_ROOM)
         app.assets.font("ui", balance.FONT_SIZE_FULLMAP_ROOM)
@@ -169,9 +174,12 @@ class Minimap:
         self._sync_unlocked()
 
     def _sync_unlocked(self) -> None:
+        from mortui.systems import clue as clue_sys
         unlocked = frozenset(self.world.unlocked)
-        if unlocked == self._last_unlocked and self._full_labeled is not None:
+        column = clue_sys.shown_clue(self.world) is not None
+        if unlocked == self._last_unlocked and self._full_labeled is not None and column == self._clue_column:
             return
+        self._clue_column = column
         self._last_unlocked = unlocked
         self._current_map.blit(self._locked_base, (0, 0))
         for letter in sorted(unlocked):
@@ -183,7 +191,8 @@ class Minimap:
         sw, sh = balance.SCREEN_W, balance.SCREEN_H
         m = balance.FULLMAP_MARGIN
         pad = balance.MENU_PAD_PX
-        avail_w = max(64, sw - 2 * m - 2 * pad)
+        side = balance.CLUE_FULLMAP_W + balance.CLUE_FULLMAP_GAP if column else 0
+        avail_w = max(64, sw - 2 * m - 2 * pad - side)
         avail_h = max(64, sh - 2 * m - 2 * pad)
         mw, mh = self._current_map.get_size()
         scale = min(avail_w / mw, avail_h / mh)
@@ -203,7 +212,7 @@ class Minimap:
             labeled.blit(bg, pill)
             labeled.blit(surf, rect)
         self._full_labeled = labeled
-        self._full_rect = pygame.Rect((sw - dw) // 2, (sh - dh) // 2, dw, dh)
+        self._full_rect = pygame.Rect((sw - dw - side) // 2, (sh - dh) // 2, dw, dh)
 
     def fullmap_open(self) -> bool:
         return self.forced_fullmap or self.app.input.key_held(pygame.K_TAB)
@@ -283,8 +292,9 @@ class Minimap:
         target.blit(label, lrect)
         return box.union(lrect)
 
-    def draw_full(self, target: pygame.Surface) -> None:
-        """Semi-transparent full mansion overlay while Tab is held (game does NOT pause). Zero per-frame allocs."""
+    def draw_full(self, target: pygame.Surface) -> pygame.Rect | None:
+        """Semi-transparent full mansion overlay while Tab is held (game does NOT pause). Zero per-frame allocs.
+        Returns the clue column's rect (None without a clue)."""
         self._sync_unlocked()
         world = self.world
         pad = balance.MENU_PAD_PX
@@ -316,6 +326,10 @@ class Minimap:
         p = world.player
         if p is not None and not p.dead:
             _draw_arrow(target, ox0 + p.x * scale, oy0 + p.y * scale, p.facing, balance.FULLMAP_ARROW_PX)
+        if self._clue_column and self.clue_panel is not None:          # the clue next to the map (doc 07 §3)
+            return self.clue_panel.draw(target, world, panel.right + balance.CLUE_FULLMAP_GAP, panel.top,
+                                        balance.CLUE_FULLMAP_W)
+        return None
 
 
 # ---- commands (test tool) ------------------------------------------------------------------------

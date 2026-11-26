@@ -229,6 +229,90 @@ def check_power(report: Report) -> None:
                          f"{balance.TASK_VALIDATE_INSTANCES} instances each of {', '.join(counts)} OK")
 
 
+def check_clues(report: Report) -> None:
+    """Slice 19 (doc 07 §3-§4, doc 02 §6, plan §2.5): data/clues.py is up to date with design/07-power-clues.md,
+    93 clues (31 per candidate room, the style counts, unique ids), every POWER_ROOMS room has a pool, the map has
+    clue spots in the start room and both branch rooms (none elsewhere), and every clue fits its panel (corner and
+    next to the Tab map) without running into the weapon boxes."""
+    import os
+    import pygame
+    from mortui.data import clues as clue_data
+    from mortui.mapdata import MapData
+    from mortui.ui import clue_panel
+    errors = []
+    try:
+        import importlib
+        ext = importlib.import_module("tools.extract_clues")
+        fresh, problems = ext.generate()
+        errors += [f"clues: {p}" for p in problems]
+        with open(ext.TARGET, encoding="utf-8") as f:
+            if f.read() != fresh:
+                errors.append("clues: mortui/data/clues.py is out of date (py tools/extract_clues.py)")
+    except ModuleNotFoundError:
+        pass                                          # the exe has no tools/ folder: the data file is what counts
+    ids = [c["id"] for c in clue_data.CLUES]
+    if len(ids) != 93 or len(set(ids)) != 93:
+        errors.append(f"clues: {len(ids)} clues, {len(set(ids))} unique ids (want 93)")
+    for room in balance.POWER_ROOMS:
+        n = sum(1 for c in clue_data.CLUES if c["room"] == room)
+        if n != 31:
+            errors.append(f"clues: {room} has {n} clues (want 31)")
+    for c in clue_data.CLUES:
+        if c["display"] not in ("plain", "first_letter", "numbers", "lines") or not c["text"]:
+            errors.append(f"clues: {c['id']} has a bad display rule / empty text")
+        if c["display"] == "numbers" and not all(p.strip().isdigit() for p in c["text"].split("·")):
+            errors.append(f"clues: {c['id']} (numbers) must show only numbers: {c['text']!r}")
+        if c["display"] == "first_letter" and any(w[:1].islower() for w in c["text"].split()):
+            errors.append(f"clues: {c['id']} (first-letter) must capitalize every word")
+    spots = 0
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        data = None
+    if data is not None:
+        rooms: dict[str, int] = {}
+        for o in data.objects:
+            if o.type == "clue":
+                r = data.object_room(o)
+                rooms[data.room_name(r) if r else "-"] = rooms.get(data.room_name(r) if r else "-", 0) + 1
+        spots = sum(rooms.values())
+        for name in (balance.CLUE_START_ROOM,) + balance.CLUE_BRANCH_ROOMS:
+            if not rooms.get(name):
+                errors.append(f"clues: no clue spot in the {name}")
+        extra = [f"{n} ({k})" for n, k in rooms.items() if n not in (balance.CLUE_START_ROOM,) + balance.CLUE_BRANCH_ROOMS]
+        if extra:
+            errors.append(f"clues: clue spots outside the start / branch rooms: {', '.join(extra)}")
+    tallest = {}
+    if pygame.font.get_init() or pygame.init():
+        fonts_dir = paths.FONTS_DIR
+        hfont = pygame.font.Font(os.path.join(fonts_dir, balance.FONT_FILES["ui"]), balance.FONT_SIZE_CLUE_HEADER)
+        mfont = pygame.font.Font(os.path.join(fonts_dir, balance.FONT_FILES["message"]), balance.FONT_SIZE_CLUE)
+        dfont = pygame.font.Font(os.path.join(fonts_dir, balance.FONT_FILES["ui"]), balance.FONT_SIZE_CLUE_DEV)
+        top = balance.HUD_MARGIN + balance.MINIMAP_SIZE + 4 + pygame.font.Font(
+            os.path.join(fonts_dir, balance.FONT_FILES["ui"]), balance.FONT_SIZE_MINIMAP_ROOM).get_linesize()             + balance.CLUE_PANEL_GAP
+        room_corner = balance.SCREEN_H - balance.CLUE_PANEL_BOTTOM_CLEAR - top
+        room_full = balance.SCREEN_H - 2 * balance.FULLMAP_MARGIN
+        for where, width, room in (("corner", balance.CLUE_PANEL_W, room_corner),
+                                   ("Tab map", balance.CLUE_FULLMAP_W, room_full)):
+            worst = None
+            for c in clue_data.CLUES:
+                lay = clue_panel.layout((hfont, mfont, dfont), c, width, browse="L1 · riddle · 1/93")
+                if lay["overflow"]:
+                    errors.append(f"clues: {c['id']} has a word too wide for the {where} panel")
+                if worst is None or lay["height"] > worst[1]:
+                    worst = (c["id"], lay["height"])
+                if lay["height"] > room:
+                    errors.append(f"clues: {c['id']} is {lay['height']} px tall in the {where} panel "
+                                  f"(room for {room} px)")
+            tallest[where] = worst
+    if errors:
+        report.errors += errors
+    else:
+        report.ok.append(f"clues: 93 ({', '.join(balance.POWER_ROOMS)}: 31 each, styles as doc 07 §4), data file up "
+                         f"to date, {spots} spots; tallest panel " + ", ".join(
+                             f"{w} {v[0]} {v[1]} px" for w, v in tallest.items() if v))
+
+
 def task_instance_problems(key: str, diff: str, n: int | None = None) -> list[str]:
     """Generate and play n (TASK_VALIDATE_INSTANCES) instances; returns the problems found."""
     from mortui.tasks import base as tasks_base
@@ -278,9 +362,81 @@ def task_instance_problems(key: str, diff: str, n: int | None = None) -> list[st
                 t += step
             if task.result != "win":
                 bad.append(f"seed {seed}: pressing in the zone didn't win in time ({task.result}, {task.why})")
+        elif key == "aim_test":
+            bad += _aim_problems(task, seed, diff)
+        elif key == "signal_conflict":
+            bad += _signal_problems(task, seed, diff)
         task.update(task.time_limit + t + 1)
         if task.result is None:
             bad.append(f"seed {seed}: the task never ended")
+    return bad
+
+
+def _aim_problems(task, seed: int, diff: str) -> list[str]:
+    """Aim Test: every target fully inside the arena, the built-in time limit, clicking each target halfway
+    through its life wins; a twin instance that never clicks loses a heart per target and fails."""
+    from mortui.tasks import base as tasks_base
+    bad = []
+    v = balance.TASKS["aim_test"][diff]
+    w, h = balance.AIM_ARENA_SIZE
+    if abs(task.time_limit - v["targets"] * v["target_life"]) > 1e-9:
+        bad.append(f"seed {seed}: time limit {task.time_limit} != targets x target_life")
+    t = 0.0
+    seen = 0
+    while task.running:
+        x, y = task.pos
+        r = task.radius
+        if not (r - 1e-9 <= x <= w - r + 1e-9 and r - 1e-9 <= y <= h - r + 1e-9):
+            bad.append(f"seed {seed}: target {seen} at {x:.1f},{y:.1f} (r {r}) leaves the arena")
+            break
+        t += task.life / 2
+        task.update(t)
+        if task.click(x, y, t) is not True:
+            bad.append(f"seed {seed}: a click on target {seen}'s center didn't hit")
+            break
+        seen += 1
+    if task.result != "win" or seen != v["targets"]:
+        bad.append(f"seed {seed}: clicking every target didn't win ({task.result}, {seen}/{v['targets']})")
+    idle = tasks_base.make("aim_test", diff, tasks_base.LocalDraw(seed))
+    idle.start(0.0)
+    idle.update(idle.time_limit + 1)
+    if idle.result != "fail" or idle.mistakes != v["hearts"]:
+        bad.append(f"seed {seed}: never clicking should fail after {v['hearts']} faded targets "
+                   f"({idle.result}, {idle.mistakes})")
+    return bad
+
+
+def _signal_problems(task, seed: int, diff: str) -> list[str]:
+    """Signal Conflict: the prompt count, rule switches only every low..high prompts, conflicts only between
+    different directions, pressing the right direction (after the grace) wins."""
+    from mortui.tasks import signal_conflict as sc
+    bad = []
+    v = balance.TASKS["signal_conflict"][diff]
+    lo, hi = v["rule_switch_every"]
+    ps = task.prompts
+    if len(ps) != v["prompts"]:
+        bad.append(f"seed {seed}: {len(ps)} prompts (want {v['prompts']})")
+    run = 0
+    for i, p in enumerate(ps):
+        if p["arrow"] not in sc.DIRECTIONS or p["word"] not in sc.DIRECTIONS or p["rule"] not in sc.RULES:
+            bad.append(f"seed {seed}: prompt {i} is broken: {p}")
+        if p["switch"]:
+            if i == 0 or ps[i - 1]["rule"] == p["rule"] or not lo <= run <= hi:
+                bad.append(f"seed {seed}: rule switch at prompt {i} after {run} prompts (want {lo}..{hi})")
+            run = 0
+        elif i > 0 and ps[i - 1]["rule"] != p["rule"]:
+            bad.append(f"seed {seed}: the rule changed at prompt {i} without a switch")
+        run += 1
+    if run > hi:
+        bad.append(f"seed {seed}: the last rule ran {run} prompts (max {hi})")
+    t = 0.0
+    while task.running:
+        t += task.grace + 0.05
+        if task.press_dir(sc.answer(task.prompt), t) is not True:
+            bad.append(f"seed {seed}: the right direction wasn't taken at prompt {task.index}")
+            break
+    if task.result != "win":
+        bad.append(f"seed {seed}: right presses didn't win ({task.result}, {task.why})")
     return bad
 
 
@@ -397,6 +553,7 @@ def required_looks() -> list[str]:
     looks.extend(("door_half", "gate_half", "armor_stand"))
     looks.extend(("lucky_chest", "lucky_chest_open", "lucky_chest_chains"))
     looks.extend(("power_switch", "power_switch_on"))
+    looks.append("clue_note")
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks
 

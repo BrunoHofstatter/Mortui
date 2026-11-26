@@ -13,15 +13,15 @@ E is held. Refusals ("Not enough coins", "Already wearing better", "Can't repair
 prompt is for REFUSAL_TIME. Slice 17: the lucky chests. The active chest: E opens the menu (idle), takes the waiting weapon (waiting); F
 disposes it (in range only, `press_f`); nothing while it rolls. A locked chest: "Press E – Where is the chest?",
 E shows "The lucky chest is in the [Room]." Slice 18: the power switch (power off only): E opens the power menu.
-Later slices add perks, machines.
+Slice 19: a revealed clue note in range: E picks it up. Later slices add perks, machines.
 """
 
 from __future__ import annotations
 
 import balance
-from mortui.systems import armor, barricades, chest, doors, economy, power
+from mortui.systems import armor, barricades, chest, clue, doors, economy, power
 
-_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5, "power": 6}
+_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5, "power": 6, "clue": 7}
 
 
 class State:
@@ -80,6 +80,8 @@ def candidates(world, p) -> list[tuple]:
         d = power.distance(sw, p.x, p.y)
         if d <= reach:
             out.append((d, _ORDER["power"], "power", sw.id))
+    for d, nid in clue.pickable(world, p):
+        out.append((d, _ORDER["clue"], "clue", nid))
     out.sort()
     return out
 
@@ -125,6 +127,8 @@ def update(world, p) -> None:
         refuse(world, "chest_locked", room=chest.room_name(world, world.chest.active))
     elif kind == "power":
         power.open_menu(world, p)
+    elif kind == "clue":
+        clue.pick_up(world, oid)
 
 
 def press_f(world, p) -> bool:
@@ -159,6 +163,8 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
         return "chest_locked", "prompt", {}
     if kind == "power":
         return "power", "prompt", {}
+    if kind == "clue":
+        return "clue", "prompt", {}
     obj = world.armor_stations[oid]
     piece, tier = obj.props["piece"], obj.props["tier"]
     if armor.owns_better(p, piece, tier):
@@ -191,5 +197,6 @@ def register_commands(reg) -> None:
         return f"E pressed for one step (target now: {what})."
 
     reg.add("press", press, args=[Arg("key", CHOICE, optional=True, default="e", choices=["e", "f"])],
-            help="test tool: press E once (doors, armor, chest, power switch; hold-E repair needs 'use on'), or F",
+            help="test tool: press E once (doors, armor, chest, power switch, clue note; hold-E repair needs "
+                 "'use on'), or F",
             example="press f")

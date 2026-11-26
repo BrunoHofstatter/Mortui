@@ -117,6 +117,15 @@ def _match_panel(app) -> dict:
         info["power"] = (f"{'on' if ps.on else 'off'} · {power_sys.switch_room_name(world)} #{ps.switch} · offer "
                          f"{', '.join(ps.offer or ()) or '-'} · attempts {ps.attempts}/{balance.POWER_ATTEMPTS}"
                          + (" (paid)" if ps.paid else ""))
+    cs = getattr(world, "clue", None)
+    if cs is not None and cs.clue_id is not None:
+        from mortui.systems import clue as clue_sys
+        notes = ", ".join(f"#{n.id} {clue_sys.spot_room(world, n.id)} {n.state}" for n in cs.notes.values())
+        info["clue"] = (f"{cs.clue_id} ({clue_sys.clue(cs.clue_id)['style']}) · {cs.branch} branch · {notes}"
+                        + (" · panel " + ("open" if cs.panel_open else "closed") if cs.taken else "")
+                        + (f" · browse {cs.browse + 1}" if cs.browse is not None else ""))
+        info["rumor"] = (f"{cs.rumor or 'not shown'} · counter {app.save.get('power_hint_matches')}/"
+                         f"{balance.POWER_HINT_MATCHES}")
     ch = world.chest
     if ch.active is not None:
         from mortui.systems import chest

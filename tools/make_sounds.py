@@ -655,6 +655,25 @@ def _power_sounds() -> dict[str, list[float]]:
     return out
 
 
+def _clue_sounds() -> dict[str, list[float]]:
+    """Clue note & rumor (slice 19): the note fading in, picking it up (paper), the panel, the rumor's whisper."""
+    out: dict[str, list[float]] = {}
+    out["clue_reveal"] = _mix(*[_shift(_render(0.4, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.16
+                                               * _env(t, d, 0.03, 1.4)), i * 0.07)
+                                for i, f in enumerate((880.0, 1174.66))])
+    r = _rng("clue_pickup")
+    rustle = _highpass(_render(0.28, lambda t, d: r.uniform(-1, 1) * (0.5 + 0.5 * math.sin(t * 140)) ** 2
+                               * _env(t, d, 0.01, 1.3)), 0.7)
+    out["clue_pickup"] = _mix([x * 0.5 for x in rustle], _shift(_render(0.18, lambda t, d: math.sin(
+        2 * math.pi * 1046.5 * t) * 0.2 * _env(t, d, 0.003, 1.6)), 0.12))
+    r2 = _rng("clue_panel")
+    out["clue_panel"] = _highpass(_render(0.12, lambda t, d: r2.uniform(-1, 1) * 0.4 * _env(t, d, 0.004, 1.8)), 0.6)
+    r3 = _rng("rumor")
+    out["rumor"] = _mix(_lowpass(_render(0.9, lambda t, d: r3.uniform(-1, 1) * 0.25 * _env(t, d, 0.2, 1.0)), 0.08),
+                        _render(0.9, lambda t, d: math.sin(2 * math.pi * 220 * t) * 0.12 * _env(t, d, 0.25, 1.0)))
+    return out
+
+
 def _weapon_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     out["shotgun_shot"] = _gun_shot("shotgun", 0.24, 150, 0.22, 0.95, boom=0.8)
@@ -741,6 +760,7 @@ def build_all() -> list[str]:
     bank.update(_weapon_sounds())
     bank.update(_chest_sounds())
     bank.update(_power_sounds())
+    bank.update(_clue_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

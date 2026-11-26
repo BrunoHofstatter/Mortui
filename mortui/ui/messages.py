@@ -7,6 +7,8 @@ Handles:
 
 Rules: one message at a time in the upper middle (the next waits in order); announcements go before hints.
 Timing uses the game clock (`world.time`), so pausing freezes the current message.
+A message with an endless duration (the round-1 power rumor, slice 19) stays until dismissed: a small "E or click"
+line shows under it; the match scene dismisses it through systems/clue.py (a "clue" rumor_dismissed event).
 """
 
 from __future__ import annotations
@@ -60,6 +62,16 @@ class MessageQueue:
             self.active = None
         self.hints = deque(m for m in self.hints if m.tag != tag)
 
+    def dismiss(self, tag: str) -> None:
+        """Remove every message with this tag, the one on screen too (a dismissed rumor)."""
+        if self.active is not None and self.active.tag == tag:
+            self.active = None
+        self.hints = deque(m for m in self.hints if m.tag != tag)
+        self.announcements = deque(m for m in self.announcements if m.tag != tag)
+
+    def showing(self, tag: str) -> bool:
+        return self.active is not None and self.active.tag == tag and self.active.shown_at is not None
+
     def update(self, now: float) -> Message | None:
         if self.active is not None:
             if self.active.shown_at is None:
@@ -101,12 +113,17 @@ class Messages:
         app.assets.font("title", balance.FONT_SIZE_BANNER)
         app.assets.font("title", balance.FONT_SIZE_ANNOUNCE)
         app.assets.font("message", balance.FONT_SIZE_MESSAGE)
-        app.events.subscribe(self.on_event, kinds=("round", "announce"))
+        app.assets.font("ui", balance.FONT_SIZE_RUMOR_DISMISS)
+        app.events.subscribe(self.on_event, kinds=("round", "announce", "clue"))
 
     def close(self) -> None:
         self.app.events.unsubscribe(self.on_event)
 
     def on_event(self, ev) -> None:
+        if ev.kind == "clue":
+            if ev.data.get("what") == "rumor_dismissed":
+                self.queue.dismiss(ev.data.get("tag", ""))
+            return
         if ev.kind == "round":
             if ev.data.get("what") == "round_begin":
                 r = texts.roman(int(ev.data.get("round", 0)))
@@ -159,6 +176,9 @@ class Messages:
         cy = balance.MESSAGE_Y if msg.kind == "rumor" else balance.MESSAGE_Y + balance.HINT_Y_OFFSET
         box = pygame.Rect(0, 0, w, h)
         box.center = (sw // 2, cy)
+        endless = msg.duration == float("inf")
+        if endless:
+            box.h += balance.FONT_SIZE_RUMOR_DISMISS + pad // 2
         widgets.draw_panel(target, box, open_k=a, alpha=balance.HINT_BG_ALPHA, ornaments=False)
         y = box.top + pad
         for line in lines:
@@ -168,6 +188,9 @@ class Messages:
                 s.set_alpha(alpha_u8)
             target.blit(s, s.get_rect(midtop=(box.centerx, y)))
             y += lh
+        if endless:                                  # waits for E / a click (doc 07 §2)
+            s = assets.text("ui", balance.FONT_SIZE_RUMOR_DISMISS, texts.RUMOR_DISMISS, balance.COLOR_MENU_MUTED)
+            target.blit(s, s.get_rect(midbottom=(box.centerx, box.bottom - pad // 2)))
 
 
 # ---- commands (test tool) ------------------------------------------------------------------------

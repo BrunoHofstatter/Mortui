@@ -112,6 +112,7 @@ PROMPTS = {
     "chest_take": "Press E – Take {weapon} · F – Dispose",
     "chest_locked": "Press E – Where is the chest?",
     "power": "Press E – Restore power",
+    "clue": "Press E – Pick up the note",
 }
 
 # Refusals (doc 12b §7): short red text where the prompt is, REFUSAL_TIME s.
@@ -181,7 +182,10 @@ TASK_DESCRIPTIONS = {                  # the offer's one-liners (doc 08 §2)
 }
 TASK_INSTRUCTIONS = {                  # filled with the task's real values (doc 08)
     "quick_math": "Answer {questions} questions in {time} seconds. One wrong answer and it's over.",
+    "aim_test": "Click {targets} targets before they fade away. You can miss {misses}.",
     "timing_bar": "Press SPACE when the marker is in the green zone. {hits} hits needed. Missing costs a heart.",
+    "signal_conflict": "Press the direction the banner tells you: the ARROW's direction or the WORD's. "
+                       "The rule changes – watch the banner.",
 }
 TASK_MATH_FORMS = {                    # the question shapes (ASCII minus: the font has no U+2212)
     "add": "{0} + {1}",
@@ -195,6 +199,34 @@ TASK_MATH_PROGRESS = "Question {n}/{total}"
 TASK_MATH_TYPE_HINT = "Type the answer, Enter submits"
 TASK_TIMING_PROGRESS = "Hits {n}/{total}"
 TASK_TIMING_HINT = "SPACE"
+TASK_AIM_PROGRESS = "Targets {n}/{total}"
+TASK_AIM_HINT = "Click the targets"
+TASK_SIGNAL_PROGRESS = "Prompts {n}/{total}"
+TASK_SIGNAL_RULES = {                  # the banner (doc 08 §11)
+    "arrow": "FOLLOW THE ARROW",
+    "word": "READ THE WORD",
+}
+TASK_SIGNAL_WORDS = {"left": "LEFT", "up": "UP", "right": "RIGHT", "down": "DOWN"}
+TASK_SIGNAL_HINT = "Arrow keys or WASD"
+TASK_SIGNAL_SOLUTION = "{rule}: {dir}"
+
+# The clue note & panel (doc 07 §2-§3, doc 12 C1). The header always names the 3 candidate rooms.
+CLUE_HEADER = "The power: {rooms}"
+CLUE_ROOMS_JOIN = ", "
+CLUE_ROOMS_LAST = " or "
+CLUE_BROWSE = "{id} · {style} · {n}/{total}  (<- / ->)"
+CLUE_STYLE_NAMES = {                   # `clue browse` only (test mode)
+    "walking_route": "walking route",
+    "door_connections": "door connections",
+    "position_chain": "position chain",
+    "riddle": "riddle",
+    "anagram": "anagram",
+    "first_letter": "first-letter sentence",
+    "acrostic": "acrostic",
+    "numbers": "numbers",
+    "geometry": "geometry",
+}
+RUMOR_DISMISS = "E or click"
 
 # HUD / map labels.
 HUD_NO_ROOM = "-"
@@ -203,6 +235,14 @@ HUD_OVERHEAT = "OVERHEAT"               # Laser heat bar while it drains (doc 12
 HUD_BATTERY = "{kj} kJ"                 # Saber battery (doc 12 C5)
 HUD_BATTERY_EMPTY = "0 kJ – hilt"
 FULLMAP_TITLE = "Mansion"
+
+
+def room_list(names) -> str:
+    """("Library", "Taxidermy Room", "Master Bedroom") -> "Library, Taxidermy Room or Master Bedroom"."""
+    names = list(names)
+    if len(names) <= 1:
+        return "".join(names)
+    return CLUE_ROOMS_JOIN.join(names[:-1]) + CLUE_ROOMS_LAST + names[-1]
 
 # Armor piece names (no doc names them: plan §9 #11 reading, "Iron" = weak, "Steel" = strong).
 ARMOR_NAMES = {

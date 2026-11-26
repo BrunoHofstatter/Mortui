@@ -15,7 +15,10 @@
   kill coins against doc 11 §2. `py -m dev.validate --rounds` also prints every wave.
 - power (slice 18): one switch spot per candidate room, the built tasks' balance rows, 1,000 instances of every
   built task per difficulty (Quick Math answers whole and within limits, Timing Bar zones inside the bar).
-Later slices add: clue ids (slice 19), more task generators (slices 19, 37-40).
+- clues (slice 19): data/clues.py up to date with design/07-power-clues.md, 93 clues (31 per room, the style
+  counts), clue spots in the start and branch rooms only, every clue fits its panel (corner and Tab map); Aim Test
+  and Signal Conflict x 1,000 per difficulty.
+Later slices add: more task generators (slices 37-40).
 
 Exit code 0 = no error (warnings are listed but don't fail).
 """
@@ -60,6 +63,7 @@ def main() -> int:
     checks.check_doors(report)
     checks.check_chests(report)
     checks.check_power(report)
+    checks.check_clues(report)
     round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])
     checks.check_scenarios(report, build_registry(), None)
     _check_rounds_copy(report, paths)

@@ -72,7 +72,7 @@ class Task:
         self.difficulty = difficulty
         self.draw = draw
         self.v = dict(balance.TASKS[self.key][difficulty])     # copied: an attempt keeps its values (doc 13 §9)
-        self.time_limit = float(self.v["time"])
+        self.time_limit = float(self.v.get("time", 0.0))      # tasks with a built-in limit set it in setup()
         self.hearts_max = int(self.v.get("hearts", 0)) if self.has_hearts else 0
         self.hearts = self.hearts_max
         self.started_at: float | None = None
@@ -199,8 +199,9 @@ def parse_answer(buffer: str) -> int | None:
 # ---- the registry ------------------------------------------------------------------------------------
 def registry() -> dict[str, type]:
     """Built tasks by key, in doc 08 §2 order."""
-    from mortui.tasks import quick_math, timing_bar
-    built = {quick_math.QuickMath.key: quick_math.QuickMath, timing_bar.TimingBar.key: timing_bar.TimingBar}
+    from mortui.tasks import aim_test, quick_math, signal_conflict, timing_bar
+    built = {c.key: c for c in (quick_math.QuickMath, aim_test.AimTest, timing_bar.TimingBar,
+                                signal_conflict.SignalConflict)}
     return {k: built[k] for k in balance.TASK_ORDER if k in built}
 
 

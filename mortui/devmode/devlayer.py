@@ -193,6 +193,9 @@ class DevLayer:
         y = m
         if getattr(scene, "minimap", None) is not None:
             y = balance.HUD_MARGIN + balance.MINIMAP_SIZE + assets.font("ui", balance.FONT_SIZE_MINIMAP_ROOM).get_linesize() + 10
+            below = getattr(scene, "right_column_bottom", None)    # under the clue panel when it shows (slice 19)
+            if below:
+                y = max(y, below + 6)
         for line in lines:
             surf = assets.text("ui", size, line, balance.COLOR_DEV_TEXT)
             target.blit(surf, surf.get_rect(topright=(sw - m, y)))

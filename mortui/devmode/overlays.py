@@ -58,6 +58,8 @@ OVERLAYS = {
              "locked doors away, interact range",
     "power": "the 3 power switch spots: chosen (amber, power state, menu phase, interact range) / empty floor (gray); "
              "the room-by-room order of the power-on light wave",
+    "clue": "the clue spots (gray), this match's note(s) with state + alpha, the reveal radius, the line-of-sight "
+            "test from you (green clear / red blocked), a gone / taken note (red)",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -164,6 +166,8 @@ class Overlays:
             self._draw_chest(target, cam, getattr(scene, "world", None))
         if "power" in self.on:
             self._draw_power(target, cam, getattr(scene, "world", None))
+        if "clue" in self.on:
+            self._draw_clue(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -627,6 +631,41 @@ class Overlays:
             sx, sy = cam.world_to_screen(x * px, y * px)
             surf = self._label_text(f"wave {hops[letter]}", colors["wave"])
             target.blit(surf, surf.get_rect(midtop=(sx, sy + 2 * px)))
+
+    def _draw_clue(self, target, cam, world) -> None:
+        """Reads the notes' own state (computed by systems/clue.py); the line-of-sight line uses the same test."""
+        cs = getattr(world, "clue", None)
+        if cs is None or not cs.spots:
+            return
+        from mortui.systems import clue as clue_sys
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_CLUE_COLORS
+        lw = balance.OVERLAY_LINE_PX
+        for sid, obj in cs.spots.items():
+            if sid in cs.notes:
+                continue
+            x, y = cam.world_to_screen(obj.x * px, obj.y * px)
+            pygame.draw.rect(target, colors["spot"], (x, y, px, px), 1)
+            surf = self._label_text(f"#{sid}", colors["spot"])
+            target.blit(surf, surf.get_rect(midtop=(x + px // 2, y + px)))
+        p = world.player
+        for n in cs.notes.values():
+            obj = n.obj
+            x, y = cam.world_to_screen(obj.x * px, obj.y * px)
+            cx, cy = cam.world_to_screen(n.x * px, n.y * px)
+            color = colors["active"] if n.alive else colors["gone"]
+            pygame.draw.rect(target, color, (x, y, px, px), lw * 2)
+            if n.alive:
+                pygame.draw.circle(target, color, (round(cx), round(cy)), round(balance.CLUE_REVEAL_DISTANCE * px), 1)
+                if p is not None and not p.dead:
+                    d, ok = clue_sys.sees(world, n, p.x, p.y)
+                    if d <= balance.CLUE_REVEAL_DISTANCE * 2:
+                        sx, sy = cam.world_to_screen(p.x * px, p.y * px)
+                        pygame.draw.line(target, colors["clear" if ok else "blocked"], (sx, sy), (cx, cy), lw)
+            text = (f"#{n.id} {cs.clue_id} {n.state} a{n.alpha:.2f}"
+                    + ("" if n.dist == float("inf") else f" {n.dist:.1f}t") + (f" ({n.why})" if n.why else ""))
+            surf = self._label_text(text, color)
+            target.blit(surf, surf.get_rect(midleft=(x + px + 6, y + px // 2)))
 
     def _draw_rooms(self, target, cam, world) -> None:
         vis = getattr(world, "visibility", None)

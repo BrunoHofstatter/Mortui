@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <!-- Clue note, top view (1 x 1 tile spot): a folded, yellowed sheet of paper lying a little turned, with typed
+       lines and a dark fold crease; one corner dog-eared. Placeholder (slice 19). -->
+  <defs>
+    <linearGradient id="paper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#efe2b8"/>
+      <stop offset="1" stop-color="#c9b47e"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#b9a26a"/>
+      <stop offset="1" stop-color="#e2d3a4"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-12 50 50)">
+    <rect x="17" y="13" width="70" height="80" rx="2" fill="#1b1612" opacity="0.45"/>
+    <path d="M14 10 L76 10 L86 20 L86 88 L14 88 Z" fill="url(#paper)" stroke="#4a3a24" stroke-width="2.5"/>
+    <path d="M76 10 L76 20 L86 20 Z" fill="url(#shade)" stroke="#4a3a24" stroke-width="2"/>
+    <rect x="14" y="48" width="72" height="4" fill="#a8925c"/>
+    <line x1="14" y1="49" x2="86" y2="49" stroke="#7e6a40" stroke-width="1.5"/>
+    <g stroke="#3a2e22" stroke-width="3" stroke-linecap="round">
+      <line x1="22" y1="22" x2="64" y2="22"/>
+      <line x1="22" y1="30" x2="76" y2="30"/>
+      <line x1="22" y1="38" x2="56" y2="38"/>
+      <line x1="22" y1="60" x2="74" y2="60"/>
+      <line x1="22" y1="68" x2="70" y2="68"/>
+      <line x1="22" y1="76" x2="48" y2="76"/>
+    </g>
+    <circle cx="70" cy="78" r="4" fill="#8a3a2a" opacity="0.6"/>
+  </g>
+</svg>

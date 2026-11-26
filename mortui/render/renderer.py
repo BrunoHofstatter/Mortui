@@ -58,6 +58,7 @@ class Renderer:
         self.lighting = Lighting(world)
         self.hazards = HazardLook(world, assets)
         self._held: list = []                          # this frame's held-bone glow points
+        self._focus = None                            # what E would use this frame (the glows read it)
         self.creatures_hidden = 0
         self.creature_imgs: dict[str, tuple] = {}
         self.rigs: dict = {}
@@ -195,6 +196,7 @@ class Renderer:
         self.hazards.draw_bright(target, cam, now)
         self.objects.draw_bright(target, cam, now)
         self.objects.draw_switch_bright(target, cam, now)
+        self.objects.draw_clue_bright(target, cam, now, self._focus)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
@@ -385,4 +387,5 @@ class Renderer:
         glow on what E would use. Plank rows: BarricadeLook."""
         p = self.world.player
         focus = interact.target(self.world, p) if p is not None and not p.dead else None
+        self._focus = focus
         self.objects.draw(target, cam, self.world.time, focus)

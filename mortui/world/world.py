@@ -26,7 +26,10 @@ expired) and its moves; E / F reach it through systems/interact.py. While its me
 (owner "chest"), so a step that starts with the menu open does nothing.
 Slice 18: the real power (systems/power.py): one switch spot chosen per match (`setup` stream), the power menu
 (pause owner "power") with its tasks on the task clock (tasks/), power on from the switch room. E reaches the
-switch through systems/interact.py. Later slices add the clue note, perks, machines...
+switch through systems/interact.py.
+Slice 19: the clue note (systems/clue.py): branch, spot(s) and clue text from `setup` after the switch; every step
+its reveal (range + line of sight) and fade; E picks it up through systems/interact.py. Later slices add perks,
+machines...
 """
 
 from __future__ import annotations
@@ -38,7 +41,7 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import armor, barricades, chest, doors, economy, interact, pickups, power, rounds, spawner, status
+from mortui.systems import armor, barricades, chest, clue, doors, economy, interact, pickups, power, rounds, spawner, status
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
@@ -84,6 +87,7 @@ class World:
         self.chest = chest.create(self)          # the active one (`setup` stream), its roll and menu
         self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
         power.choose_switch(self)                # the switch spot (`setup` stream, after the chest)
+        self.clue = clue.create(self)            # the clue note (`setup` stream, after the switch)
         self.visibility = Visibility(mapstate, power_switch=self.power.switch)
         self.lights = lights.build(mapstate)     # light sources (doc 12 A6), sorted by id
         self.rounds = rounds.Director(difficulty)     # off until `round <n>` (test mode) or normal play starts it
@@ -120,6 +124,7 @@ class World:
         weapons.update(self, p, dt)
         interact.update(self, p)
         self.visibility.update(self, dt)
+        clue.update(self, dt)
         self.request_flow()
         budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
         fly = self.flyers_alive > 0 and self.flow_fly.running()
@@ -180,6 +185,8 @@ class World:
                 "enemy shots": len(self.projectiles), "webs": len(self.webs), "pickups": len(self.pickups),
                 "chest": f"#{self.chest.active} {self.chest.phase} uses {self.chest.uses}",
                 "power": f"{'on' if self.power.on else 'off'} · switch #{self.power.switch} · {self.power.phase}",
+                "clue": f"{self.clue.clue_id or '-'} · {self.clue.branch or '-'} · "
+                        f"{'taken' if self.clue.taken else ', '.join(n.state for n in self.clue.notes.values()) or '-'}",
                 "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
                 "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}

@@ -275,6 +275,13 @@ OVERLAY_POWER_COLORS = {                # `power` overlay
     "empty": (150, 150, 150),
     "wave": (255, 220, 140),
 }
+OVERLAY_CLUE_COLORS = {                 # `clue` overlay (slice 19)
+    "active": (255, 236, 150),          #   the note(s) of this match, the reveal radius
+    "spot": (150, 150, 150),            #   every other clue spot (empty floor)
+    "gone": (200, 110, 90),             #   a note that disappeared (the other branch room) or was picked up
+    "clear": (120, 230, 120),           #   line of sight clear
+    "blocked": (235, 90, 80),           #   line of sight blocked (# or O)
+}
 INSPECT_PICK_SLACK = 0.5                # tiles: middle click picks a creature this far outside its hitbox
 COLOR_INSPECT = (255, 230, 120)         # inspector box border and the line to its target
 INSPECT_OFFSET = (24, -12)              # px from the target's screen position to the inspector box
@@ -777,7 +784,7 @@ POWER_SPARK_SPEED = 3.0                 # tiles / s
 COLOR_POWER_SPARK = (0xFF, 0xE0, 0x90)
 
 # Power menu & task screens (doc 07 §5, doc 08 §1, doc 12 C4): centered, pausing (pause owner "power").
-POWER_PANEL_SIZE = (780, 470)           # px
+POWER_PANEL_SIZE = (780, 510)           # px
 POWER_CARD_SIZE = (220, 150)            # px per offered task card
 POWER_CARD_GAP = 18                     # px
 FONT_SIZE_POWER_CARD = 22
@@ -806,6 +813,45 @@ TASK_INPUT_BOX_W = 220                  # px: the typed answer's box
 TASK_MARK_PX = 22                       # px: the drawn check / cross after an input
 TASK_FLASH_TIME = 0.35                  # s a hit / miss / correct flash shows on the task screen (task clock)
 TASK_CARET_PERIOD = 1.0                 # s: the typed answer's caret blinks (real time)
+# Aim Test (doc 08 §4): the targets live in an arena of AIM_ARENA_SIZE px (radius values are px too)
+AIM_ARENA_SIZE = (640, 200)             # px (internal surface), centered under the hearts
+COLOR_AIM_ARENA = (0x1A, 0x15, 0x17)
+COLOR_AIM_TARGET = (0xE8, 0xC0, 0x5A)   # gold rings + a white center dot (shape, not color alone)
+COLOR_AIM_TARGET_RING = (0xEF, 0xE4, 0xCC)
+AIM_TARGET_MIN_DRAW_PX = 3              # a shrinking target is never drawn smaller than this
+# Signal Conflict (doc 08 §11): the banner, the big arrow with its word
+SIGNAL_BANNER_SIZE = (420, 46)          # px
+SIGNAL_ARROW_SIZE = (168, 120)          # px: the arrow pointing right (rotated for the other directions)
+FONT_SIZE_SIGNAL_BANNER = 26
+FONT_SIZE_SIGNAL_WORD = 30
+COLOR_SIGNAL_ARROW_RULE = (0x3A, 0x6E, 0xB8)    # FOLLOW THE ARROW banner (blue + an arrow glyph)
+COLOR_SIGNAL_WORD_RULE = (0xB0, 0x6A, 0x2A)     # READ THE WORD banner (orange + "Aa")
+COLOR_SIGNAL_ARROW = (0xEF, 0xE4, 0xCC)
+COLOR_SIGNAL_WORD = (0x1A, 0x15, 0x17)
+SIGNAL_FLASH_HZ = 8.0                   # banner flashes per second during the rule-switch grace
+
+# The clue note (doc 07 §3, doc 12 B5): a folded yellowed sheet on the floor, fading in when revealed
+CLUE_NOTE_SIZE = 1.1                    # tiles (the map spot is 1 x 1)
+CLUE_GLOW_RADIUS = 0.9                  # tiles: soft gold glow while it can be picked up (additive)
+CLUE_GLOW_ALPHA = 120
+COLOR_CLUE_GLOW = (0xE8, 0xC0, 0x5A)
+# The clue panel (doc 12 C1-C2): right, under the minimap, the minimap's width, taller for long clues;
+# also next to the Tab full map
+CLUE_PANEL_W = 200                      # px (= MINIMAP_SIZE)
+CLUE_PANEL_GAP = 10                     # px under the minimap's room name
+CLUE_PANEL_PAD = 10                     # px
+CLUE_PANEL_BOTTOM_CLEAR = 120           # px kept free at the bottom (the weapon boxes): no clue may reach it
+CLUE_FULLMAP_W = 230                    # px: the clue column next to the Tab map
+CLUE_FULLMAP_GAP = 14                   # px between the map and the clue column
+CLUE_WRAP_INDENT = 12                   # px: a wrapped acrostic line is indented (first letters stay clear)
+FONT_SIZE_CLUE = 15                     # message font (typed note)
+FONT_SIZE_CLUE_HEADER = 14              # UI font: the 3 rooms
+FONT_SIZE_CLUE_DEV = 13                 # `clue browse`: id + style line
+COLOR_CLUE_PAPER = (0xE6, 0xD9, 0xB0)   # the note's paper
+COLOR_CLUE_INK = (0x2A, 0x22, 0x1C)
+COLOR_CLUE_HEADER = (0xC3, 0x9A, 0x4C)
+CLUE_PAPER_ALPHA = 235
+FONT_SIZE_RUMOR_DISMISS = 14            # "E or click" under a rumor that waits to be dismissed
 
 # Firing-lane dummy (doc 13 §13.5): a round target, no rotation
 DUMMY_LOOK = "dummy"
@@ -1236,12 +1282,20 @@ CHEST_FIRST_MOVE_MAX_LOCKED_DOORS = 1   # first move: at most this many closed d
 CHEST_START_ROOMS = ("Music Room", "Dining Room", "Trophy Room")    # the active chest at match start
 
 # ==================================================================================================
-# POWER  (doc 07 §1, §5, §7) — the switch, the power menu and its payment. Clue values arrive in slice 19.
+# POWER  (doc 07 §1-§5, §7) — the switch, the power menu and its payment, the rumor and the clue note.
 # ==================================================================================================
 POWER_ROOMS = ("Library", "Taxidermy Room", "Master Bedroom")   # candidate rooms; one switch spot is chosen
 POWER_PRICE = 875               # fixed, paid on Start, covers POWER_ATTEMPTS attempts
 POWER_TASK_OPTIONS = 3          # tasks offered per payment
 POWER_ATTEMPTS = 3              # attempts per payment
+POWER_HINT_MATCHES = 2          # the first matches (save.json counter) that show the candidate-rooms rumor
+POWER_HINT_AFTER_ROUND = 1      # the rumor appears when this round ends; it stays until dismissed (E / click)
+# The clue note (doc 07 §3, doc 02 §6): 1 note per match, its clue from the switch room's pool (`setup` stream)
+CLUE_REVEAL_DISTANCE = 7.0      # tiles, center to center, plus line of sight (# and O block, + doesn't)
+CLUE_FADE_TIME = 0.5            # s fade in / out
+CLUE_START_ROOM_CHANCE = 0.33   # the note lies in the start room; else in the first opened of CLUE_BRANCH_ROOMS
+CLUE_START_ROOM = "Music Room"
+CLUE_BRANCH_ROOMS = ("Dining Room", "Trophy Room")    # one spot rolled in each; the first opened keeps its note
 
 # ==================================================================================================
 # TASKS  (doc 08) — each task's Easy / Hard values. Timers are guesses until playtesting.
@@ -1255,16 +1309,28 @@ TASKS = {
         "hard": {"questions": 6, "time": 35.0, "mul_a": (12, 99), "mul_b": (3, 9), "mixed_a": (10, 99),
                  "mixed_bc": (2, 9), "sub": (10, 99)},
     },
+    "aim_test": {                # one target at a time, shrinking; time limit = targets x target_life (built in)
+        "easy": {"targets": 12, "target_radius": 28, "target_life": 1.5, "hearts": 4},
+        "hard": {"targets": 15, "target_radius": 18, "target_life": 1.0, "hearts": 2},
+    },
     "timing_bar": {
         "easy": {"hits": 5, "zone_width": 0.15, "marker_speed": 1.0, "speed_gain_per_hit": 0.0, "hearts": 3,
                  "time": 20.0},
         "hard": {"hits": 6, "zone_width": 0.09, "marker_speed": 1.4, "speed_gain_per_hit": 0.10, "hearts": 2,
                  "time": 20.0},
     },
+    "signal_conflict": {         # rule_switch_every = (low, high) prompts, both included
+        "easy": {"prompts": 16, "rule_switch_every": (4, 6), "conflict_chance": 0.55, "switch_grace": 0.35,
+                 "hearts": 3, "time": 30.0},
+        "hard": {"prompts": 24, "rule_switch_every": (2, 3), "conflict_chance": 0.85, "switch_grace": 0.35,
+                 "hearts": 2, "time": 30.0},
+    },
 }
 TASK_INPUT_MAX_CHARS = 6        # typed answers: digits and a leading minus, at most this many characters
 TASK_OFFER_TRIES = 20           # draws before the offer rule swaps a task by hand (never the same 3)
 TIMING_BAR_MIN_JUMP = 1.0       # zone widths: after a hit the zone lands at least this far from the old one
+AIM_MIN_JUMP = 2.5              # target radii: a new target appears at least this far from the last one
+AIM_SPOT_TRIES = 12             # draws for a spot that far away before taking the last one
 TASK_VALIDATE_INSTANCES = 1000  # dev/validate.py: instances generated per task and difficulty
 TASK_ANSWER_LIMIT = 999         # dev/validate.py: every typed answer must stay within +- this
 
@@ -2054,6 +2120,31 @@ def load_checks():
     for name in ("POWER_PANEL_SIZE", "POWER_CARD_SIZE", "TASK_TIME_BAR_SIZE", "TIMING_BAR_SIZE", "TIMING_MARKER_PX"):
         v = g.get(name)
         need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v), f"{name} must be (w, h) > 0")
+    for name in ("POWER_HINT_MATCHES", "POWER_HINT_AFTER_ROUND", "AIM_SPOT_TRIES"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    for name in ("CLUE_REVEAL_DISTANCE", "CLUE_FADE_TIME", "CLUE_NOTE_SIZE", "CLUE_GLOW_RADIUS", "CLUE_PANEL_W",
+                 "CLUE_FULLMAP_W", "FONT_SIZE_CLUE", "FONT_SIZE_CLUE_HEADER", "FONT_SIZE_CLUE_DEV",
+                 "FONT_SIZE_RUMOR_DISMISS", "FONT_SIZE_SIGNAL_BANNER", "FONT_SIZE_SIGNAL_WORD", "SIGNAL_FLASH_HZ",
+                 "AIM_TARGET_MIN_DRAW_PX"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("CLUE_PANEL_GAP", "CLUE_PANEL_PAD", "CLUE_PANEL_BOTTOM_CLEAR", "CLUE_FULLMAP_GAP", "CLUE_WRAP_INDENT", "AIM_MIN_JUMP"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    need(is_num(CLUE_START_ROOM_CHANCE) and 0 <= CLUE_START_ROOM_CHANCE <= 1, "CLUE_START_ROOM_CHANCE must be 0..1")
+    need(isinstance(CLUE_START_ROOM, str), "CLUE_START_ROOM must be a room name")
+    need(isinstance(CLUE_BRANCH_ROOMS, tuple) and len(CLUE_BRANCH_ROOMS) == 2
+         and all(isinstance(r, str) for r in CLUE_BRANCH_ROOMS), "CLUE_BRANCH_ROOMS must be 2 room names")
+    for name in ("CLUE_GLOW_ALPHA", "CLUE_PAPER_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be 0..255")
+    for name in ("COLOR_CLUE_GLOW", "COLOR_CLUE_PAPER", "COLOR_CLUE_INK", "COLOR_CLUE_HEADER", "COLOR_AIM_ARENA",
+                 "COLOR_AIM_TARGET", "COLOR_AIM_TARGET_RING", "COLOR_SIGNAL_ARROW_RULE", "COLOR_SIGNAL_WORD_RULE",
+                 "COLOR_SIGNAL_ARROW", "COLOR_SIGNAL_WORD"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    for name in ("AIM_ARENA_SIZE", "SIGNAL_BANNER_SIZE", "SIGNAL_ARROW_SIZE"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v), f"{name} must be (w, h) > 0")
+    need(isinstance(OVERLAY_CLUE_COLORS, dict) and set(OVERLAY_CLUE_COLORS) == {"active", "spot", "gone", "clear", "blocked"}
+         and all(is_rgb(c) for c in OVERLAY_CLUE_COLORS.values()),
+         "OVERLAY_CLUE_COLORS needs an (r, g, b) for active, spot, gone, clear and blocked")
     need(isinstance(POWER_BULBS, tuple) and all(isinstance(b, tuple) and len(b) == 2 and all(is_num(c) for c in b)
                                                 for b in POWER_BULBS), "POWER_BULBS must be ((dx, dy), ...) in tiles")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
@@ -2093,7 +2184,8 @@ def check_tasks(table):
             continue
         for diff, v in row.items():
             where = f"TASKS[{key!r}][{diff!r}]"
-            if not isinstance(v, dict) or not num(v.get("time"), strict=True):
+            built_in = key == "aim_test"            # its time limit is targets x target_life (doc 08 §4)
+            if not isinstance(v, dict) or (not built_in and not num(v.get("time"), strict=True)):
                 errors.append(f"{where} needs a 'time' > 0")
                 continue
             if key == "quick_math":
@@ -2115,6 +2207,27 @@ def check_tasks(table):
                     errors.append(f"{where}['marker_speed'] must be > 0 (bar widths / s)")
                 if not num(v.get("speed_gain_per_hit")):
                     errors.append(f"{where}['speed_gain_per_hit'] must be >= 0")
+            elif key == "aim_test":
+                for n in ("targets", "hearts"):
+                    if not whole(v.get(n)):
+                        errors.append(f"{where}[{n!r}] must be a whole number >= 1")
+                if not num(v.get("target_radius"), strict=True):
+                    errors.append(f"{where}['target_radius'] must be > 0 (px)")
+                elif 2 * v["target_radius"] >= min(AIM_ARENA_SIZE):
+                    errors.append(f"{where}['target_radius'] must fit the arena (AIM_ARENA_SIZE)")
+                if not num(v.get("target_life"), strict=True):
+                    errors.append(f"{where}['target_life'] must be > 0 (s)")
+            elif key == "signal_conflict":
+                for n in ("prompts", "hearts"):
+                    if not whole(v.get(n)):
+                        errors.append(f"{where}[{n!r}] must be a whole number >= 1")
+                if not rng(v.get("rule_switch_every"), 1):
+                    errors.append(f"{where}['rule_switch_every'] must be (low, high) whole numbers >= 1")
+                c = v.get("conflict_chance")
+                if not (num(c) and c <= 1):
+                    errors.append(f"{where}['conflict_chance'] must be 0..1")
+                if not num(v.get("switch_grace")):
+                    errors.append(f"{where}['switch_grace'] must be >= 0 (s)")
     return errors
 
 

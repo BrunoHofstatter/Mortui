@@ -10,7 +10,7 @@ the menu (ui/menus/power.py), commands and scenarios all go through the same pla
     select / start           pick one of the offered tasks; Start PAYS (POWER_PRICE) for POWER_ATTEMPTS attempts
     ready                    the instruction screen's Ready: the task clock starts (clock.task_active)
     update(world)            every frame (the game clock is paused): the task's time limit on the task clock
-    type_char / backspace / submit / press / release   task input (keyboard), with the task time
+    type_char / backspace / submit / press / release / click / press_dir   task input, with the task time
     finish(world, result)    `task win|fail`
     try_again                after a failure with attempts left: a NEW instance of the same task, no cost
 The offer: POWER_TASK_OPTIONS built tasks (`tasks` stream). Closing before Start keeps it (reopening shows the
@@ -125,6 +125,9 @@ def set_switch(world, sid: int, source: str = "power room") -> None:
     ps.switch = sid
     _reset_menu(ps)
     world.visibility.set_power_switch(world, sid, old)
+    if getattr(world, "clue", None) is not None:
+        from mortui.systems import clue
+        clue.on_switch_moved(world)               # the clue points to the new room (same number)
     world.emit("power", f"power switch moved #{old} -> #{sid} ({switch_room_name(world)}) [{source}]",
                what="switch", switch=sid, room=switch_room_name(world))
 
@@ -357,7 +360,11 @@ def update(world) -> None:
     ps = world.power
     if ps.phase != "running" or ps.task is None:
         return
+    before = ps.task.mistakes
     ps.task.update(task_time(world))
+    if ps.task.mistakes > before:                # a heart lost to a timer (an Aim Test target faded)
+        _after_input(world, False)
+        return
     if ps.task.result is not None:
         _finish(world, "time" if ps.task.why == "time" else "task")
 
@@ -406,6 +413,49 @@ def press(world) -> bool | None:
     good = t.press(task_time(world))
     _after_input(world, good)
     return good
+
+
+def click(world, x: float, y: float) -> bool | None:
+    """A left click in the task's arena (Aim Test), arena px."""
+    t = _running(world)
+    if t is None or not hasattr(t, "click"):
+        return None
+    good = t.click(x, y, task_time(world))
+    _after_input(world, good)
+    return good
+
+
+def press_dir(world, direction: str) -> bool | None:
+    """An arrow key / WASD (Signal Conflict)."""
+    t = _running(world)
+    if t is None or not hasattr(t, "press_dir"):
+        return None
+    good = t.press_dir(direction, task_time(world))
+    _after_input(world, good)
+    return good
+
+
+def solve_step(world) -> str | None:
+    """Automation: the right input for the running task's current step (a typed answer, a click on the
+    target's center, the right direction). None if the running task has no such step."""
+    t = _running(world)
+    if t is None:
+        return None
+    now = task_time(world)
+    if hasattr(t, "q_answer"):
+        t.answer(t.q_answer, now)
+        _after_input(world, True)
+        return f"answered {t.q_answer}"
+    if hasattr(t, "click"):
+        x, y = t.pos
+        got = click(world, x, y)
+        return f"clicked {x:.0f},{y:.0f}: {'hit' if got else 'missed (it had faded)'}"
+    if hasattr(t, "press_dir"):
+        from mortui.tasks import signal_conflict
+        d = signal_conflict.answer(t.prompt)
+        got = press_dir(world, d)
+        return f"pressed {d}: " + {None: "ignored (rule-switch grace)", True: "right", False: "wrong"}[got]
+    return None
 
 
 def release(world) -> None:
@@ -514,7 +564,7 @@ def describe(world) -> list[str]:
 
 # ---- commands (doc 13 §13.8-§13.9) ---------------------------------------------------------------------
 def register_commands(reg) -> None:
-    from mortui.core.commands import CHOICE, INT, ONOFF, REST, STR, Arg, CommandError
+    from mortui.core.commands import CHOICE, FLOAT, INT, ONOFF, REST, STR, Arg, CommandError
 
     def _room(world, name):
         if name is None:
@@ -674,14 +724,28 @@ def register_commands(reg) -> None:
         return {None: "Enter: nothing (empty field).", True: "Enter: correct.", False: "Enter: wrong."}[got]
 
     def task_solve(ctx):
-        """Answer the current Quick Math question correctly (automation)."""
+        """The right input for the running task's current step (automation)."""
+        world = ctx.require_world()
+        got = solve_step(world)
+        if got is None:
+            raise CommandError("No task with a step to solve is running (Timing Bar: 'task space' in the zone).")
+        return f"Solve: {got}."
+
+    def task_click(ctx, x, y):
         world = ctx.require_world()
         t = _running(world)
-        if t is None or not hasattr(t, "q_answer"):
-            raise CommandError("No typed-answer task is running.")
-        t.answer(t.q_answer, task_time(world))
-        _after_input(world, True)
-        return "Answered correctly."
+        if t is None or not hasattr(t, "click"):
+            raise CommandError("No clicking task (Aim Test) is running.")
+        got = click(world, x, y)
+        return f"Click at {x:g},{y:g} (arena px): " + ("hit." if got else "empty space (costs nothing).")
+
+    def task_dir(ctx, direction):
+        world = ctx.require_world()
+        t = _running(world)
+        if t is None or not hasattr(t, "press_dir"):
+            raise CommandError("No direction task (Signal Conflict) is running.")
+        got = press_dir(world, direction)
+        return f"{direction}: " + {None: "ignored (rule-switch grace).", True: "right.", False: "wrong (a heart)."}[got]
 
     def task_space(ctx):
         world = ctx.require_world()
@@ -727,5 +791,11 @@ def register_commands(reg) -> None:
     reg.add("task type", task_type, args=[Arg("text", REST)], help="type into a typed-answer task",
             example="task type -12")
     reg.add("task enter", task_enter, help="Enter (submit the typed answer)")
-    reg.add("task solve", task_solve, help="answer the current question correctly (automation)")
+    reg.add("task solve", task_solve, help="the right input for the current step: answer, click the target, the "
+                                           "right direction (automation)")
+    reg.add("task click", task_click, args=[Arg("x", FLOAT, help="arena px from the left"),
+                                            Arg("y", FLOAT, help="arena px from the top")],
+            help="a left click in the Aim Test arena", example="task click 320 115")
+    reg.add("task dir", task_dir, args=[Arg("direction", CHOICE, choices=["left", "up", "right", "down"])],
+            help="an arrow key / WASD (Signal Conflict)", example="task dir left")
     reg.add("task space", task_space, help="press Space once (Timing Bar)")

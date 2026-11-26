@@ -107,7 +107,7 @@ def test_offer_with_too_few_tasks_shows_all_and_skips_the_rule():
 
 
 def test_built_tasks_are_offered_in_doc_order():
-    assert tb.built() == ["quick_math", "timing_bar"]
+    assert tb.built() == ["quick_math", "aim_test", "timing_bar", "signal_conflict"]
 
 
 # ---- Quick Math ------------------------------------------------------------------------------------------
@@ -236,9 +236,10 @@ def test_power_flow_offer_kept_pay_fail_three_times_refuse_pay_again_win(map_dat
     assert power.open_menu(w, p)
     assert w.clock.owner_list() == ["power"]
     offer = w.power.offer
+    assert len(offer) == balance.POWER_TASK_OPTIONS
     assert power.close_menu(w) and w.clock.owner_list() == []
     assert power.open_menu(w, p) and w.power.offer == offer and w.power.offers == 1     # same offer, no new draw
-    ok, _ = power.start(w, p, "quick_math")
+    ok, _ = power.start(w, p, offer[0])
     assert ok and w.wallet.coins == 0 and w.power.phase == "instructions"
     for n in range(1, balance.POWER_ATTEMPTS + 1):
         fail_attempt(w)
@@ -250,11 +251,12 @@ def test_power_flow_offer_kept_pay_fail_three_times_refuse_pay_again_win(map_dat
     assert power.close_menu(w)
     assert any(e.kind == "announce" and e.data.get("key") == "power_retry" for e in w.events_seen)
     assert power.open_menu(w, p) and w.power.offers == 2                # a new offer after the payment ran out
-    ok, why = power.start(w, p, "quick_math")
+    assert set(w.power.offer) != set(offer)                             # full 4-task offer rule: never the same 3
+    ok, why = power.start(w, p, w.power.offer[0])
     assert not ok and "not enough coins" in why and w.power.phase == "offer"
     assert any(e.kind == "refusal" for e in w.events_seen)
     w.wallet.coins += balance.POWER_PRICE
-    ok, _ = power.start(w, p, "timing_bar")
+    ok, _ = power.start(w, p, w.power.offer[-1])
     assert ok and w.wallet.coins == 0
     assert power.ready(w) and power.finish(w, "win")
     assert w.power.on and not w.power.menu_open and w.clock.owner_list() == []
@@ -269,7 +271,7 @@ def test_start_needs_a_selection_and_pays_once(map_data):
     power.open_menu(w, p)
     ok, why = power.start(w, p)
     assert not ok and "pick" in why and w.wallet.coins == 5000
-    assert power.select(w, "timing_bar")
+    assert power.select(w, w.power.offer[0])
     assert power.start(w, p)[0] and w.wallet.coins == 5000 - balance.POWER_PRICE
     assert not power.start(w, p)[0]                                    # not on the offer any more
     power.close_menu(w)                                                # closing keeps the payment
@@ -280,6 +282,7 @@ def test_task_clock_runs_with_the_power_menu_and_stops_under_the_pause_menu(map_
     w = make_world(map_data)
     p = w.player
     power.open_menu(w, p)
+    w.power.offer = ("quick_math", "aim_test", "timing_bar")
     power.start(w, p, "quick_math")
     game = w.clock.game_time
     frames(w, 10)
@@ -301,6 +304,7 @@ def test_task_runs_out_of_time_on_the_task_clock(map_data):
     w = make_world(map_data)
     p = w.player
     power.open_menu(w, p)
+    w.power.offer = ("quick_math", "aim_test", "timing_bar")
     power.start(w, p, "timing_bar")
     power.ready(w)
     frames(w, round(balance.TASKS["timing_bar"]["easy"]["time"] / DT) + 2)
@@ -311,7 +315,7 @@ def test_task_runs_out_of_time_on_the_task_clock(map_data):
 def test_close_is_refused_while_a_task_runs(map_data):
     w = make_world(map_data)
     power.open_menu(w, w.player)
-    power.start(w, w.player, "quick_math")
+    power.start(w, w.player, w.power.offer[0])
     power.ready(w)
     assert not power.close_menu(w) and w.power.menu_open
 
