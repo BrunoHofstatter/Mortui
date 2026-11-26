@@ -147,6 +147,44 @@ def deal(items: list, chosen: list) -> list[tuple[object, object]]:
 
 
 # ==================================================================================================
+# Round modifiers (doc 04 §6 Energy Shields, §7 Max Ammo). Entries are the round's planned creatures: anything
+# with `.id` (stable, the planning order) and `.key`. Waves = the entries per wave, in order.
+# ==================================================================================================
+def shield_candidates(entries: list, never) -> list:
+    """Directly spawned creatures that may carry a shield (never 1-tile creatures / Babies), by id."""
+    return sorted((e for e in entries if e.key not in never), key=lambda e: e.id)
+
+
+def pick_shields(entries: list, count: int, never, sample) -> list:
+    """Exactly `count` owners drawn at random among the candidates (doc 04 §6: fewer if the round has fewer;
+    the load check stops that). `sample(candidates, k)` draws without repeats (the `spawn` rng stream)."""
+    cands = shield_candidates(entries, never)
+    k = max(0, min(int(count), len(cands)))
+    if k == 0:
+        return []
+    return sorted(sample(cands, k), key=lambda e: e.id)
+
+
+def carrier_candidates(waves: list[list], never) -> list:
+    """Who may carry the Max Ammo (doc 04 §7): creatures of wave 2 or later (a 1-wave round: the second half
+    of it), never Bats / Bombers. By id."""
+    if not waves:
+        return []
+    if len(waves) > 1:
+        pool = [e for w in waves[1:] for e in w]
+    else:
+        first = sorted(waves[0], key=lambda e: e.id)
+        pool = first[len(first) // 2:]
+    return sorted((e for e in pool if e.key not in never), key=lambda e: e.id)
+
+
+def pick_carrier(waves: list[list], never, choice):
+    """One carrier drawn among the candidates (None if there is none). `choice(candidates)` draws one."""
+    cands = carrier_candidates(waves, never)
+    return choice(cands) if cands else None
+
+
+# ==================================================================================================
 # Round report (doc 13 §12, doc 11 §2)
 # ==================================================================================================
 def kill_coins(rd: dict, difficulty: str, enemies: dict, tiers: dict, coins_per_hp: float,

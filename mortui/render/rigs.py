@@ -209,7 +209,17 @@ def _centered(img: pygame.Surface, cam, wx: float, wy: float) -> tuple[int, int]
 #   knocked  the body leans away from the push
 #   dying    arms drop, the body tips over (DEATH_TOPPLE), darkens and fades (DEATH_FADE_TIME)
 # `anim <state>` forces a look (art checks): timed states then loop.
+# Slice 13: a rig may name its art prefix ("art", default: the key), wind up ONE hand ("windup_one_hand": the
+# Skeleton's throwing hand) and show a "held" image in that hand while winding up (the glowing bone; the
+# renderer adds its purple glow at pose["held_at"]).
 # ==================================================================================================
+def make_rig(assets, key: str):
+    """The rig class a CREATURE_RIGS row asks for: "spider" -> SpiderRig, else the limb rig."""
+    if balance.CREATURE_RIGS[key].get("rig") == "spider":
+        return SpiderRig(assets, key)
+    return CreatureRig(assets, key)
+
+
 class CreatureRig:
     NAMES = ("CREATURE_RIGS", "RIG_ANGLE_STEP", "TILE_PX", "SVG_SCALE")
 
@@ -221,15 +231,20 @@ class CreatureRig:
     def load(self) -> None:
         px = balance.TILE_PX
         spec = balance.CREATURE_RIGS[self.key]
+        art = spec.get("art", self.key)
         bw, bh = spec["body"]
         aw, ah = spec["arm"]
         hd = spec["head"]
         base = {
-            "body": self.assets.image(f"{self.key}_body", (round(bw * px), round(bh * px))),
-            "head": self.assets.image(f"{self.key}_head", (round(hd * px), round(hd * px))),
-            "arm_r": self.assets.image(f"{self.key}_arm", (round(aw * px), round(ah * px))),
+            "body": self.assets.image(f"{art}_body", (round(bw * px), round(bh * px))),
+            "head": self.assets.image(f"{art}_head", (round(hd * px), round(hd * px))),
+            "arm_r": self.assets.image(f"{art}_arm", (round(aw * px), round(ah * px))),
         }
         base["arm_l"] = pygame.transform.flip(base["arm_r"], False, True)
+        held = spec.get("held")
+        if held is not None:
+            look, (hl, ht) = held
+            base["held"] = self.assets.image(look, (max(1, round(hl * px)), max(1, round(ht * px))))
         self.step = balance.RIG_ANGLE_STEP
         self.n_angles = 360 // self.step
         self.cache: dict[tuple, pygame.Surface] = {}
@@ -285,8 +300,9 @@ class CreatureRig:
             pull_x, pull_y = spec["windup_pull"]
             right[0] += pull_x * k
             right[1] += pull_y * k
-            left[0] += pull_x * k
-            left[1] -= pull_y * k
+            if not spec.get("windup_one_hand"):
+                left[0] += pull_x * k
+                left[1] -= pull_y * k
             glow = k
             white = since < balance.WINDUP_FLASH_TIME
         elif state == "break":                          # inside a barricade: strikes at the planks
@@ -321,9 +337,13 @@ class CreatureRig:
         hurt = state == "hurt" and forced and (now % (2 * balance.CREATURE_HIT_FLASH)) < balance.CREATURE_HIT_FLASH
         if not dead_look and (hurt or 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH):
             white = True
+        held_at = None
+        if "held" in spec and state == "windup":
+            hx_, hy_ = _rot(tuple(right), c.facing)
+            held_at = (c.x + hx_, c.y + hy_)
         return {"facing": math.degrees(c.facing), "body": math.degrees(c.facing) + sway + lean + topple,
                 "hands": {"arm_r": tuple(right), "arm_l": tuple(left)}, "white": white, "glow": glow,
-                "dying": dead_look, "alpha": alpha}
+                "dying": dead_look, "alpha": alpha, "held_at": held_at, "translucent": False}
 
     def blits(self, c, pose: dict, to_screen) -> list:
         """(image, topleft) for the parts, given `to_screen(x tiles, y tiles) -> (sx, sy)`."""
@@ -342,12 +362,177 @@ class CreatureRig:
             cy = c.y + hand[1] - math.sin(ang) * arm_len / 2
             img = self._img(name, math.degrees(ang), white)
             out.append((img, _topleft(img, to_screen(cx, cy))))
+            if name == "arm_r":
+                arm_r_angle = math.degrees(ang)
         img = self._img("body", pose["body"], white)
         out.append((img, _topleft(img, to_screen(c.x, c.y))))
         head = _rot((spec["head_forward"], 0.0), body)
         img = self._img("head", pose["body"], white)
         out.append((img, _topleft(img, to_screen(c.x + head[0], c.y + head[1]))))
+        if pose.get("held_at") is not None and ("held", 0, False) in self.cache:
+            hx, hy = pose["held_at"]
+            img = self._img("held", arm_r_angle + 90.0, white)       # held across the hand, raised to throw
+            out.append((img, _topleft(img, to_screen(hx, hy))))
         return out
+
+    def overlay_blits(self, c, pose: dict, to_screen) -> list:
+        """Parts drawn at full opacity over a see-through body (none for limb rigs)."""
+        return []
+
+
+def _with_white(img: pygame.Surface, angle: float) -> tuple[pygame.Surface, pygame.Surface]:
+    surf = pygame.transform.rotate(img, angle).convert_alpha()
+    white = surf.copy()
+    white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
+    return surf, white
+
+
+# ==================================================================================================
+# Spider rig (doc 12 B3 Spider / Web Spider / Translucent Spider): abdomen, head (fangs), eyes and 8 legs from
+# one leg SVG (the left ones mirrored), from assets/svg/<art>_abdomen|head|eyes|leg.svg; rotations cached at load.
+#   walk     legs step in two alternating sets (step_swing degrees), the body sways a little
+#   windup   the head pulls back (fangs open) + white flash at its start; the renderer draws the orange glow
+#   attack   the head lunges forward          break   the head strikes at the planks
+#   knocked  the body leans away from the push
+#   dying    legs fold in (death_curl), the body tips over, darkens and fades
+# Web Spider: its web wrap ("overlay") over the abdomen. Translucent Spider: pose["alpha"] is its opacity
+# (creature.visible_alpha); the eyes are `overlay_blits`, drawn at full opacity on top (doc 12 B3).
+# ==================================================================================================
+class SpiderRig:
+    NAMES = CreatureRig.NAMES
+
+    def __init__(self, assets, key: str):
+        self.assets = assets
+        self.key = key
+        self.load()
+
+    def load(self) -> None:
+        px = balance.TILE_PX
+        spec = balance.CREATURE_RIGS[self.key]
+        art = spec["art"]
+
+        def img(look, size):
+            return self.assets.image(look, (max(1, round(size[0] * px)), max(1, round(size[1] * px))))
+
+        base = {"abdomen": img(f"{art}_abdomen", spec["abdomen"]), "head": img(f"{art}_head", spec["head"]),
+                "eyes": img(f"{art}_eyes", spec["eyes"]), "leg_r": img(f"{art}_leg", spec["leg"])}
+        base["leg_l"] = pygame.transform.flip(base["leg_r"], False, True)
+        if spec["overlay"]:
+            base["overlay"] = img(spec["overlay"], spec["abdomen"])
+        self.step = balance.RIG_ANGLE_STEP
+        self.n_angles = 360 // self.step
+        self.cache: dict[tuple, pygame.Surface] = {}
+        for name, im in base.items():
+            for ai in range(self.n_angles):
+                surf, white = _with_white(im, -ai * self.step)
+                self.cache[(name, ai, False)] = surf
+                self.cache[(name, ai, True)] = white
+        reach = max(math.hypot(hx, hy) for hx, hy in spec["hips"]) + spec["leg"][0] + spec["strike_lunge"]
+        reach = max(reach, spec["abdomen_back"] + spec["abdomen"][0] / 2, spec["head_forward"] + spec["head"][0])
+        side = max(4, int(math.ceil(reach * 2 * px)) + 6)
+        self.scratch = pygame.Surface((side, side), pygame.SRCALPHA)
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(n in changed for n in self.NAMES):
+            self.load()
+
+    def cached(self) -> int:
+        return len(self.cache)
+
+    def _img(self, name: str, angle_deg: float, white: bool) -> pygame.Surface:
+        return self.cache[(name, round(angle_deg / self.step) % self.n_angles, white)]
+
+    def pose(self, c, now: float) -> dict:
+        """The pose for this frame (tiles, degrees). Pure numbers."""
+        spec = balance.CREATURE_RIGS[self.key]
+        state = c.anim or c.state
+        forced = c.anim is not None
+        if forced:
+            phase = now * c.speed / spec["stride"] * 2 * math.pi
+        else:
+            phase = c.stride / spec["stride"] * 2 * math.pi
+        swing = math.sin(phase) * spec["step_swing"] if state == "walk" else 0.0
+        head = spec["head_forward"]
+        glow, white = 0.0, False
+        windup = c.stats["windup"]
+        if state == "windup":
+            since = (now % windup) if forced else now - (c.windup_start if c.windup_start is not None else now)
+            k = min(1.0, max(0.0, since / windup))
+            head -= spec["windup_rear"] * k
+            glow = k
+            white = since < balance.WINDUP_FLASH_TIME
+        elif state == "attack":
+            t = (now % balance.ATTACK_STRIKE_TIME) if forced else c.state_time
+            head += spec["strike_lunge"] * math.sin(math.pi * min(1.0, t / balance.ATTACK_STRIKE_TIME))
+        elif state == "break":
+            period = balance.PLANK_HIT_ANIM_PERIOD
+            head += spec["strike_lunge"] * math.sin(math.pi * ((now if forced else c.state_time) % period) / period)
+        lean = 0.0
+        if state == "knocked":
+            kbx, kby, kb_ref = -math.sin(c.facing), math.cos(c.facing), 1.0
+        else:
+            kbx, kby = c.kbx, c.kby
+            kb_ref = math.hypot(kbx, kby) / balance.CREATURE_KNOCKBACK_DECAY
+        if kb_ref > 0 and (kbx or kby) and not c.dead:
+            side = math.cos(c.facing) * kby - math.sin(c.facing) * kbx
+            lean = spec["knock_lean"] * min(1.0, kb_ref) * (1 if side >= 0 else -1)
+        curl, topple, alpha = 0.0, 0.0, 255
+        dying = state == "dying"
+        if dying:
+            t = (now % balance.DEATH_FADE_TIME) if forced else c.state_time
+            k = min(1.0, t / balance.DEATH_FADE_TIME)
+            curl = spec["death_curl"] * k
+            topple = balance.DEATH_TOPPLE * k
+            alpha = round(255 * (1 - k))
+        hurt = state == "hurt" and forced and (now % (2 * balance.CREATURE_HIT_FLASH)) < balance.CREATURE_HIT_FLASH
+        if not dying and (hurt or 0 <= now - c.last_hit_time < balance.CREATURE_HIT_FLASH):
+            white = True
+        translucent = spec["translucent"]
+        if translucent and not dying and hasattr(c, "visible_alpha"):
+            alpha = round(255 * c.visible_alpha(now))
+        return {"facing": math.degrees(c.facing), "body": math.degrees(c.facing) + swing * 0.25 + lean + topple,
+                "swing": swing, "head": head, "curl": curl, "white": white, "glow": glow, "dying": dying,
+                "alpha": alpha, "held_at": None, "translucent": translucent}
+
+    def blits(self, c, pose: dict, to_screen, eyes: bool | None = None) -> list:
+        """(image, topleft) for the parts. The eyes are left out of a translucent body (overlay_blits)."""
+        spec = balance.CREATURE_RIGS[self.key]
+        body = math.radians(pose["body"])
+        white = pose["white"]
+        leg_len = spec["leg"][0]
+        out = []
+        for side, name in ((1, "leg_r"), (-1, "leg_l")):
+            for i, ((hx, hy), base) in enumerate(zip(spec["hips"], spec["leg_angles"])):
+                alt = 1 if (i + (side > 0)) % 2 else -1          # two alternating sets
+                fold = pose["curl"] * (1 if i < 2 else -1)       # front legs fold back, back legs forward
+                ang = body + math.radians(base + pose["swing"] * alt + fold) * side
+                hip = _rot((hx, hy * side), body)
+                cx = c.x + hip[0] + math.cos(ang) * leg_len / 2
+                cy = c.y + hip[1] + math.sin(ang) * leg_len / 2
+                img = self._img(name, math.degrees(ang), white)
+                out.append((img, _topleft(img, to_screen(cx, cy))))
+        ab = _rot((-spec["abdomen_back"], 0.0), body)
+        img = self._img("abdomen", pose["body"], white)
+        out.append((img, _topleft(img, to_screen(c.x + ab[0], c.y + ab[1]))))
+        if spec["overlay"]:
+            img = self._img("overlay", pose["body"], white)
+            out.append((img, _topleft(img, to_screen(c.x + ab[0], c.y + ab[1]))))
+        hd = _rot((pose["head"], 0.0), body)
+        img = self._img("head", pose["body"], white)
+        out.append((img, _topleft(img, to_screen(c.x + hd[0], c.y + hd[1]))))
+        if eyes is None:
+            eyes = not pose["translucent"] or pose["dying"]
+        if eyes:
+            out.extend(self.overlay_blits(c, pose, to_screen))
+        return out
+
+    def overlay_blits(self, c, pose: dict, to_screen) -> list:
+        """The eye cluster: at full opacity even on the Translucent Spider (doc 12 B3)."""
+        spec = balance.CREATURE_RIGS[self.key]
+        body = math.radians(pose["body"])
+        ey = _rot((pose["head"] - spec["head_forward"] + spec["eyes_forward"], 0.0), body)
+        img = self._img("eyes", pose["body"], pose["white"])
+        return [(img, _topleft(img, to_screen(c.x + ey[0], c.y + ey[1])))]
 
 
 def _topleft(img: pygame.Surface, pos: tuple[float, float]) -> tuple[int, int]:

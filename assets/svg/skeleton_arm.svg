@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="92" height="22" viewBox="0 0 92 22">
+  <!-- A skeleton arm: two bones with a gap at the elbow, a bony hand at the right end. -->
+  <g stroke="#1b1216" stroke-linecap="round">
+    <path d="M6 11 L40 11" stroke-width="9"/>
+    <path d="M48 11 L78 11" stroke-width="8"/>
+  </g>
+  <g stroke="#dcd2bc" stroke-linecap="round">
+    <path d="M6 11 L40 11" stroke-width="5"/>
+    <path d="M48 11 L78 11" stroke-width="4"/>
+  </g>
+  <circle cx="84" cy="11" r="6" fill="#dcd2bc" stroke="#1b1216" stroke-width="2"/>
+  <path d="M86 5 L91 3 M88 11 L92 11 M86 17 L91 19" stroke="#dcd2bc" stroke-width="2" stroke-linecap="round"/>
+</svg>

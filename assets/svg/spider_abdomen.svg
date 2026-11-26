@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="92" viewBox="0 0 100 92">
+  <!-- Spider abdomen from above (doc 12 B3): ochre-brown, chunky, dark chevron stripes. Facing right (+x). -->
+  <defs>
+    <radialGradient id="ab" cx="0.55" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#a87a3e"/>
+      <stop offset="1" stop-color="#6e4b26"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="48" cy="46" rx="45" ry="42" fill="url(#ab)" stroke="#1b1216" stroke-width="4"/>
+  <path d="M86 46 L66 22 L60 30 L74 46 L60 62 L66 70 Z" fill="#3a2614"/>
+  <path d="M62 46 L42 16 L35 25 L50 46 L35 67 L42 76 Z" fill="#3a2614"/>
+  <path d="M36 46 L18 22 L12 31 L24 46 L12 61 L18 70 Z" fill="#3a2614"/>
+  <ellipse cx="58" cy="34" rx="10" ry="6" fill="#c89a58" opacity="0.5"/>
+</svg>

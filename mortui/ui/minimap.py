@@ -76,6 +76,14 @@ def _draw_station_icon(target: pygame.Surface, obj_type: str, sx: int, sy: int, 
         pygame.draw.polygon(target, outline, pts, 1)
 
 
+def _draw_pickup_icon(target: pygame.Surface, sx: float, sy: float, r: int) -> None:
+    """Max Ammo on the floor (doc 04 §7): a white-gold square with a dark cross (shape + color)."""
+    rect = pygame.Rect(round(sx) - r, round(sy) - r, r * 2, r * 2)
+    pygame.draw.rect(target, balance.COLOR_MINIMAP_PICKUP, rect)
+    pygame.draw.rect(target, balance.COLOR_OUTLINE, rect, 1)
+    pygame.draw.line(target, balance.COLOR_OUTLINE, (rect.centerx, rect.top + 1), (rect.centerx, rect.bottom - 2), 1)
+
+
 class Minimap:
     NAMES = ("ROOM_TINTS", "MINIMAP_SIZE", "MINIMAP_ZOOM", "FULLMAP_MARGIN", "FONT_SIZE_FULLMAP_ROOM",
              "COLOR_MINIMAP_BG", "COLOR_MINIMAP_LOCKED", "COLOR_MINIMAP_WALL", "COLOR_MINIMAP_OBSTACLE",
@@ -247,6 +255,11 @@ class Minimap:
                 if inner.inflate(16, 16).collidepoint(sx, sy):
                     ann_only = obj.id in vis.announced and obj.id not in vis.seen
                     _draw_station_icon(target, obj.type, sx, sy, balance.MINIMAP_ICON_PX, ann_only)
+            for pk in world.pickups:                       # Max Ammo while it lies on the floor
+                sx = box.left + (pk.x - ix0) * px_per_tile
+                sy = box.top + (pk.y - iy0) * px_per_tile
+                if inner.collidepoint(sx, sy):
+                    _draw_pickup_icon(target, sx, sy, balance.MINIMAP_PICKUP_PX)
             # Player arrow (at exact sub-tile center, pointing in aim direction)
             px_s = box.left + (p.x - ix0) * px_per_tile
             py_s = box.top + (p.y - iy0) * px_per_tile
@@ -293,6 +306,8 @@ class Minimap:
             ann_only = obj.id in vis.announced and obj.id not in vis.seen
             _draw_station_icon(target, obj.type, sx, sy, balance.FULLMAP_ICON_PX, ann_only)
 
+        for pk in world.pickups:
+            _draw_pickup_icon(target, ox0 + pk.x * scale, oy0 + pk.y * scale, balance.MINIMAP_PICKUP_PX + 1)
         # Player arrow on top
         p = world.player
         if p is not None and not p.dead:

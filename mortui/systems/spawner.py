@@ -42,7 +42,8 @@ class WorldEnv:
 
     def spawn(self, entry, bid: int, hp_mult: float, dmg_mult: float, origin: str) -> int | None:
         try:
-            c = bar.spawn_in_closet(self.world, entry.key, bid, origin=origin, tier=(hp_mult, dmg_mult))
+            c = bar.spawn_in_closet(self.world, entry.key, bid, origin=origin, tier=(hp_mult, dmg_mult),
+                                    shield=getattr(entry, "shield", False), max_ammo=getattr(entry, "carrier", False))
         except ValueError as e:
             self.world.emit("round", f"{entry.label} can't spawn at #{bid} yet: {e}", what="spawn_wait")
             return None
@@ -73,6 +74,12 @@ class WorldEnv:
 
     def shuffle(self, items):
         return self.world.rng.shuffle("spawn", "wave creatures", items, key=lambda e: e.id)
+
+    def sample(self, items, k):
+        return self.world.rng.sample("spawn", "shield owners", items, k, key=lambda e: e.id)
+
+    def choice(self, items):
+        return self.world.rng.choice("spawn", "max ammo carrier", items, key=lambda e: e.id)
 
     def emit(self, kind: str, text: str, **data):
         return self.world.emit(kind, text, **data)

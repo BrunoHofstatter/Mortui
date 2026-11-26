@@ -257,6 +257,11 @@ OVERLAY_FLOW_DIST_ZOOM = 1.25           # walking distances are written on tiles
 OVERLAY_AI_COLOR = (255, 200, 90)       # `ai`: state tags and target lines
 OVERLAY_AI_RANGE_COLOR = (255, 120, 60) # `ai`: attack range + MELEE_HIT_LENIENCY ring during wind-ups
 OVERLAY_AI_DIRECT_COLOR = (120, 255, 150)   # `ai`: steering straight at the player (close range)
+OVERLAY_LOS_CLEAR_COLOR = (120, 255, 150)   # `ai`: a shooter in range with a clear line of sight to you
+OVERLAY_LOS_BLOCKED_COLOR = (255, 90, 90)   # `ai`: ... with the line blocked (it keeps walking)
+OVERLAY_ENEMY_SHOT_COLOR = (210, 140, 255)  # `hitboxes`: enemy shot circles
+OVERLAY_WEB_COLOR = (230, 240, 250)         # `hitboxes`: cobweb patches (the player is slowed inside)
+OVERLAY_PICKUP_COLOR = (255, 224, 154)      # `hitboxes`: Max Ammo pickup radius
 OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility for the next wave (doc 04 §3)
     "core": (255, 120, 90),             #   used by the last wave / release: one of the closest (core)
     "extra": (255, 200, 90),            #   used by the last wave / release: a drawn extra
@@ -703,7 +708,43 @@ CREATURE_RIGS = {
         "strike_reach": 0.45,           # attack: hands thrust forward this much, then back
         "knock_lean": 10.0,             # degrees the body leans away from a push (knocked back)
     },
+    # Skeleton (doc 12 B3): thin separated bones; the same limb rig as the Zombie with its own parts
+    # (assets/svg/skeleton_body|head|arm.svg). Wind-up: only the BACK (right) hand pulls back and raises a
+    # glowing purple bone ("held", the projectile's look), then throws it.
+    "skeleton": {
+        "body": (0.72, 1.3), "head": 0.58, "arm": (0.92, 0.22), "shoulder": (0.0, 0.52),
+        "hands": (0.62, 0.42), "hands_uneven": 0.06, "head_forward": 0.24, "stride": 1.4, "sway": 6.0,
+        "arm_bob": 0.2, "arm_bob_phase": 3.14, "windup_pull": (-0.8, 0.3), "strike_reach": 0.7,
+        "knock_lean": 12.0,
+        "windup_one_hand": True,        # only the right hand winds up (the throwing hand)
+        "held": ("skeleton_bone", (0.62, 0.24)),   # look + (length, thickness) shown in that hand while winding up
+    },
 }
+# Spider rigs (doc 12 B3): abdomen, head (with fangs), a pale eye cluster and 8 legs (one leg SVG, hip at its
+# left end), facing right = +x. Legs step in alternating sets. assets/svg/<art>_abdomen|head|eyes|leg.svg.
+_SPIDER_RIG = {
+    "rig": "spider", "art": "spider",
+    "abdomen": (1.0, 0.92),             # depth (forward), width
+    "abdomen_back": 0.34,               # its center this far behind the creature's center
+    "head": (0.62, 0.66),
+    "head_forward": 0.4,
+    "eyes": (0.22, 0.4),
+    "eyes_forward": 0.5,
+    "leg": (0.98, 0.2),                 # length, thickness
+    "hips": ((0.3, 0.2), (0.14, 0.27), (-0.04, 0.27), (-0.2, 0.2)),   # right side, front to back
+    "leg_angles": (38.0, 72.0, 108.0, 142.0),    # degrees from forward toward the right side
+    "step_swing": 16.0,                 # degrees each leg swings while walking
+    "stride": 1.2,                      # tiles walked per full step cycle
+    "windup_rear": 0.14,                # wind-up: head pulls back (fangs open)
+    "strike_lunge": 0.3,                # attack: head lunges forward
+    "knock_lean": 10.0,
+    "death_curl": 40.0,                 # degrees the legs fold in while it dies
+    "overlay": None,                    # an extra image over the abdomen (Web Spider: its web wrap)
+    "translucent": False,               # drawn at TRANSLUCENT_ALPHA, eyes fully visible (Translucent Spider)
+}
+CREATURE_RIGS["spider"] = dict(_SPIDER_RIG)
+CREATURE_RIGS["web_spider"] = dict(_SPIDER_RIG, overlay="web_spider_web")
+CREATURE_RIGS["translucent_spider"] = dict(_SPIDER_RIG, translucent=True)
 STANDIN_COLOR = (0x7A, 0x6E, 0x62)      # stand-in circle (a creature whose art isn't built yet)
 STANDIN_LABEL_COLOR = (0xEF, 0xE4, 0xCC)
 STANDIN_FACING_COLOR = (0xEF, 0xE4, 0xCC)
@@ -717,6 +758,40 @@ WINDUP_GLOW_LEVELS = 8                  # pre-rendered glow brightness steps
 WINDUP_FLASH_TIME = 0.08                # s the creature is drawn white when a wind-up starts (the tell)
 COLOR_CREATURE_DEAD_TINT = (110, 95, 90)    # multiplied into a dying creature as it collapses
 DEATH_TOPPLE = 35.0                     # degrees a dying creature tips over while it fades
+
+# Enemy shots, Energy Shield, cobwebs, Max Ammo, slow wisps (doc 12 A5, B3, B5, B7; slice 13)
+COLOR_ENEMY_SHOT = (0xB0, 0x5C, 0xE8)   # enemy shots & splash: purple (doc 12 A5)
+ENEMY_SHOT_LOOK = {"bone": "skeleton_bone"}         # shot kind -> its look (assets/svg/<look>.svg)
+ENEMY_SHOT_SIZE = {"bone": (0.62, 0.24)}            # drawn length, thickness (tiles)
+ENEMY_SHOT_SPIN = 900.0                 # degrees / s a thrown bone spins
+ENEMY_SHOT_GLOW_RADIUS = 0.55           # tiles: purple glow around a flying shot (additive)
+HELD_GLOW_RADIUS = 0.5                  # tiles: purple glow of the bone in a winding-up Skeleton's hand
+ENEMY_SHOT_FADE_TIME = 0.15             # s a shot's purple puff lasts where it stopped
+COLOR_ENERGY_SHIELD = (0x5C, 0xE6, 0xF0)    # Energy Shield: cyan (doc 12 A5)
+SHIELD_BUBBLE_SCALE = 1.3               # bubble radius = hitbox radius x this
+SHIELD_BUBBLE_ALPHA = 60                # 0-255 inside of the bubble
+SHIELD_RIM_ALPHA = 210                  # 0-255 its rim
+SHIELD_RIM_PX = 2
+SHIELD_SHIMMER_PERIOD = 1.4             # s: the bubble's rim brightens and dims
+SHIELD_SHIMMER_LEVELS = 6               # pre-rendered shimmer steps
+SHIELD_POP_TIME = 0.3                   # s the crack ring + cyan shards last when it absorbs a hit
+SHIELD_SHARD_COUNT = 10
+SHIELD_SHARD_SPEED = 5.0                # tiles / s
+WEB_DRAW_SCALE = 1.0                    # drawn diameter = 2 x WEB_RADIUS x this
+WEB_ALPHA = 190                         # 0-255 (slightly see-through, doc 12 B5)
+WEB_FADE_TIME = 1.5                     # s: a patch fades out over the end of its life
+COLOR_SLOW_WISP = (0xE8, 0xF0, 0xF8)    # frost white wisps at the player's feet while slowed (doc 12 B7)
+SLOW_WISP_COUNT = 5
+SLOW_WISP_PERIOD = 0.9                  # s a wisp takes to rise and fade
+MAX_AMMO_LOOK = "max_ammo"
+MAX_AMMO_SIZE = (1.0, 0.72)             # tiles
+MAX_AMMO_BOB = 0.12                     # tiles up / down
+MAX_AMMO_BOB_PERIOD = 1.3               # s
+MAX_AMMO_BLINK_PERIOD = 0.3             # s per blink in the last MAX_AMMO_BLINK_TIME
+COLOR_MAX_AMMO_GLOW = (0xFF, 0xE0, 0x9A)    # white-gold: your shots' color (doc 12 B5)
+MAX_AMMO_GLOW_RADIUS = 1.1              # tiles
+COLOR_MINIMAP_PICKUP = (0xFF, 0xE0, 0x9A)   # minimap / full map icon of a Max Ammo on the floor
+MINIMAP_PICKUP_PX = 4                   # px half size
 
 # ==================================================================================================
 # CAMERA  (doc 01 §9)
@@ -860,6 +935,26 @@ ENEMIES = {
 STANDIN_COOLDOWN = 1.0          # s: a stand-in whose own row has no cooldown (Bombers) attacks again after this
 STANDIN_MAX_REACH = 1.5         # tiles: a stand-in is a MELEE chaser; ranged rows (Skeleton, Splasher) cap here
 
+# Spiders (doc 03 §2 Fast, §7)
+WEB_DROP_INTERVAL = 0.6         # s between cobweb patches a moving Web Spider drops
+WEB_DURATION = 5.0              # s a patch lives before it is gone (it fades out over WEB_FADE_TIME)
+WEB_SLOW_FACTOR = 0.35          # the player moves 35% slower while standing on a web (webs never slow creatures)
+WEB_RADIUS = 0.8                # tiles: a patch's radius; the player is "on" it while their center is inside (default)
+WEB_DROP_BEHIND = 0.45          # tiles behind the spider's center a patch is dropped
+WEB_SLOW_LINGER = 0.1           # s the web slow holds after stepping off (no flicker between patches)
+WEB_MAX = 90                    # patches alive at once (the oldest goes first)
+TRANSLUCENT_ALPHA = 0.35        # Translucent Spider opacity (eyes stay fully visible)
+TRANSLUCENT_FLASH_TIME = 0.35   # s it shows at full opacity after taking damage
+
+# Ranged creatures & enemy shots (doc 03 §2 Ranged, §5 positioning). They follow the field until the player is
+# within attack_range AND in line of sight (no `#` / `O` / closed door / plank row between), then stand, wind
+# up and throw at where the player IS at the release (no leading). No melee; point-blank they keep shooting.
+SKELETON_PROJ_SPEED = 20.0      # tiles / s: fast, non-homing (a sideways strafe at walk speed dodges it at range)
+PROJ_MAX_DISTANCE = 20.0        # tiles a Skeleton / Splasher shot flies at most (passes over `+`)
+ENEMY_SHOT_RADIUS = {"bone": 0.18}   # collision radius per shot kind (tiles)
+ENEMY_SHOTS_MAX = 150           # enemy shots alive at once (the oldest goes first)
+RANGED_KEYS = ("skeleton",)     # creatures that shoot instead of striking (the Splasher joins in slice 29)
+
 # Combat (doc 03 §4)
 MELEE_HIT_LENIENCY = 0.3        # tiles: at the end of a wind-up the hit lands only within attack_range + this
 ATTACK_STRIKE_TIME = 0.15       # s the strike ("attack" state) lasts after the hit resolves (look only)
@@ -968,9 +1063,11 @@ BAT_PACK_GAP = 0.15             # s between bats of a pack at their barricade
 SHIELD_NEVER = ("bat", "zigzag_bat", "bomb_skeleton", "volatile_bomber", "hound", "baby_zombie")   # doc 04 §6
 MAX_AMMO_NEVER = ("bat", "zigzag_bat", "bomb_skeleton", "volatile_bomber")    # doc 04 §7 (+ dropped Babies, bosses)
 
-# Max Ammo (doc 04 §7; the drop itself arrives in slice 13)
-MAX_AMMO_DURATION = 30.0
-MAX_AMMO_BLINK_TIME = 5.0
+# Max Ammo (doc 04 §7, doc 01 §7): one carrier per max_ammo round drops it where it dies
+MAX_AMMO_DURATION = 30.0        # s on the ground (the timer runs through the break)
+MAX_AMMO_BLINK_TIME = 5.0       # s: blinks over the end of its life
+MAX_AMMO_PICKUP_RADIUS = 1.0    # tiles: walking with your center this close picks it up (fills every gun)
+MAX_AMMO_DROP_SEARCH = 8        # tiles: a drop on a tile you can't walk on moves to the nearest floor this close
 
 # Hidden scaling (doc 04 §4): HP = round(base x hp), damage = base x dmg. Steps at rounds 6, 11 and 16.
 SCALING_TIERS = {
@@ -1047,7 +1144,7 @@ DEV_CONSOLE_LINES_MAX = 600     # console scrollback lines
 DEV_CONSOLE_FREEZE = True       # the console pauses the game while open (`console_freeze off`)
 DEV_PANELS_DEFAULT = ("player",)    # panels shown at start (F4 hides / shows them all)
 DEV_ROUND_PANEL_ENTRIES = 9     # planned creatures listed in the `round` panel (round 1 Easy has 9)
-DEV_LOG_TAIL_QUIET = ("weapon", "coins", "creature", "plan")   # kinds the on-screen log tail skips (shots, ledger) unless
+DEV_LOG_TAIL_QUIET = ("weapon", "coins", "creature", "plan", "projectile")   # kinds the on-screen log tail skips (shots, ledger) unless
                                            # `log filter` names them; the log file always has everything
 # The power task clock stops only under these pause owners (doc 07 §5: the pause menu freezes it).
 # The console too, so typing a command never uses up task time.
@@ -1458,12 +1555,44 @@ def load_checks():
     rig_pairs = ("body", "arm", "shoulder", "hands", "windup_pull")
     rig_nums = ("head", "hands_uneven", "head_forward", "stride", "sway", "arm_bob", "arm_bob_phase",
                 "strike_reach", "knock_lean")
+    rig_optional = {"windup_one_hand", "held"}
+    spider_pairs = ("abdomen", "head", "eyes", "leg")
+    spider_nums = ("abdomen_back", "head_forward", "eyes_forward", "step_swing", "stride", "windup_rear",
+                   "strike_lunge", "knock_lean", "death_curl")
+    spider_keys = set(spider_pairs + spider_nums) | {"rig", "art", "hips", "leg_angles", "overlay", "translucent"}
     for key, rig in (CREATURE_RIGS.items() if isinstance(CREATURE_RIGS, dict) else ()):
         if isinstance(ENEMIES, dict):
             need(key in ENEMIES, f"CREATURE_RIGS[{key!r}]: no such creature in ENEMIES")
-        if not isinstance(rig, dict) or set(rig) != set(rig_pairs + rig_nums):
-            errors.append(f"CREATURE_RIGS[{key!r}] needs exactly: {', '.join(rig_pairs + rig_nums)}")
+        if isinstance(rig, dict) and rig.get("rig") == "spider":
+            if set(rig) != spider_keys:
+                errors.append(f"CREATURE_RIGS[{key!r}] (spider) needs exactly: {', '.join(sorted(spider_keys))}")
+                continue
+            for f in spider_pairs:
+                need(isinstance(rig[f], tuple) and len(rig[f]) == 2 and all(is_num(c) and c > 0 for c in rig[f]),
+                     f"CREATURE_RIGS[{key!r}][{f!r}] must be (length, width) > 0 in tiles")
+            for f in spider_nums:
+                need(is_num(rig[f]), f"CREATURE_RIGS[{key!r}][{f!r}] must be a number")
+            need(isinstance(rig["hips"], tuple) and len(rig["hips"]) == 4
+                 and all(isinstance(h, tuple) and len(h) == 2 and all(is_num(c) for c in h) for h in rig["hips"]),
+                 f"CREATURE_RIGS[{key!r}]['hips'] must be 4 (x, y) points (right side, front to back)")
+            need(isinstance(rig["leg_angles"], tuple) and len(rig["leg_angles"]) == 4
+                 and all(is_num(a) for a in rig["leg_angles"]), f"CREATURE_RIGS[{key!r}]['leg_angles'] must be 4 degrees")
+            need(isinstance(rig["art"], str) and rig["art"], f"CREATURE_RIGS[{key!r}]['art'] must be a look prefix")
+            need(rig["overlay"] is None or isinstance(rig["overlay"], str),
+                 f"CREATURE_RIGS[{key!r}]['overlay'] must be None or a look key")
+            need(isinstance(rig["translucent"], bool), f"CREATURE_RIGS[{key!r}]['translucent'] must be True or False")
+            need(is_num(rig["stride"]) and rig["stride"] > 0, f"CREATURE_RIGS[{key!r}]: stride must be > 0")
             continue
+        if not isinstance(rig, dict) or not (set(rig_pairs + rig_nums) <= set(rig) <= set(rig_pairs + rig_nums)
+                                             | rig_optional):
+            errors.append(f"CREATURE_RIGS[{key!r}] needs exactly: {', '.join(rig_pairs + rig_nums)} "
+                          f"(optional: {', '.join(sorted(rig_optional))})")
+            continue
+        if "held" in rig:
+            h = rig["held"]
+            need(isinstance(h, tuple) and len(h) == 2 and isinstance(h[0], str) and isinstance(h[1], tuple)
+                 and len(h[1]) == 2 and all(is_num(c) and c > 0 for c in h[1]),
+                 f"CREATURE_RIGS[{key!r}]['held'] must be (look, (length, thickness))")
         for f in rig_pairs:
             need(isinstance(rig[f], tuple) and len(rig[f]) == 2 and all(is_num(c) for c in rig[f]),
                  f"CREATURE_RIGS[{key!r}][{f!r}] must be (x, y) in tiles")
@@ -1473,6 +1602,32 @@ def load_checks():
              f"CREATURE_RIGS[{key!r}]: head and stride must be > 0")
         need(all(is_num(c) and c > 0 for c in rig["body"] + rig["arm"]),
              f"CREATURE_RIGS[{key!r}]: body and arm sizes must be > 0")
+    # Spiders, Skeleton & enemy shots, Energy Shield, Max Ammo (slice 13)
+    for name in ("WEB_DROP_INTERVAL", "WEB_DURATION", "WEB_RADIUS", "TRANSLUCENT_FLASH_TIME", "SKELETON_PROJ_SPEED",
+                 "PROJ_MAX_DISTANCE", "MAX_AMMO_DURATION", "MAX_AMMO_PICKUP_RADIUS", "ENEMY_SHOT_SPIN",
+                 "ENEMY_SHOT_GLOW_RADIUS", "HELD_GLOW_RADIUS", "ENEMY_SHOT_FADE_TIME", "SHIELD_BUBBLE_SCALE",
+                 "SHIELD_SHIMMER_PERIOD", "SHIELD_POP_TIME", "SHIELD_SHARD_SPEED", "WEB_DRAW_SCALE", "WEB_FADE_TIME",
+                 "SLOW_WISP_PERIOD", "MAX_AMMO_BOB_PERIOD", "MAX_AMMO_BLINK_PERIOD", "MAX_AMMO_GLOW_RADIUS"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("WEB_DROP_BEHIND", "WEB_SLOW_LINGER", "MAX_AMMO_BLINK_TIME", "MAX_AMMO_BOB"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    for name in ("WEB_SLOW_FACTOR", "TRANSLUCENT_ALPHA"):
+        need(is_num(g.get(name)) and 0 <= g[name] < 1, f"{name} must be in [0, 1)")
+    for name in ("WEB_MAX", "ENEMY_SHOTS_MAX", "MAX_AMMO_DROP_SEARCH", "SHIELD_SHIMMER_LEVELS", "SHIELD_SHARD_COUNT",
+                 "SHIELD_RIM_PX", "SLOW_WISP_COUNT", "MINIMAP_PICKUP_PX"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("SHIELD_BUBBLE_ALPHA", "SHIELD_RIM_ALPHA", "WEB_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
+    need(is_num(MAX_AMMO_BLINK_TIME) and is_num(MAX_AMMO_DURATION) and MAX_AMMO_BLINK_TIME <= MAX_AMMO_DURATION,
+         "MAX_AMMO_BLINK_TIME must not be longer than MAX_AMMO_DURATION")
+    need(is_num(WEB_FADE_TIME) and is_num(WEB_DURATION) and WEB_FADE_TIME <= WEB_DURATION,
+         "WEB_FADE_TIME must not be longer than WEB_DURATION")
+    need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
+         "RANGED_KEYS must be a tuple of ENEMIES keys")
+    for name in ("ENEMY_SHOT_LOOK", "ENEMY_SHOT_SIZE", "ENEMY_SHOT_RADIUS"):
+        need(isinstance(g.get(name), dict) and set(g[name]) == {"bone"}, f"{name} needs exactly the shot kinds: bone")
+    need(isinstance(MAX_AMMO_SIZE, tuple) and len(MAX_AMMO_SIZE) == 2 and all(is_num(v) and v > 0 for v in MAX_AMMO_SIZE),
+         "MAX_AMMO_SIZE must be (w, h) in tiles")
     need(isinstance(OVERLAY_SPAWN_COLORS, dict)
          and set(OVERLAY_SPAWN_COLORS) == {"core", "extra", "eligible", "far", "unreachable"}
          and all(is_rgb(c) for c in OVERLAY_SPAWN_COLORS.values()),

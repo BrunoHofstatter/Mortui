@@ -85,7 +85,8 @@ def test_every_creature_key_spawns_zombie_real_others_stand_in():
     assert set(balance.ENEMY_KEYS) == set(balance.ENEMIES)
     for i, key in enumerate(balance.ENEMIES):
         c = s.spawn(key, 3 + (i % 8) * 3, 3 + (i // 8) * 3)
-        assert isinstance(c, Zombie if key == "zombie" else StandIn)
+        assert isinstance(c, registry.CLASSES.get(key, StandIn))
+        assert (key in registry.CLASSES) != isinstance(c, StandIn)
         assert c.max_hp == balance.ENEMIES[key]["hp"]
         assert c.hitbox == balance.ENEMIES[key]["hitbox"] / 2
         assert c.look == key

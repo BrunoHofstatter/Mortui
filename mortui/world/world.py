@@ -16,6 +16,8 @@ visibility (world/visibility.py: visible / tease / dark rooms and their fading l
 updated every step after the E key (a door bought this step shows at once).
 Slice 12: the light sources (world/lights.py, from the map's `light` objects) and the power state
 (systems/power.py: the look only until slice 18). The renderer reads both; nothing in the world changes with them.
+Slice 13: cobwebs and the player's slows (systems/status.py, before the player moves), enemy shots
+(weapons/projectiles.py, after the creatures) and pickups (systems/pickups.py: Max Ammo).
 Later slices add perks, the real power...
 """
 
@@ -28,9 +30,10 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import armor, barricades, doors, economy, interact, power, rounds, spawner
+from mortui.systems import armor, barricades, doors, economy, interact, pickups, power, rounds, spawner, status
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
+from mortui.weapons import projectiles
 from mortui.world import flowfield, lights
 from mortui.world.mapstate import MapState
 from mortui.world.spatial import SpatialHash
@@ -50,6 +53,9 @@ class World:
         self._next_id = 0
         self.wallet = economy.Wallet(balance.STARTING_COINS)
         self.creatures: list = []               # every creature (sorted by id: spawn order)
+        self.projectiles: list = []             # enemy shots in the air (weapons/projectiles.py)
+        self.webs: list = []                    # cobweb patches (systems/status.py), oldest first
+        self.pickups: list = []                 # Max Ammo on the floor (systems/pickups.py)
         self.ai_on = True                       # `ai off`: creatures stand still
         self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
         self.flow.before_start = lambda: self.flow.grid.sync(self.map)
@@ -92,6 +98,7 @@ class World:
         field works on its budget, the creatures act, then the hits on the player resolve (one per step)."""
         p = self.player
         self.spatial.rebuild([c for c in self.creatures if not c.dead])
+        status.update(self, dt)
         player_sys.update(self, p, dt)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
@@ -110,7 +117,9 @@ class World:
                 c.separate(self)
         for c in list(self.creatures):
             c.update(self, dt)
+        projectiles.update(self, dt)
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
+        pickups.update(self, dt)
         spawner.update(self, dt)
         self.perf["steps"] += 1
         player_sys.resolve_hits(self, p)
@@ -140,6 +149,7 @@ class World:
     def debug_info(self) -> dict:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
                 "map revision": self.map.revision, "creatures": len(self.creatures),
+                "enemy shots": len(self.projectiles), "webs": len(self.webs), "pickups": len(self.pickups),
                 "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
                 "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}

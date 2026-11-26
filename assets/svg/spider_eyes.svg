@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="40" viewBox="0 0 22 40">
+  <!-- A cluster of pale cream eyes (doc 12 B3, not red). Facing right (+x). -->
+  <circle cx="14" cy="13" r="5" fill="#efe4c8" stroke="#1b1216" stroke-width="1.5"/>
+  <circle cx="14" cy="27" r="5" fill="#efe4c8" stroke="#1b1216" stroke-width="1.5"/>
+  <circle cx="6" cy="7" r="3.2" fill="#efe4c8" stroke="#1b1216" stroke-width="1.2"/>
+  <circle cx="6" cy="33" r="3.2" fill="#efe4c8" stroke="#1b1216" stroke-width="1.2"/>
+  <circle cx="5" cy="20" r="2.6" fill="#efe4c8" stroke="#1b1216" stroke-width="1"/>
+  <circle cx="15.5" cy="12" r="1.6" fill="#2a1a14"/>
+  <circle cx="15.5" cy="26" r="1.6" fill="#2a1a14"/>
+</svg>

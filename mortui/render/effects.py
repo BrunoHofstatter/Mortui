@@ -193,6 +193,8 @@ class Effects:
                     self._add_decal(ev.time, d["x1"], d["y1"], "bullet", "bullet")
             elif what == "swing_hit":
                 self.items.append(("arc", ev.time, d))
+        elif kind == "hit" and d.get("shield"):
+            return                                       # an Energy Shield took it: the pop (render/hazards.py)
         elif kind == "hit":
             cid = d.get("target")
             dx, dy = float(d.get("dx", 0.0)), float(d.get("dy", 0.0))
@@ -299,7 +301,7 @@ class Effects:
         for img, pos, a in fading:
             img.set_alpha(a)
             target.blit(img, pos)
-            img.set_alpha(None)
+            img.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
 
     # ---- drawing: shot effects & particles (above creatures / darkness) --------------------------
     def draw(self, target: pygame.Surface, cam, now: float) -> None:

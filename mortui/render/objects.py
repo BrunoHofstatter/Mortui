@@ -224,4 +224,4 @@ class ObjectLook:
         surf.set_alpha(round(lo + (hi - lo) * k))
         cx, cy = obj.center
         target.blit(surf, surf.get_rect(center=(round(cx * px) - view.x, round(cy * px) - view.y)))
-        surf.set_alpha(None)
+        surf.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)

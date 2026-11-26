@@ -55,6 +55,7 @@ SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repai
 SOUNDS += ("round_start", "wave_start", "round_end", "victory", "match_start")
 SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
 SOUNDS += ("power_on", "power_off")
+SOUNDS += ("shield_break", "enemy_shot_wall", "max_ammo_drop", "max_ammo_pickup", "max_ammo_expire", "web_step")
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
 audio.register(*SOUNDS)
 
@@ -102,12 +103,14 @@ class MatchScene(Scene):
         self.sync_fx()
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
-                                                    "refusal", "round", "map", "buy", "coins", "power"))
+                                                    "refusal", "round", "map", "buy", "coins", "power", "projectile",
+                                                    "pickup", "status"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
         app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
+        app.events.subscribe(self.renderer.hazards.on_event, kinds=("creature", "projectile"))
 
     def sync_fx(self) -> None:
         """Apply App-level fx / label flags to renderer, effects and barricades."""
@@ -115,6 +118,7 @@ class MatchScene(Scene):
         self.renderer.effects.shake_enabled = self.app.fx_shake
         self.renderer.effects.particles_enabled = self.app.fx_particles
         self.renderer.barricades.particles_enabled = self.app.fx_particles
+        self.renderer.hazards.particles_enabled = self.app.fx_particles
         self.renderer.lighting.lights_on = self.app.fx_lights
         self.renderer.lighting.vignette_on = self.app.fx_vignette
         self.renderer.lighting.mood_on = self.app.fx_mood
@@ -154,7 +158,19 @@ class MatchScene(Scene):
             elif what == "dry":
                 audio.play("gun_empty")
         elif ev.kind == "hit":
-            audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
+            if not ev.data.get("shield"):
+                audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
+        elif ev.kind == "creature" and ev.data.get("what") == "shield_break":
+            audio.play("shield_break")
+        elif ev.kind == "projectile" and ev.data.get("what") == "wall":
+            audio.play("enemy_shot_wall")
+        elif ev.kind == "pickup":
+            sound = {"drop": "max_ammo_drop", "collect": "max_ammo_pickup", "expire": "max_ammo_expire"}.get(
+                ev.data.get("what"))
+            if sound:
+                audio.play(sound)
+        elif ev.kind == "status" and ev.data.get("what") == "web_on":
+            audio.play("web_step")
         elif ev.kind == "kill":
             audio.play("kill_creature")
             if ev.data.get("look") in balance.ENEMIES:
@@ -201,6 +217,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self.renderer.effects.on_event)
         self.app.events.unsubscribe(self.renderer.barricades.on_event)
         self.app.events.unsubscribe(self.renderer.objects.on_event)
+        self.app.events.unsubscribe(self.renderer.hazards.on_event)
         self.app.clock.set_slowmo(1.0)
         if self.ending is not None and self.ending.get("manual"):
             self.app.clock.resume("menu")

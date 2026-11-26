@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="24" viewBox="0 0 62 24">
+  <!-- The Skeleton's thrown bone: glowing purple (enemy shots are purple, doc 12 A5). -->
+  <defs>
+    <linearGradient id="bn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6c8ff"/>
+      <stop offset="1" stop-color="#9a4ad8"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 9 L50 9 L50 15 L12 15 Z" fill="url(#bn)"/>
+  <circle cx="9" cy="7" r="6" fill="url(#bn)"/>
+  <circle cx="9" cy="17" r="6" fill="url(#bn)"/>
+  <circle cx="53" cy="7" r="6" fill="url(#bn)"/>
+  <circle cx="53" cy="17" r="6" fill="url(#bn)"/>
+  <path d="M12 9 L50 9 M12 15 L50 15" stroke="#4a1a6a" stroke-width="1.5"/>
+</svg>

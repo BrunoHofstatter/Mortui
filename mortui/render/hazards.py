@@ -1,0 +1,247 @@
+"""Looks of slice 13's world things (doc 12 A5, B3, B5, B7). Reads the world only, never changes it.
+
+- Cobweb patches (frost-white, slightly see-through, fading out as they decay): on the floor, under creatures.
+- Max Ammo: an ammo box bobbing on the floor (blinks the last MAX_AMMO_BLINK_TIME), a white-gold glow
+  (additive, after the lighting so it reads in dark rooms).
+- Enemy shots: the Skeleton's purple bone, spinning, with an additive purple glow; a short purple puff where
+  it stopped (fed by "projectile" events).
+- Energy Shield: a cyan bubble around the creature with a shimmering rim; it cracks and pops into cyan shards
+  when it absorbs a hit (fed by "creature" shield_break events).
+- The glowing bone in a winding-up Skeleton's hand: its purple glow (the bone itself is a rig part).
+- Slow on the player: frost-white wisps rising at the feet (doc 12 B7; no screen-edge tints).
+Everything is rasterized / rotated when loaded (5-degree steps), nothing during play. Only what stands in a lit
+room is drawn (world.visibility.shows).
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+
+import pygame
+
+import balance
+from mortui.systems import status
+
+_GOLDEN = 2.399963
+
+
+def _radial(color, radius_px: int, strength: float = 1.0) -> pygame.Surface:
+    """An additive glow (RGB on black, brightest at the center)."""
+    rad = max(2, radius_px)
+    surf = pygame.Surface((rad * 2, rad * 2))
+    cr, cg, cb = color
+    for i in range(rad, 0, -1):
+        f = (1 - i / rad) * strength
+        pygame.draw.circle(surf, (round(cr * f), round(cg * f), round(cb * f)), (rad, rad), i)
+    return surf.convert()
+
+
+class HazardLook:
+    NAMES = ("TILE_PX", "SVG_SCALE", "WEB_RADIUS", "WEB_DRAW_SCALE", "WEB_ALPHA", "MAX_AMMO_LOOK", "MAX_AMMO_SIZE",
+             "COLOR_MAX_AMMO_GLOW", "MAX_AMMO_GLOW_RADIUS", "ENEMY_SHOT_LOOK", "ENEMY_SHOT_SIZE", "COLOR_ENEMY_SHOT",
+             "ENEMY_SHOT_GLOW_RADIUS", "HELD_GLOW_RADIUS", "COLOR_ENERGY_SHIELD", "SHIELD_BUBBLE_SCALE",
+             "SHIELD_BUBBLE_ALPHA", "SHIELD_RIM_ALPHA", "SHIELD_RIM_PX", "SHIELD_SHIMMER_LEVELS", "ENEMIES",
+             "RIG_ANGLE_STEP")
+
+    def __init__(self, world, assets):
+        self.world = world
+        self.assets = assets
+        self.pops: deque = deque(maxlen=64)          # (time, x, y, r): shield pops
+        self.puffs: deque = deque(maxlen=64)         # (time, x, y): where enemy shots stopped
+        self.particles_enabled = True
+        self.load()
+
+    def load(self) -> None:
+        px = balance.TILE_PX
+        d = max(2, round(balance.WEB_RADIUS * 2 * balance.WEB_DRAW_SCALE * px))
+        self.web = self.assets.image("cobweb", (d, d)).copy()
+        self.web.set_alpha(balance.WEB_ALPHA)
+        mw, mh = balance.MAX_AMMO_SIZE
+        self.ammo = self.assets.image(balance.MAX_AMMO_LOOK, (round(mw * px), round(mh * px)))
+        self.ammo_glow = _radial(balance.COLOR_MAX_AMMO_GLOW, round(balance.MAX_AMMO_GLOW_RADIUS * px), 0.7)
+        self.step = balance.RIG_ANGLE_STEP
+        self.n_angles = 360 // self.step
+        self.shots: dict[str, list] = {}
+        for kind, look in balance.ENEMY_SHOT_LOOK.items():
+            sl, st = balance.ENEMY_SHOT_SIZE[kind]
+            img = self.assets.image(look, (max(1, round(sl * px)), max(1, round(st * px))))
+            self.shots[kind] = [pygame.transform.rotate(img, -a * self.step).convert_alpha()
+                                for a in range(self.n_angles)]
+        self.shot_glow = _radial(balance.COLOR_ENEMY_SHOT, round(balance.ENEMY_SHOT_GLOW_RADIUS * px), 0.8)
+        self.held_glow = _radial(balance.COLOR_ENEMY_SHOT, round(balance.HELD_GLOW_RADIUS * px), 0.9)
+        # Shield bubbles per creature radius, in SHIELD_SHIMMER_LEVELS rim brightness steps
+        self.bubbles: dict[float, list] = {}
+        for row in balance.ENEMIES.values():
+            r = row["hitbox"] / 2
+            if r in self.bubbles:
+                continue
+            rad = max(3, round(r * balance.SHIELD_BUBBLE_SCALE * px))
+            levels = []
+            n = balance.SHIELD_SHIMMER_LEVELS
+            for lv in range(n):
+                k = 0.6 + 0.4 * lv / max(1, n - 1)
+                surf = pygame.Surface((rad * 2 + 4, rad * 2 + 4), pygame.SRCALPHA)
+                c = (rad + 2, rad + 2)
+                pygame.draw.circle(surf, (*balance.COLOR_ENERGY_SHIELD, balance.SHIELD_BUBBLE_ALPHA), c, rad)
+                pygame.draw.circle(surf, (*balance.COLOR_ENERGY_SHIELD, round(balance.SHIELD_RIM_ALPHA * k)), c, rad,
+                                   balance.SHIELD_RIM_PX)
+                hi = (min(255, balance.COLOR_ENERGY_SHIELD[0] + 120), 255, 255, round(160 * k))
+                pygame.draw.arc(surf, hi, (c[0] - rad + 3, c[1] - rad + 3, rad * 2 - 6, rad * 2 - 6), 1.9, 2.9, 2)
+                levels.append(surf.convert_alpha())
+            self.bubbles[r] = levels
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(n in changed for n in self.NAMES):
+            self.load()
+
+    def on_event(self, ev) -> None:
+        d = ev.data
+        if ev.kind == "creature" and d.get("what") == "shield_break" and "x" in d:
+            self.pops.append((ev.time, d["x"], d["y"], d.get("r", 0.8)))
+        elif ev.kind == "projectile" and d.get("what") in ("hit", "wall", "range") and "x" in d:
+            self.puffs.append((ev.time, d["x"], d["y"]))
+
+    def clear(self) -> None:
+        self.pops.clear()
+        self.puffs.clear()
+
+    # ---- under the creatures (floor) ----------------------------------------------------------------
+    def draw_floor(self, target: pygame.Surface, cam, now: float) -> None:
+        world = self.world
+        px = balance.TILE_PX
+        w, h = target.get_size()
+        vis = world.visibility
+        if world.webs:
+            img = self.web
+            iw, ih = img.get_size()
+            for wb in world.webs:
+                sx = round(wb.x * px - cam.x) - iw // 2
+                sy = round(wb.y * px - cam.y) - ih // 2
+                if sx + iw < 0 or sy + ih < 0 or sx > w or sy > h or not vis.shows(wb.x, wb.y):
+                    continue
+                a = status.web_alpha(wb, now)
+                img.set_alpha(round(balance.WEB_ALPHA * a))
+                target.blit(img, (sx, sy))
+            img.set_alpha(balance.WEB_ALPHA)
+        for pk in world.pickups:
+            if pk.blinking(now) and (now % balance.MAX_AMMO_BLINK_PERIOD) < balance.MAX_AMMO_BLINK_PERIOD / 2:
+                continue
+            if not vis.shows(pk.x, pk.y):
+                continue
+            bob = math.sin((now - pk.born) * 2 * math.pi / balance.MAX_AMMO_BOB_PERIOD) * balance.MAX_AMMO_BOB
+            img = self.ammo
+            sx = round(pk.x * px - cam.x) - img.get_width() // 2
+            sy = round((pk.y + bob) * px - cam.y) - img.get_height() // 2
+            target.blit(img, (sx, sy))
+
+    # ---- creature extras (right after the creatures) -------------------------------------------------
+    def draw_creature_extras(self, target: pygame.Surface, cam, now: float, held: list) -> None:
+        """Shield bubbles on living shielded creatures, the held-bone glows (`held`: world points)."""
+        world = self.world
+        px = balance.TILE_PX
+        w, h = target.get_size()
+        vis = world.visibility
+        n = balance.SHIELD_SHIMMER_LEVELS
+        blits = []
+        for c in world.creatures:
+            if not getattr(c, "shield", False) or c.dead:
+                continue
+            levels = self.bubbles.get(c.hitbox)
+            if not levels:
+                continue
+            sx, sy = c.x * px - cam.x, c.y * px - cam.y
+            if not (-40 < sx < w + 40 and -40 < sy < h + 40) or not vis.shows(c.x, c.y):
+                continue
+            k = 0.5 + 0.5 * math.sin((now + c.id * 0.37) * 2 * math.pi / balance.SHIELD_SHIMMER_PERIOD)
+            img = levels[min(n - 1, int(k * n))]
+            blits.append((img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)))
+        if blits:
+            target.fblits(blits)
+        for hx, hy in held:
+            g = self.held_glow
+            target.blit(g, (round(hx * px - cam.x) - g.get_width() // 2, round(hy * px - cam.y) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+        self._draw_pops(target, cam, now, px)
+
+    def _draw_pops(self, target, cam, now: float, px: int) -> None:
+        life = balance.SHIELD_POP_TIME
+        while self.pops and now - self.pops[0][0] > life:
+            self.pops.popleft()
+        color = balance.COLOR_ENERGY_SHIELD
+        for t0, x, y, r in self.pops:
+            f = (now - t0) / life
+            if f < 0 or f > 1:
+                continue
+            cx, cy = x * px - cam.x, y * px - cam.y
+            rad = r * balance.SHIELD_BUBBLE_SCALE * px * (1 + 0.4 * f)
+            if f < 0.5:
+                pygame.draw.circle(target, color, (cx, cy), rad, max(1, round(3 * (1 - f * 2))))
+            if not self.particles_enabled:
+                continue
+            for k in range(balance.SHIELD_SHARD_COUNT):
+                a = (k * _GOLDEN + t0) % (2 * math.pi)
+                dist = rad + balance.SHIELD_SHARD_SPEED * px * life * f
+                ex, ey = cx + math.cos(a) * dist, cy + math.sin(a) * dist
+                size = max(1, round(4 * (1 - f)))
+                pygame.draw.line(target, color, (ex, ey), (ex - math.cos(a + 0.6) * size * 2,
+                                                           ey - math.sin(a + 0.6) * size * 2), 2)
+
+    # ---- after the lighting (bright things) ------------------------------------------------------
+    def draw_bright(self, target: pygame.Surface, cam, now: float) -> None:
+        world = self.world
+        px = balance.TILE_PX
+        w, h = target.get_size()
+        vis = world.visibility
+        for pk in world.pickups:
+            if not vis.shows(pk.x, pk.y):
+                continue
+            if pk.blinking(now) and (now % balance.MAX_AMMO_BLINK_PERIOD) < balance.MAX_AMMO_BLINK_PERIOD / 2:
+                continue
+            g = self.ammo_glow
+            target.blit(g, (round(pk.x * px - cam.x) - g.get_width() // 2, round(pk.y * px - cam.y) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+        blits = []
+        for s in world.projectiles:
+            sx, sy = s.x * px - cam.x, s.y * px - cam.y
+            if not (-30 < sx < w + 30 and -30 < sy < h + 30) or not vis.shows(s.x, s.y):
+                continue
+            g = self.shot_glow
+            target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+            frames = self.shots.get(s.kind)
+            if frames:
+                ang = math.degrees(s.facing) + balance.ENEMY_SHOT_SPIN * s.state_time
+                img = frames[round(ang / self.step) % self.n_angles]
+                blits.append((img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)))
+        if blits:
+            target.fblits(blits)
+        life = balance.ENEMY_SHOT_FADE_TIME
+        while self.puffs and now - self.puffs[0][0] > life:
+            self.puffs.popleft()
+        if self.particles_enabled:
+            for t0, x, y in self.puffs:
+                f = (now - t0) / life
+                if 0 <= f <= 1:
+                    pygame.draw.circle(target, balance.COLOR_ENEMY_SHOT, (x * px - cam.x, y * px - cam.y),
+                                       max(1, round((0.2 + 0.4 * f) * px)), max(1, round(3 * (1 - f))))
+
+    def draw_player_status(self, target: pygame.Surface, cam, now: float) -> None:
+        """Frost-white wisps rising at the slowed player's feet."""
+        p = self.world.player
+        if p is None or p.dead or not self.particles_enabled:
+            return
+        if status.slow_of(p, now)[0] <= 0:
+            return
+        px = balance.TILE_PX
+        cx, cy = p.x * px - cam.x, p.y * px - cam.y
+        period = balance.SLOW_WISP_PERIOD
+        n = balance.SLOW_WISP_COUNT
+        for i in range(n):
+            f = ((now / period) + i / n) % 1.0
+            a = i * _GOLDEN
+            r = p.hitbox * px * (0.5 + 0.6 * f)
+            x = cx + math.cos(a) * r
+            y = cy + math.sin(a) * r * 0.6 - f * px * 0.5
+            size = max(1, round(3 * (1 - f)))
+            pygame.draw.circle(target, balance.COLOR_SLOW_WISP, (x, y), size)

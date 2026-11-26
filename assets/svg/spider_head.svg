@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62" height="66" viewBox="0 0 62 66">
+  <!-- Spider head (cephalothorax) with two small fangs at the front (doc 12 B3). Facing right (+x). -->
+  <path d="M50 22 L61 18 L58 28 Z" fill="#d8ccb0" stroke="#1b1216" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M50 44 L61 48 L58 38 Z" fill="#d8ccb0" stroke="#1b1216" stroke-width="2" stroke-linejoin="round"/>
+  <ellipse cx="28" cy="33" rx="26" ry="28" fill="#7c5730" stroke="#1b1216" stroke-width="4"/>
+  <path d="M10 33 C18 24 34 24 44 33 C34 42 18 42 10 33 Z" fill="#4a3018" opacity="0.7"/>
+</svg>

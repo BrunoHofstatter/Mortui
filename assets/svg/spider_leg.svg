@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="98" height="20" viewBox="0 0 98 20">
+  <!-- One thick spider leg, hip at the LEFT end, foot at the right, a bent knee in the middle. -->
+  <path d="M4 10 L50 5 L94 12" fill="none" stroke="#1b1216" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M4 10 L50 5 L94 12" fill="none" stroke="#7a552c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M28 7.5 L34 7" stroke="#3a2614" stroke-width="3" stroke-linecap="round"/>
+  <path d="M66 7.5 L72 8.3" stroke="#3a2614" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="50" cy="5" r="4" fill="#5c3e20"/>
+</svg>

@@ -44,10 +44,12 @@ from mortui.world import mapstate as ms
 OVERLAYS = {
     "tiles": "every tile's kind right now: # wall, O tall, + low, doors, plank rows, closets; prop tags, untagged groups",
     "objects": "map objects with their #id and footprint; barricade planks / closet / front tiles",
-    "hitboxes": "real collision circles (player, creatures), the interact radius and the aim line (F3)",
+    "hitboxes": "real collision circles (player, creatures, enemy shots), interact radius, aim line, cobweb and "
+                "Max Ammo pickup circles (F3)",
     "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
     "flow": "ground flow field: an arrow per tile toward the player, walking distances (zoom in), its root",
-    "ai": "per creature: state, steering, where it walks, wind-up timer and the attack range + leniency ring",
+    "ai": "per creature: state, steering, where it walks, wind-up timer, attack range + leniency ring, shooters' line "
+          "of sight (green clear / red blocked), [shield], [ammo] carrier",
     "spawns": "per barricade: walking distance, eligible / far / unreachable, the last wave's picks, queue sizes",
     "rooms": "each room: visible / tease / dark + its light, the room(s) under you, map icons seen or not",
     "lights": "every light: pool radius, #id, kind, room, how lit; the Alchemy Lab's channels; room ambient light",
@@ -316,6 +318,14 @@ class Overlays:
             r = round(c.hitbox * px)
             if -r < sx < w + r and -r < sy < h + r:
                 pygame.draw.circle(target, balance.OVERLAY_CREATURE_COLOR, (sx, sy), r, 1 if c.dead else lw)
+        for group, color in ((getattr(world, "projectiles", ()), balance.OVERLAY_ENEMY_SHOT_COLOR),
+                             (getattr(world, "webs", ()), balance.OVERLAY_WEB_COLOR),
+                             (getattr(world, "pickups", ()), balance.OVERLAY_PICKUP_COLOR)):
+            for o in group:
+                sx, sy = cam.world_to_screen(o.x * px, o.y * px)
+                r = max(1, round(o.hitbox * px))
+                if -r < sx < w + r and -r < sy < h + r:
+                    pygame.draw.circle(target, color, (sx, sy), r, 1)
 
     # `shots`: rays (start -> where they stopped), hits numbered in order, melee arcs (reach to the edge).
     def _draw_shots(self, target, cam, world) -> None:
@@ -456,6 +466,16 @@ class Overlays:
                 color = balance.OVERLAY_AI_DIRECT_COLOR if c.steer == "direct" else balance.OVERLAY_AI_COLOR
                 pygame.draw.line(target, color, (sx, sy), (gx, gy), 1)
             text = f"#{c.id} {c.state} · {c.steer}"
+            if getattr(c, "shield", False):
+                text += " [shield]"
+            if getattr(c, "max_ammo", False):
+                text += " [ammo]"
+            if getattr(c, "ranged", False) and p is not None and not p.dead and c.barricade is None:
+                if c.edge_distance(p) <= c.reach:
+                    clear = c.melee_clear(world, p)
+                    color = balance.OVERLAY_LOS_CLEAR_COLOR if clear else balance.OVERLAY_LOS_BLOCKED_COLOR
+                    pygame.draw.line(target, color, (sx, sy), cam.world_to_screen(p.x * px, p.y * px), 1)
+                    text += " LOS" if clear else " no LOS"
             if getattr(c, "barricade", None) is not None:
                 text += f" · #{c.barricade} " + ("-" if c.window is None else ",".join(str(i + 1) for i in c.window))
             if c.state == "windup":

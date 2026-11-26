@@ -421,6 +421,73 @@ def _snarl(key: str, pitch: float, dur: float) -> list[float]:
     return _lowpass(raw, 0.45)
 
 
+# ---- slices 13-14: shields, enemy shots, Max Ammo, webs, bombs ---------------------------------------
+def _shield_break() -> list[float]:
+    """A glassy crack and a falling shimmer (the cyan bubble pops)."""
+    r = _rng("shield_break")
+    crack = _highpass(_render(0.08, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.001, 2.8)), 0.7)
+    shimmer = _render(0.32, lambda t, d: (math.sin(2 * math.pi * (2600 - 1500 * t / d) * t) * 0.3
+                                          + math.sin(2 * math.pi * (3900 - 2200 * t / d) * t) * 0.15)
+                      * _env(t, d, 0.002, 1.6))
+    return _mix([x * 0.7 for x in crack], shimmer)
+
+
+def _enemy_shot_wall() -> list[float]:
+    """A bone clattering off a wall."""
+    r = _rng("enemy_shot_wall")
+    clack = _render(0.07, lambda t, d: (math.sin(2 * math.pi * 1250 * t) * 0.4 + r.uniform(-0.5, 0.5))
+                    * _env(t, d, 0.001, 2.6))
+    rattle = _render(0.06, lambda t, d: (math.sin(2 * math.pi * 900 * t) * 0.3 + r.uniform(-0.3, 0.3))
+                     * _env(t, d, 0.001, 2.4))
+    return _mix(clack, _shift(rattle, 0.05))
+
+
+def _max_ammo_drop() -> list[float]:
+    """A heavy box thud and a bright rising chime."""
+    thud = _render(0.16, lambda t, d: math.sin(2 * math.pi * (120 * math.exp(-t * 14) + 50) * t) * _env(t, d, 0.002, 1.8))
+    chime = _render(0.45, lambda t, d: (math.sin(2 * math.pi * 1046.5 * t) * 0.3 + math.sin(2 * math.pi * 1568 * t) * 0.2)
+                    * _env(t, d, 0.004, 1.5))
+    return _mix(thud, _shift(chime, 0.06))
+
+
+def _max_ammo_pickup() -> list[float]:
+    """Cartridges rattling into the magazines + a quick rising arpeggio."""
+    r = _rng("max_ammo_pickup")
+    rattle = _lowpass(_render(0.2, lambda t, d: r.uniform(-0.6, 0.6) * (0.5 + 0.5 * math.sin(t * 160)) * _env(t, d, 0.003, 1.4)), 0.45)
+    notes = [_shift(_render(0.12, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.35 * _env(t, d, 0.002, 2.0)), i * 0.06)
+             for i, f in enumerate((784.0, 1046.5, 1318.5, 1568.0))]
+    return _mix(rattle, *notes)
+
+
+def _max_ammo_expire() -> list[float]:
+    """A soft falling tone (it vanished)."""
+    return _render(0.3, lambda t, d: math.sin(2 * math.pi * (900 - 500 * t / d) * t) * 0.35 * _env(t, d, 0.01, 1.4))
+
+
+def _web_step() -> list[float]:
+    """A sticky, papery stretch."""
+    r = _rng("web_step")
+    raw = _render(0.22, lambda t, d: r.uniform(-1, 1) * math.sin(math.pi * t / d) ** 2)
+    return [x * 0.5 for x in _lowpass(_highpass(raw, 0.55), 0.4)]
+
+
+def _bomb_fuse() -> list[float]:
+    """A sizzling, sparking fuse (0.3 s)."""
+    r = _rng("bomb_fuse")
+    hiss = _highpass(_render(0.3, lambda t, d: r.uniform(-1, 1) * 0.5 * (0.6 + 0.4 * math.sin(t * 90))), 0.8)
+    tick = _render(0.3, lambda t, d: math.sin(2 * math.pi * 2200 * t) * 0.15 * (1 if (t * 20) % 1 < 0.2 else 0))
+    return _mix(hiss, tick)
+
+
+def _bomb_explosion() -> list[float]:
+    """A dirty, heavy blast with debris (darker than the player's Tech Charge)."""
+    r = _rng("bomb_explosion")
+    boom = _render(0.7, lambda t, d: math.sin(2 * math.pi * (70 * math.exp(-t * 4) + 32) * t) * _env(t, d, 0.003, 1.3))
+    noise = _lowpass(_render(0.6, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.002, 1.6)), 0.18)
+    debris = _highpass(_render(0.4, lambda t, d: r.uniform(-0.5, 0.5) * _env(t, d, 0.02, 2.2)), 0.6)
+    return _mix(boom, [x * 0.9 for x in noise], _shift([x * 0.4 for x in debris], 0.08))
+
+
 def _enemy_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     specs = {
@@ -502,6 +569,14 @@ def build_all() -> list[str]:
         "ui_click": _ui_click(),
         "pause_open": _pause_open(),
         "pause_close": _pause_close(),
+        "shield_break": _shield_break(),
+        "enemy_shot_wall": _enemy_shot_wall(),
+        "max_ammo_drop": _max_ammo_drop(),
+        "max_ammo_pickup": _max_ammo_pickup(),
+        "max_ammo_expire": _max_ammo_expire(),
+        "web_step": _web_step(),
+        "bomb_fuse": _bomb_fuse(),
+        "bomb_explosion": _bomb_explosion(),
     }
     bank.update(_enemy_sounds())
     written = []

@@ -16,6 +16,9 @@ the shot effects) and hidden creatures: a creature is drawn only while its tile'
 Slice 12: lighting (render/lighting.py): the light image (room darkness x ambient by power + light pools) replaces
 the slice 8 darkness; the Alchemy Lab's amber channels under the creatures; halos, dust and fireflies (additive)
 after the light image; the vignette last (before the dev overlays). Floors and light fixtures are in the chunks.
+Slice 13: spiders (render/rigs.SpiderRig; the Translucent Spider drawn see-through with its eyes on top), the
+Skeleton (limb rig with the held bone + its purple glow), render/hazards.py: cobwebs and Max Ammo on the floor,
+Energy Shield bubbles and pops over the creatures, enemy shots and the Max Ammo glow after the lighting, slow wisps.
 Slice 2: dev overlays (test mode) are drawn into the world view, after the world and before zoom scaling,
 through the `overlays(target, cam)` callable the scene passes in. The renderer itself knows nothing of them.
 """
@@ -31,10 +34,11 @@ from mortui.render.assets import Assets
 from mortui.render.barricades import BarricadeLook
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
+from mortui.render.hazards import HazardLook
 from mortui.render.lighting import Lighting
 from mortui.render.mapbake import MapChunks
 from mortui.render.objects import ObjectLook
-from mortui.render.rigs import CreatureRig, PlayerRig
+from mortui.render.rigs import PlayerRig, make_rig
 from mortui.systems import interact
 from mortui.world.world import World
 
@@ -52,9 +56,11 @@ class Renderer:
         self.barricades = BarricadeLook(world, assets)
         self.objects = ObjectLook(world, assets)
         self.lighting = Lighting(world)
+        self.hazards = HazardLook(world, assets)
+        self._held: list = []                          # this frame's held-bone glow points
         self.creatures_hidden = 0
         self.creature_imgs: dict[str, tuple] = {}
-        self.rigs: dict[str, CreatureRig] = {}
+        self.rigs: dict = {}
         self.standins: dict[str, tuple] = {}
         self.glows: dict[str, list] = {}
         self.creatures_drawn = 0
@@ -75,7 +81,7 @@ class Renderer:
         dead = img.copy()
         dead.fill(balance.COLOR_DUMMY_DEAD_TINT, special_flags=pygame.BLEND_RGB_MULT)
         self.creature_imgs[balance.DUMMY_LOOK] = (img, white, dead)
-        self.rigs = {key: CreatureRig(self.assets, key) for key in balance.CREATURE_RIGS if key in balance.ENEMIES}
+        self.rigs = {key: make_rig(self.assets, key) for key in balance.CREATURE_RIGS if key in balance.ENEMIES}
         self.standins = {}
         self.glows = {}
         for key, row in balance.ENEMIES.items():
@@ -132,6 +138,7 @@ class Renderer:
             self.load_creatures()
             self.barricades.load()
             self.objects.load()
+            self.hazards.load()
             self.chunks.bake()                          # props use the art (slice 11)
             self._label_cache.clear()
         else:
@@ -144,6 +151,7 @@ class Renderer:
         self.barricades.refresh(changed)
         self.objects.refresh(changed)
         self.lighting.refresh(changed)
+        self.hazards.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -176,15 +184,19 @@ class Renderer:
         self._draw_map_objects(target, cam)
         now = self.world.time
         self.effects.draw_decals(target, cam, now)
+        self.hazards.draw_floor(target, cam, now)
         self.barricades.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
+        self.hazards.draw_creature_extras(target, cam, now, self._held)
         self.barricades.draw_planks(target, cam, now)
         vis = self.world.visibility
         self.lighting.draw(target, cam, vis)
         self.lighting.draw_glows(target, cam, vis)
+        self.hazards.draw_bright(target, cam, now)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
+            self.hazards.draw_player_status(target, cam, now)
         self.effects.draw(target, cam, self.world.time)
         self.lighting.draw_vignette(target)
         if self.show_labels:
@@ -194,6 +206,7 @@ class Renderer:
         """Dying ones first (under the living), then by id. Only those on screen."""
         self.creatures_drawn = 0
         self.creatures_hidden = 0
+        self._held = []
         if not self.world.creatures:
             return
         vis = self.world.visibility
@@ -230,6 +243,8 @@ class Renderer:
                 self._standin(target, c, now, sx, sy)
                 continue
             pose = rig.pose(c, now)
+            if pose.get("held_at") is not None:
+                self._held.append(pose["held_at"])
             if pose["glow"] > 0:
                 target.fblits(blits)
                 blits = []
@@ -238,6 +253,10 @@ class Renderer:
                 target.fblits(blits)
                 blits = []
                 self._faded(target, rig.scratch, c, rig.blits, pose, sx, sy)
+            elif pose["alpha"] < 255:                   # Translucent Spider: see-through, eyes on top
+                target.fblits(blits)
+                blits = []
+                self._see_through(target, rig, c, pose, sx, sy)
             else:
                 if pop_x or pop_y:
                     px_dx, px_dy = pop_x * px, pop_y * px
@@ -298,7 +317,27 @@ class Renderer:
         scratch.fill((*balance.COLOR_CREATURE_DEAD_TINT, 255), special_flags=pygame.BLEND_RGBA_MULT)
         scratch.set_alpha(pose["alpha"])
         target.blit(scratch, (round(sx - half_w), round(sy - half_h)))
-        scratch.set_alpha(None)
+        scratch.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
+
+    def _see_through(self, target, rig, c, pose, sx, sy) -> None:
+        """Body parts into the scratch surface, blitted at pose["alpha"]; the overlay parts (eyes) at full."""
+        scratch = rig.scratch
+        scratch.fill((0, 0, 0, 0))
+        half_w, half_h = scratch.get_width() / 2, scratch.get_height() / 2
+        px = balance.TILE_PX
+
+        def local(x, y):
+            return (x - c.x) * px + half_w, (y - c.y) * px + half_h
+
+        scratch.fblits(rig.blits(c, pose, local))
+        scratch.set_alpha(pose["alpha"])
+        target.blit(scratch, (round(sx - half_w), round(sy - half_h)))
+        scratch.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
+
+        def world(x, y):
+            return (x - c.x) * px + sx, (y - c.y) * px + sy
+
+        target.fblits(rig.overlay_blits(c, pose, world))
 
     def _standin(self, target, c, now, sx, sy) -> None:
         """The labeled circle + a facing tick; glow on wind-ups, white on hits, fade when dying. Honors
@@ -325,7 +364,7 @@ class Renderer:
             scratch.fill((*balance.COLOR_CREATURE_DEAD_TINT, 255), special_flags=pygame.BLEND_RGBA_MULT)
             scratch.set_alpha(round(255 * (1 - k)))
             target.blit(scratch, top)
-            scratch.set_alpha(None)
+            scratch.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
             return
         # Visual knockback lean offset for stand-ins (rigged creatures rotate by knock_lean)
         kb = math.hypot(c.kbx, c.kby)

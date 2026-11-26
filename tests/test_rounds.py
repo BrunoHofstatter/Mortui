@@ -229,7 +229,8 @@ class FakeEnv:
         assert self.free_slots(bid) >= self.need(entry.key)
         self.next += 1
         self.c[self.next] = {"key": entry.key, "bid": bid, "status": "closet", "born": self.t,
-                             "hp": rp.scaled_hp(balance.ENEMIES[entry.key]["hp"], hp)}
+                             "hp": rp.scaled_hp(balance.ENEMIES[entry.key]["hp"], hp),
+                             "shield": entry.shield, "carrier": entry.carrier, "wave": entry.wave}
         self.spawned_at.setdefault(bid, []).append(self.t)
         self.max_alive_seen = max(self.max_alive_seen, self.alive_count())
         return self.next
@@ -245,6 +246,12 @@ class FakeEnv:
 
     def shuffle(self, items):
         return self.rng.shuffle("spawn", "wave creatures", items, key=lambda e: e.id)
+
+    def sample(self, items, k):
+        return self.rng.sample("spawn", "shield owners", items, k, key=lambda e: e.id)
+
+    def choice(self, items):
+        return self.rng.choice("spawn", "max ammo carrier", items, key=lambda e: e.id)
 
     def kill_coins(self):
         return self.coins

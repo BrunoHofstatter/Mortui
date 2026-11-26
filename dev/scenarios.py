@@ -241,8 +241,9 @@ SCENARIOS = {
     },
     "lineup": {
         "name": "Lineup",
-        "about": "Every creature key in a row on the Music Room carpet, AI off, labels on: Zombie rig + the 14 "
-                 "stand-ins with their hitbox sizes. Try 'anim windup all', 'anim dying all', 'art circle', 'art auto'.",
+        "about": "Every creature key in a row on the Music Room carpet, AI off, labels on: the built rigs (Zombie, the "
+                 "3 Spiders, Skeleton) + the stand-ins with their hitbox sizes. Try 'anim windup all', 'anim dying all', "
+                 "'art circle', 'art auto'.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
@@ -292,6 +293,115 @@ SCENARIOS = {
             "perf on",
             "perf log on",
         ],
+    },
+    "spiders": {
+        "name": "Spiders",
+        "about": "Slice 13: 3 Spiders, 3 Web Spiders and 2 Translucent Spiders come at you in the Music Room (god on). "
+                 "Faster than your walk, slower than your sprint. Web Spiders leave frost-white cobwebs that slow ONLY you "
+                 "(35%, frost wisps at your feet; 'panel player' shows the slow); Translucent Spiders are see-through "
+                 "with their eyes fully visible and flash solid when hit. Try 'webs', 'overlay hitboxes', 'power on'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "spawn spider 3 at=ring:9",
+            "spawn web_spider 3 at=ring:11",
+            "spawn translucent_spider 2 at=ring:13",
+        ],
+        "overlays": ["hitboxes"],
+    },
+    "skeletons": {
+        "name": "Skeletons",
+        "about": "Slice 13: 3 Skeletons around you in the Music Room (god on). They walk until you are within 8 tiles AND "
+                 "in line of sight (the 'ai' overlay draws it: green clear, red blocked), stand, wind up (glowing "
+                 "purple bone) and throw at where you are. Strafe sideways and the bones miss; stand still or run "
+                 "straight at them and they hit. Hide behind the piano (O) and they walk round it.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "spawn skeleton 3 at=ring:12",
+        ],
+        "overlays": ["ai"],
+    },
+    "skeleton_strafe": {
+        "name": "Skeleton strafe",
+        "about": "Automation check: one Skeleton 9 tiles east, you walk north-south across its line the whole time "
+                 "(walk 0 1 / 0 -1 every 1.2 s): its bones miss ('projectile ... falls' / 'hits a wall' in the log); "
+                 "at 8 s you stop and the next bone hits (hp drops, god keeps you alive).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 270 110",
+            "spawn skeleton at=280,110",
+            "walk 0 1",
+            "after 1.2 walk 0 -1",
+            "after 2.4 walk 0 1",
+            "after 3.6 walk 0 -1",
+            "after 4.8 walk 0 1",
+            "after 6.0 walk 0 -1",
+            "after 7.2 walk 0 1",
+            "after 8 walk stop",
+        ],
+        "overlays": ["ai", "hitboxes"],
+    },
+    "shield_matrix": {
+        "name": "Shield matrix (Pistol part)",
+        "about": "Slice 13: AI off. A shielded Zombie in front of a normal one (east) and a shielded Tank in front of a "
+                 "normal Tank (north-east); the Pistol fires at each line. The first bullet on a shield is absorbed "
+                 "whole: 0 damage, 0 coins, no knockback, the cyan bubble cracks and pops ('Energy Shield absorbs' in "
+                 "the log); the next ones hurt and pay as usual. At 9 s the AI wakes: knife a shielded Zombie in its "
+                 "wind-up and the first stab does NOT cancel it. Shotgun, Sniper, Tech Charge and Wrath parts join "
+                 "with their weapons.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "ai off",
+            "panel player off",
+            "panel weapons on",
+            "tp 268 110",
+            "spawn zombie shield at=275,110",
+            "spawn zombie at=279,110",
+            "spawn tank shield at=275,104.4",
+            "spawn tank at=281,99.6",
+            "spawn zombie 2 shield at=262,116",
+            "aim 290 110",
+            "after 0.5 trigger on",
+            "after 2.2 trigger off",
+            "after 2.6 aim 293 90",
+            "after 3 trigger on",
+            "after 8.5 trigger off",
+            "after 9 ai on",
+        ],
+        "overlays": ["shots", "ai"],
+    },
+    "max_ammo": {
+        "name": "Max Ammo",
+        "about": "Slice 13: a Max Ammo carrier Zombie inside the east closet #15; you stand at its planks with the Knife "
+                 "(spam) and an almost empty Pistol. Killed inside, its Max Ammo lands on the ROOM side in front of the "
+                 "barricade ('Max Ammo!' + minimap icon); walk onto it and every gun is full. A second carrier "
+                 "(Skeleton, AI off) out on the carpet dies at 5 s: that box stays 30 s, blinking the last 5.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 304 110",
+            "ammo 1 reserve=4",
+            "panel weapons on",
+            "spawn zombie maxammo at=closet:#15",
+            "spawn skeleton maxammo at=284,104",
+            "select q",
+            "trigger spam",
+            "after 3 trigger off",
+            "after 3.2 select 1",
+            "after 5 kill skeleton",
+        ],
+        "overlays": ["hitboxes"],
     },
     "barricade": {
         "name": "Barricade",

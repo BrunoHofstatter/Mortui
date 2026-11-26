@@ -59,7 +59,13 @@ def hit_line(hit: Hit, defense: float, hp_before: float, hp_after: float, note: 
 # ==================================================================================================
 # The shared "shot hits creature" function (doc 05 §2). EVERY weapon calls it: hitscan rays, melee
 # swings, later projectiles, explosions and damage over time. Coins, knockback and the log line behave the
-# same everywhere. (Energy Shields hook in here in slice 13, stuns / slows with their upgrades.)
+# same everywhere. Slice 13: the Energy Shield (doc 03 §3, doc 05 §2) lives here too:
+#   - a shielded creature's next hit is absorbed WHOLE: 0 damage (even infinite), 0 coins, no knockback, no
+#     wind-up cancel; the shield breaks. The hit still counts as a hit (a piercing shot keeps going and the
+#     shield counts toward its pierce cap: hitscan.trace already counts it);
+#   - the Shotgun rule: a hit marked `blast` (one trigger pull's pellets share the shot id) that breaks a shield
+#     makes the creature absorb every other pellet of that same blast too (the hook; the Shotgun is slice 15).
+# (Stuns / slows join with their upgrades.)
 # ==================================================================================================
 @dataclass
 class CreatureHit:
@@ -71,6 +77,7 @@ class CreatureHit:
     direction: tuple[float, float] | None = None   # unit push direction (None = no push)
     interrupts: bool = False                    # cancels the creature's wind-up (knife, hammer)
     shot: int = 0                               # which shot / swing it came from (lane, `shots` overlay)
+    blast: bool = False                         # Shotgun pellets: a shield breaking on one absorbs the whole blast
 
 
 @dataclass
@@ -82,6 +89,15 @@ class HitResult:
     hp_before: float
     hp_after: float
     killed: bool
+    absorbed: bool = False                      # an Energy Shield took it (0 damage, 0 coins)
+
+
+def shield_absorbs(creature, hit: CreatureHit) -> bool:
+    """Does the Energy Shield take this hit? Its own break, or another pellet of the blast that broke it."""
+    if getattr(creature, "shield", False):
+        return True
+    broke = getattr(creature, "shield_blast", None)
+    return hit.blast and broke is not None and broke == (hit.source, hit.shot)
 
 
 def knockback_speed(tiles: float, kb_resist: float) -> float:
@@ -102,6 +118,8 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     from mortui.systems import economy
     if not can_hit(creature, hit):
         return None
+    if shield_absorbs(creature, hit):
+        return _absorb(world, creature, hit)
     before = creature.hp
     removed, coins = economy.hit_coins(before, hit.damage, creature.coin_mult)
     creature.hp = before - hit.damage
@@ -128,6 +146,27 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
         world.emit("kill", f"{name} killed by {hit.source}", target=creature.id, weapon=hit.source,
                    look=creature.look, family=creature.family, x=creature.x, y=creature.y)
     return HitResult(creature.id, hit.damage, removed, coins, before, creature.hp, killed)
+
+
+def _absorb(world, creature, hit: CreatureHit) -> HitResult:
+    """The Energy Shield takes the hit: nothing gets through (damage, coins, push, interrupt)."""
+    broke_now = bool(getattr(creature, "shield", False))
+    if broke_now:
+        creature.shield = False
+        creature.shield_broken_at = world.time
+        creature.shield_blast = (hit.source, hit.shot) if hit.blast else None
+    creature.last_hit_time = world.time
+    creature.last_hit_by = hit.source
+    name = creature.name
+    text = (f"{hit.source} -> {name}: Energy Shield absorbs {_hp(hit.damage)} dmg, 0 coins"
+            + (" (shield breaks)" if broke_now else " (same blast)"))
+    world.emit("hit", text, target=creature.id, weapon=hit.source, damage=0.0, removed=0.0, coins=0.0, killed=False,
+               shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y, look=creature.look, family=creature.family,
+               dx=0.0, dy=0.0, shield=True)
+    if broke_now:
+        world.emit("creature", f"{name} Energy Shield broken by {hit.source}", what="shield_break", target=creature.id,
+                   key=creature.key, x=creature.x, y=creature.y, r=creature.hitbox)
+    return HitResult(creature.id, hit.damage, 0.0, 0.0, creature.hp, creature.hp, False, absorbed=True)
 
 
 def _hp(v: float) -> str:

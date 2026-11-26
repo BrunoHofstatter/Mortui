@@ -291,7 +291,8 @@ def spawn_point(world, b: Barricade, key: str) -> tuple[float, float]:
     return b.point(min(along, b.width - 0.5), -2.0)
 
 
-def spawn_in_closet(world, key: str, bid: int, origin: str = "dev", tier: tuple[float, float] | None = None):
+def spawn_in_closet(world, key: str, bid: int, origin: str = "dev", tier: tuple[float, float] | None = None,
+                    shield: bool = False, max_ammo: bool = False):
     """A creature inside barricade `bid` (`tier` = the round's hidden (hp, dmg) scaling). Raises ValueError
     (unknown barricade, closet full)."""
     from mortui.creatures import registry
@@ -306,7 +307,8 @@ def spawn_in_closet(world, key: str, bid: int, origin: str = "dev", tier: tuple[
     x, y = spawn_point(world, b, key)
     r = balance.ENEMIES[key]["hitbox"] / 2
     spot = physics.nearest_free(world.map.exit_blocker(bid), x, y, r, 2) or (x, y)
-    return registry.spawn(world, key, spot[0], spot[1], origin=origin, barricade=bid, tier=tier)
+    return registry.spawn(world, key, spot[0], spot[1], origin=origin, barricade=bid, tier=tier, shield=shield,
+                          max_ammo=max_ammo)
 
 
 def front_point(b: Barricade, key: str) -> tuple[float, float]:

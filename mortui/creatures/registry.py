@@ -17,13 +17,16 @@ from __future__ import annotations
 import math
 
 import balance
-from mortui.creatures.base import ANIM_STATES, Creature
+from mortui.creatures.base import ANIM_STATES, Creature, carrier_ok, shield_ok
+from mortui.creatures.skeleton import Skeleton
+from mortui.creatures.spider import Spider, TranslucentSpider, WebSpider
 from mortui.creatures.standin import StandIn
 from mortui.creatures.zombie import Zombie
 from mortui.systems import barricades
 from mortui.world import physics
 
-CLASSES: dict[str, type[Creature]] = {"zombie": Zombie}
+CLASSES: dict[str, type[Creature]] = {"zombie": Zombie, "spider": Spider, "web_spider": WebSpider,
+                                      "translucent_spider": TranslucentSpider, "skeleton": Skeleton}
 _GOLDEN = 2.399963                         # radians between spiral points (no randomness needed)
 
 
@@ -46,7 +49,7 @@ def create(world, key: str, x: float, y: float, origin: str = "dev") -> Creature
 
 
 def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: int | None = None,
-          tier: tuple[float, float] | None = None) -> Creature:
+          tier: tuple[float, float] | None = None, shield: bool = False, max_ammo: bool = False) -> Creature:
     """One creature at (x, y) tiles or the nearest free spot. A spot on a closet tile (or `barricade` given:
     the caller picked the spot inside) puts it INSIDE that barricade, if its closet has room. `tier` = the
     round's hidden scaling (hp, dmg multipliers, doc 04 §4); None = round 1 Easy (x1). Raises ValueError
@@ -67,9 +70,15 @@ def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: i
     b = world.barricades.get(barricade) if barricade is not None else None
     if b is not None and barricades.free_slots(world, b) < barricades.need_of(key):
         raise ValueError(f"closet #{b.id} is full ({barricades.slots_used(world, b)}/{b.slots()} slots)")
+    if shield and not shield_ok(key):
+        raise ValueError(f"{key} can't carry an Energy Shield (doc 03 §3: never {', '.join(balance.SHIELD_NEVER)})")
+    if max_ammo and not carrier_ok(key):
+        raise ValueError(f"{key} can't carry the Max Ammo (doc 04 §7: never {', '.join(balance.MAX_AMMO_NEVER)})")
     c = create(world, key, spot[0], spot[1], origin)
     if tier is not None:
         c.set_tier(*tier)
+    c.shield = bool(shield)
+    c.max_ammo = bool(max_ammo)
     p = world.player
     if p is not None:
         c.facing = math.atan2(p.y - c.y, p.x - c.x)
@@ -79,8 +88,10 @@ def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: i
         barricades.attach(world, b, c)
         c.facing = math.atan2(b.out[1], b.out[0])
         inside = f" inside barricade #{b.id} ({barricades.slots_used(world, b)}/{b.slots()} slots)"
-    world.emit("spawn", f"{c.name} ({behavior(key)}) at {c.x:.2f},{c.y:.2f}{inside}, hp {c.max_hp:g}, from {origin}",
-               target=c.id, look=c.look, key=key, barricade=c.barricade)
+    extras = "".join((", Energy Shield" if c.shield else "", ", carries Max Ammo" if c.max_ammo else ""))
+    world.emit("spawn", f"{c.name} ({behavior(key)}) at {c.x:.2f},{c.y:.2f}{inside}, hp {c.max_hp:g}{extras}, "
+                        f"from {origin}", target=c.id, look=c.look, key=key, barricade=c.barricade,
+               shield=c.shield, max_ammo=c.max_ammo)
     return c
 
 
@@ -118,6 +129,21 @@ def set_ai(world, on: bool) -> None:
 
 
 # ---- commands (doc 13 §13.4) ---------------------------------------------------------------------
+def parse_spawn_extra(text: str) -> tuple[int, bool, bool]:
+    """`spawn <key> [n] [shield] [maxammo]` words after the key -> (n, shield, max_ammo). Raises ValueError."""
+    n, shield, max_ammo, seen_n = 1, False, False, False
+    for word in text.lower().split():
+        if word.isdigit() and not seen_n:
+            n, seen_n = int(word), True
+        elif word == "shield":
+            shield = True
+        elif word in ("maxammo", "max_ammo"):
+            max_ammo = True
+        else:
+            raise ValueError(f"unknown word {word!r}: expected a count, 'shield' or 'maxammo'")
+    return n, shield, max_ammo
+
+
 def parse_at(text: str) -> tuple:
     """`at=` value -> ("cursor",) | ("ring", r) | ("xy", x, y). Raises ValueError with the reason."""
     t = text.strip().lower()
@@ -157,8 +183,14 @@ def _at_problem(text: str) -> str | None:
 def register_commands(reg) -> None:
     from mortui.core.commands import CHOICE, INT, ONOFF, REST, Arg, CommandError, did_you_mean
 
-    def spawn_(ctx, key, n=1, at="cursor"):
+    def spawn_(ctx, key, w1=None, w2=None, w3=None, at="cursor"):
         world = ctx.require_world()
+        n, shield, max_ammo = parse_spawn_extra(" ".join(w for w in (w1, w2, w3) if w))
+        if shield and not shield_ok(key):
+            raise CommandError(f"{key} can't carry an Energy Shield (never: {', '.join(balance.SHIELD_NEVER)}).")
+        if max_ammo and not carrier_ok(key):
+            raise CommandError(f"{key} can't carry the Max Ammo (never: {', '.join(balance.MAX_AMMO_NEVER)}).")
+        flags = {"shield": shield, "max_ammo": max_ammo}
         how = parse_at(at)
         p = world.player
         if how[0] == "cursor":
@@ -174,7 +206,7 @@ def register_commands(reg) -> None:
                 made, problems = [], []
                 for _ in range(n):
                     try:
-                        made.append(barricades.spawn_in_closet(world, key, b.id, origin="spawn command"))
+                        made.append(barricades.spawn_in_closet(world, key, b.id, origin="spawn command", **flags))
                     except ValueError as e:
                         problems.append(str(e))
                 if not made:
@@ -192,7 +224,7 @@ def register_commands(reg) -> None:
         made, problems = [], []
         for sx, sy in spots:
             try:
-                made.append(spawn(world, key, sx, sy, origin="spawn command"))
+                made.append(spawn(world, key, sx, sy, origin="spawn command", **flags))
             except ValueError as e:
                 problems.append(str(e))
         if not made:
@@ -260,13 +292,21 @@ def register_commands(reg) -> None:
     def count_ok(v):
         return None if 1 <= v <= balance.CREATURE_MAX else f"must be 1 to {balance.CREATURE_MAX}"
 
-    reg.add("spawn", spawn_, args=[Arg("key", CHOICE, choices=lambda ctx: keys(), what="creature"),
-                                   Arg("n", INT, optional=True, default=1, check=count_ok)],
+    def extra_ok(v):
+        try:
+            n, _s, _m = parse_spawn_extra(v)
+        except ValueError as e:
+            return str(e)
+        return count_ok(n)
+
+    words = [Arg(f"w{i}", "str", optional=True, check=extra_ok, what="word",
+                 help="n (a count), shield, maxammo: in any order") for i in (1, 2, 3)]
+    reg.add("spawn", spawn_, args=[Arg("key", CHOICE, choices=lambda ctx: keys(), what="creature")] + words,
             options=[Arg("at", "str", default="cursor", check=_at_problem,
                          help="cursor (default), ring:<r> around the player, closet:#id (inside a barricade), "
                               "front:#id (in front of it), or x,y in tiles")],
-            help="spawn creatures (keys without their own behavior yet are stand-ins)",
-            example="spawn zombie 10 at=ring:8")
+            help="spawn creatures, optionally with an Energy Shield / carrying the Max Ammo (stand-ins: unbuilt keys)",
+            example="spawn zombie 3 shield at=ring:8")
     def what_ok(v):
         w = v.strip().lstrip("#")
         if w.isdigit() or w in balance.ENEMIES:

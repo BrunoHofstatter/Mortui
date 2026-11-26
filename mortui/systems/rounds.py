@@ -10,6 +10,7 @@ simulation uses a fake one), so the same rules run in the game, in scenarios and
     env.statuses()                  {creature id: "closet" | "alive" | "dead"} (a missing id = dead)
     env.alive_count()               normal creatures alive, closets included
     env.draw(pool, weight_fn), env.shuffle(items)    the `spawn` rng stream (sorted by stable id first)
+    env.sample(items, k), env.choice(items)          the same stream: shield owners, the Max Ammo carrier
     env.kill_coins()                hit income so far (the round summary)
     env.kill_all()                  `endround`: every creature, closets too, no coins
     env.emit(kind, text, **data)
@@ -37,7 +38,7 @@ STATUSES = ("planned", "queued", "held", "closet", "alive", "dead", "skipped")
 
 class Entry:
     """One planned creature of the round."""
-    __slots__ = ("id", "key", "wave", "status", "barricade", "creature", "since", "why")
+    __slots__ = ("id", "key", "wave", "status", "barricade", "creature", "since", "why", "shield", "carrier")
 
     def __init__(self, eid: int, key: str, wave: int):
         self.id = eid
@@ -48,10 +49,13 @@ class Entry:
         self.creature: int | None = None
         self.since = 0.0                     # director clock of the last status change
         self.why = ""                        # what it waits for ("closet full", "interval")
+        self.shield = False                  # gets an Energy Shield when it spawns (doc 04 §6)
+        self.carrier = False                 # carries the round's Max Ammo (doc 04 §7)
 
     @property
     def label(self) -> str:
-        return f"w{self.wave + 1}.{self.id} {self.key}"
+        marks = ("+shield" if self.shield else "") + ("+ammo" if self.carrier else "")
+        return f"w{self.wave + 1}.{self.id} {self.key}" + (f" {marks}" if marks else "")
 
 
 class Director:
@@ -127,7 +131,7 @@ class Director:
 
     # ---- plain functions (commands, scenarios, normal play) --------------------------------------
     def start_round(self, env, n: int, delay: float | None = None, phase: str | None = None) -> None:
-        """Round n through the real round start: tier, wave plan, (shields, Max Ammo carrier: later), then the
+        """Round n through the real round start: tier, wave plan, shield owners, Max Ammo carrier, then the
         grace (first round of the match) or the break timer. Queued / held creatures of the old round are
         dropped; creatures already out stay (a new round waits for them)."""
         if n not in balance.ROUNDS:
@@ -159,6 +163,12 @@ class Director:
                     self.entries.append(e)
                     wave.append(e)
             self.waves.append(wave)
+        owners = rp.pick_shields(self.entries, row["shield_count"][self.difficulty], balance.SHIELD_NEVER, env.sample)
+        for e in owners:
+            e.shield = True
+        carrier = rp.pick_carrier(self.waves, balance.MAX_AMMO_NEVER, env.choice) if row["max_ammo"] else None
+        if carrier is not None:
+            carrier.carrier = True
         self.next_wave = 0
         self.wave_started = None
         self.early_at = None
@@ -177,11 +187,14 @@ class Director:
         if row.get("boss"):
             notes.append(f"stand-in boss: {row['boss']} isn't built, its round plays {len(self.waves)} normal waves "
                          f"every {self.interval:g} s" + (" and clearing it wins" if row["boss"] == rp.BLOB else ""))
-        sc = row["shield_count"][self.difficulty]
-        if sc:
-            notes.append(f"{sc} Energy Shield(s): later (slice 13)")
-        if row["max_ammo"]:
-            notes.append("Max Ammo carrier: later (slice 13)")
+        if owners:
+            env.emit("round", f"round {n}: {len(owners)} Energy Shield(s) on " + ", ".join(e.label for e in owners),
+                     what="shields", round=n, entries=[e.id for e in owners])
+        if carrier is not None:
+            env.emit("round", f"round {n}: Max Ammo carried by {carrier.label}", what="carrier", round=n,
+                     entry=carrier.id)
+        elif row["max_ammo"]:
+            env.emit("error", f"round {n}: max_ammo but no creature can carry it (load check missed it)")
         if any(e.key in ("bat", "zigzag_bat") for e in self.entries):
             notes.append("bat packs: later (slice 14), bats are dealt one by one")
         for note in notes:

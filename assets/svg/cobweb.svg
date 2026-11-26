@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+  <!-- A frost-white cobweb patch on the floor, slightly see-through (doc 12 B5). -->
+  <g fill="none" stroke="#e8f0f8" stroke-linecap="round">
+    <path d="M40 2 L40 78 M2 40 L78 40 M13 13 L67 67 M67 13 L13 67" stroke-width="1.6"/>
+    <circle cx="40" cy="40" r="10" stroke-width="1.4"/>
+    <circle cx="40" cy="40" r="21" stroke-width="1.3"/>
+    <circle cx="40" cy="40" r="32" stroke-width="1.2"/>
+  </g>
+  <circle cx="40" cy="40" r="37" fill="#e8f0f8" opacity="0.12"/>
+</svg>

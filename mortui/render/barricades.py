@@ -132,7 +132,7 @@ class BarricadeLook:
                 img.set_alpha(alpha)
             target.blit(img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2))
             if alpha < 255:
-                img.set_alpha(None)
+                img.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
 
     def draw_planks(self, target: pygame.Surface, cam, now: float) -> None:
         """The boards on every plank row on screen (over the creatures inside), stubs where they fell, the

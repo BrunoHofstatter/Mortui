@@ -203,8 +203,18 @@ def required_looks() -> list[str]:
     looks = [f"{look}_body", f"{look}_head", f"{look}_arm", balance.DUMMY_LOOK]
     for key in balance.WEAPONS:
         looks.extend((f"{key}_held", f"{key}_icon"))
-    for key in balance.CREATURE_RIGS:
-        looks.extend(f"{key}_{part}" for part in ("body", "head", "arm"))
+    for key, rig in balance.CREATURE_RIGS.items():
+        art = rig.get("art", key)
+        if rig.get("rig") == "spider":
+            looks.extend(f"{art}_{part}" for part in ("abdomen", "head", "eyes", "leg"))
+            if rig.get("overlay"):
+                looks.append(rig["overlay"])
+        else:
+            looks.extend(f"{art}_{part}" for part in ("body", "head", "arm"))
+            if rig.get("held"):
+                looks.append(rig["held"][0])
+    looks.extend(balance.ENEMY_SHOT_LOOK.values())
+    looks.extend((balance.MAX_AMMO_LOOK, "cobweb"))
     looks.extend(("plank_intact", "plank_cracking", "plank_fallen"))
     looks.extend(("door_half", "gate_half", "armor_stand"))
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))

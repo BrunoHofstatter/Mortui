@@ -27,8 +27,14 @@ walks to its opening, `break`s planks (state), walks out through the empty plank
 (MapState.exit_blocker) and never attacks the player from inside. Fully out = a normal creature for good.
 `in_closet` (center behind the plank row) keeps guns off it; melee reaches in.
 
+Slice 13: the Energy Shield modifier (`shield`: the next hit is absorbed whole, systems/combat.py) and the Max
+Ammo carrier (`max_ammo`: it drops Max Ammo where it dies, systems/pickups.py), both set at spawn (the round's
+picks, or `spawn ... shield maxammo`). `ranged` creatures (creatures/skeleton.py) need a clear SHOT line instead of
+a melee line and fire a projectile instead of striking.
+
 Every creature has: id, key, name, look, state, state_time, facing, position, hitbox, hp, max_hp,
-coin_mult, kb_resist, in_closet, barricade, dead, on_hit, push, interrupt, die, update, debug_info.
+coin_mult, kb_resist, in_closet, barricade, dead, shield, max_ammo, on_hit, push, interrupt, die, update,
+debug_info.
 """
 
 from __future__ import annotations
@@ -46,8 +52,20 @@ STATES = ("idle", "walk", "windup", "attack", "break", "dying")
 ANIM_STATES = ("idle", "walk", "windup", "attack", "break", "hurt", "knocked", "dying")   # `anim` (art checks)
 
 
+def shield_ok(key: str) -> bool:
+    """Can this creature carry an Energy Shield? (doc 03 §3: never 1-tile creatures, Babies, bosses)"""
+    return key in balance.ENEMIES and key not in balance.SHIELD_NEVER
+
+
+def carrier_ok(key: str) -> bool:
+    """Can this creature carry the Max Ammo? (doc 04 §7: never Bats or Bombers; dropped Babies / bosses aren't
+    planned round creatures)"""
+    return key in balance.ENEMIES and key not in balance.MAX_AMMO_NEVER
+
+
 class Creature:
     family = "standin"                       # zombie, spider... (a stand-in until its slice)
+    ranged = False                           # shoots (Skeleton) instead of striking
 
     def __init__(self, cid: int, key: str, x: float, y: float, origin: str = "dev"):
         self.id = cid
@@ -86,6 +104,10 @@ class Creature:
         self.stride = 0.0                    # tiles walked (rig step cycle)
         self.attacks = self.landed = self.missed = 0
         self.anim: str | None = None         # `anim <state>`: forced look (art checks); logic unaffected
+        self.shield = False                  # Energy Shield: absorbs the next hit whole (slice 13)
+        self.shield_broken_at: float | None = None
+        self.shield_blast: tuple | None = None    # (weapon, shot) of the Shotgun blast that broke it
+        self.max_ammo = False                # carries the round's Max Ammo (drops it where it dies)
         self._fresh = False                  # the state was set during this step
         self._dt = 0.0
 
@@ -171,13 +193,22 @@ class Creature:
                               f"{'-' if self.window is None else ','.join(str(i + 1) for i in self.window)}, "
                               f"hitting {'-' if self.break_slot is None else self.break_slot + 1}, "
                               f"{self.planks_broken} broken"),
-                "statuses · shield": "- · -"}
+                "statuses · shield": f"- · {self.shield_text(now)}",
+                "carrier": "Max Ammo" if self.max_ammo else "-"}
         if now is not None:
             info["windup left"] = f"{self.windup_left(now):.2f} s"
             info["cooldown left"] = f"{max(0.0, self.cooldown_until - now):.2f} s"
         if self.dead:
             info["dead"] = f"by {self.death_cause}"
         return info
+
+    def shield_text(self, now: float | None = None) -> str:
+        if self.shield:
+            return "Energy Shield"
+        if self.shield_broken_at is not None:
+            ago = "" if now is None else f" {now - self.shield_broken_at:.1f} s ago"
+            return f"broken{ago}"
+        return "-"
 
     def set_tier(self, hp_mult: float, dmg_mult: float) -> None:
         """The round's hidden scaling (doc 04 §4): max HP = round(base x hp), every hit x dmg. Keeps the HP
@@ -220,6 +251,10 @@ class Creature:
         self.death_cause = cause
         self.vx = self.vy = 0.0
         self.windup_start = None
+        if self.max_ammo:                    # doc 04 §7: where it dies (inside a barricade: room side)
+            from mortui.systems import pickups
+            self.max_ammo = False
+            pickups.drop_max_ammo(world, self.x, self.y, self.name, self.barricade)
         if self.barricade is not None:
             bar.detach(world, self)
         self._set_state("dying")

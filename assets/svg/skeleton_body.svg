@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="125" viewBox="0 0 60 125">
+  <!-- Skeleton from above (doc 12 B3): thin separated bones, spine, ribs and vertebrae. Facing right (+x). -->
+  <g stroke="#1b1216" stroke-linecap="round" fill="none">
+    <path d="M30 6 L30 119" stroke-width="9"/>
+    <path d="M44 14 C30 30 30 95 44 111" stroke-width="7"/>
+    <path d="M18 18 C34 40 34 85 18 107" stroke-width="7"/>
+  </g>
+  <g stroke="#dcd2bc" stroke-linecap="round" fill="none">
+    <path d="M30 6 L30 119" stroke-width="5"/>
+    <path d="M44 14 C30 30 30 95 44 111" stroke-width="3.5"/>
+    <path d="M18 18 C34 40 34 85 18 107" stroke-width="3.5"/>
+  </g>
+  <g fill="#dcd2bc" stroke="#1b1216" stroke-width="1.5">
+    <rect x="25" y="26" width="10" height="7" rx="2"/>
+    <rect x="25" y="48" width="10" height="7" rx="2"/>
+    <rect x="25" y="70" width="10" height="7" rx="2"/>
+    <rect x="25" y="92" width="10" height="7" rx="2"/>
+  </g>
+</svg>

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import balance
 from mortui.core.commands import AMOUNT, CHOICE, FLOAT, ONOFF, REST, Arg, CommandError, did_you_mean
-from mortui.systems import combat
+from mortui.systems import combat, status
 from mortui.systems.combat import Hit
 from mortui.world import physics
 
@@ -71,6 +71,8 @@ class Player:
         self.forced_aim: tuple[float, float] | None = None          # `aim`
         self.forced_use: bool | None = None                          # `use on|off` (hold E)
         self.tour: dict | None = None           # `tour`: teleport through rooms (perf_fullmap)
+        self.slows: dict[str, tuple[float, float]] = {}     # source -> (amount, until): systems/status.py
+        self.on_web = False                     # standing on a cobweb this step (slice 13)
 
     # ---- what other systems read -----------------------------------------------------------------
     @property
@@ -213,7 +215,8 @@ def update(world, p: Player, dt: float) -> None:
     sprinting = sprint and moving                       # sprint only counts while moving
     p.sprinting = sprinting
     mults = speed_multipliers(p)
-    top = balance.PLAYER_SPEED * (mults["sprint"] if sprinting else mults["walk"])
+    slow, _src = status.slow_of(p, now)                 # strongest slow only (doc 05 §2)
+    top = balance.PLAYER_SPEED * (mults["sprint"] if sprinting else mults["walk"]) * (1.0 - slow)
     if moving:
         tx, ty = mx / length * top, my / length * top     # diagonals normalized
         rate = top / balance.PLAYER_ACCEL_TIME
