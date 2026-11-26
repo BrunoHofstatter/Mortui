@@ -43,8 +43,8 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import (armor, barricades, chest, clue, doors, economy, interact, perks, pickups, power, rounds,
-                            sidepanel, spawner, status)
+from mortui.systems import (armor, barricades, chest, clue, doors, economy, interact, machines, perks, pickups, power,
+                            rounds, sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
@@ -69,6 +69,7 @@ class World:
         self.creatures: list = []               # every creature (sorted by id: spawn order)
         self.projectiles: list = []             # enemy shots in the air (weapons/projectiles.py)
         self.webs: list = []                    # cobweb patches (systems/status.py), oldest first
+        self.dots: dict = {}                    # damage over time on creatures: id -> status.Dots (slice 21)
         self.pickups: list = []                 # Max Ammo on the floor (systems/pickups.py)
         self.ai_on = True                       # `ai off`: creatures stand still
         self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
@@ -89,6 +90,7 @@ class World:
         self.perk_stations = perks.stations(mapstate)    # perk station objects by id (slice 20)
         self.perks = perks.PerkState()             # the Golden Bullets bag (the player's perks: player.perks)
         self.panel = sidepanel.SidePanel()          # the open non-pausing side panel (closed: kind None)
+        self.upgrade_machines = machines.machine_objs(mapstate)    # the Upgrade Machine (Kitchen) by id (slice 21)
         self.chests = chest.chests(mapstate)     # lucky chest objects by id (slice 17)
         self.chest = chest.create(self)          # the active one (`setup` stream), its roll and menu
         self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
@@ -152,6 +154,7 @@ class World:
         for c in list(self.creatures):
             c.update(self, dt)
         projectiles.update(self, dt)
+        status.update_dots(self)                 # bleed / burn ticks (coins like any hit)
         self.perf["ai_ms"] += (time.perf_counter() - t0) * 1000.0
         pickups.update(self, dt)
         chest.update(self)
@@ -190,6 +193,7 @@ class World:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
                 "map revision": self.map.revision, "creatures": len(self.creatures),
                 "enemy shots": len(self.projectiles), "webs": len(self.webs), "pickups": len(self.pickups),
+                "dots": len(self.dots),
                 "chest": f"#{self.chest.active} {self.chest.phase} uses {self.chest.uses}",
                 "power": f"{'on' if self.power.on else 'off'} · switch #{self.power.switch} · {self.power.phase}",
                 "clue": f"{self.clue.clue_id or '-'} · {self.clue.branch or '-'} · "

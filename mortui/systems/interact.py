@@ -16,16 +16,17 @@ E shows "The lucky chest is in the [Room]." Slice 18: the power switch (power of
 Slice 19: a revealed clue note in range: E picks it up.
 Slice 20: perk stations. E (press) opens the station's side panel (systems/sidepanel.py); without power it refuses
 "Needs power". While a side panel is open E belongs to it: a press confirms (buys / replaces) instead of using the
-closest target, the hold-E repair waits, and the prompt is the panel's station. Later slices add machines.
+closest target, the hold-E repair waits, and the prompt is the panel's station.
+Slice 21: the Upgrade Machine (systems/machines.py): E opens its side panel; without power "Needs power".
 """
 
 from __future__ import annotations
 
 import balance
-from mortui.systems import armor, barricades, chest, clue, doors, economy, perks, power, sidepanel
+from mortui.systems import armor, barricades, chest, clue, doors, economy, machines, perks, power, sidepanel
 
 _ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5, "power": 6, "clue": 7,
-          "perk": 8}
+          "perk": 8, "upgrade": 9}
 
 
 class State:
@@ -90,6 +91,10 @@ def candidates(world, p) -> list[tuple]:
         d = perks.distance(obj, p.x, p.y)
         if d <= reach:
             out.append((d, _ORDER["perk"], "perk", sid))
+    for mid, obj in world.upgrade_machines.items():
+        d = machines.distance(obj, p.x, p.y)
+        if d <= reach:
+            out.append((d, _ORDER["upgrade"], "upgrade", mid))
     out.sort()
     return out
 
@@ -147,6 +152,11 @@ def update(world, p) -> None:
             refuse(world, "needs_power")
         else:
             sidepanel.open(world, "perk", oid)
+    elif kind == "upgrade":
+        if not world.power.on:
+            refuse(world, "needs_power")
+        else:
+            sidepanel.open(world, "upgrade", oid)
 
 
 def press_f(world, p) -> bool:
@@ -165,6 +175,8 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
     sp = world.panel
     if sp.open and sp.kind == "perk" and p is not None:
         return perks.prompt_for(world, p, sp.station)
+    if sp.open and sp.kind == "upgrade" and p is not None:
+        return machines.prompt_for(world, p, sp.station)
     t = target(world, p)
     if t is None:
         return None
@@ -188,6 +200,8 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
         return "clue", "prompt", {}
     if kind == "perk":
         return perks.prompt_for(world, p, oid)
+    if kind == "upgrade":
+        return machines.prompt_for(world, p, oid)
     obj = world.armor_stations[oid]
     piece, tier = obj.props["piece"], obj.props["tier"]
     if armor.owns_better(p, piece, tier):

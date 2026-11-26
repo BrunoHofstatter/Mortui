@@ -1,0 +1,174 @@
+"""Machine looks and the upgrade-related effects (doc 12 B5, B7; doc 05 §2). Reads the world and events; never
+changes anything.
+
+- Upgrade Machine: a cast-iron kitchen forge (SVG upgrade_machine) drawn before the lighting (it sits in the Kitchen's
+  light). Power on: its 3 burners glow (additive, after the lighting, a slow flicker) and the gauge needle stands up;
+  power off: dark burners, the needle down. Buying an upgrade throws sparks from the stove top.
+- Status looks: stunned creatures get stars circling their head; bleeding creatures drip dark drops (no bright red,
+  doc 12 B7). The Knife U3 stab: a short white thrust line along the aim.
+Every image is made at load, never during play; lifetimes run on game time.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+
+import pygame
+
+import balance
+from mortui.render.perks import _additive_glow
+
+_GOLDEN = 2.399963
+
+
+class MachineLook:
+    NAMES = ("TILE_PX", "SVG_SCALE", "UPGRADE_MACHINE_SIZE", "UPGRADE_BURNER_GLOW", "UPGRADE_SPARKS")
+
+    def __init__(self, world, assets):
+        self.world = world
+        self.assets = assets
+        self.sparks: deque = deque(maxlen=8)        # (time, x, y, seed): an upgrade bought
+        self.stabs: deque = deque(maxlen=8)         # (time, x, y, angle)
+        self.load()
+
+    def load(self) -> None:
+        px = balance.TILE_PX
+        size = max(1, round(balance.UPGRADE_MACHINE_SIZE * px))
+        self.machine = self.assets.image("upgrade_machine", (size, size))
+        radius, alpha, color = balance.UPGRADE_BURNER_GLOW
+        self.burner = _additive_glow(radius * px, alpha, color)
+        self.burner_dim = _additive_glow(radius * px, round(alpha * (1 - balance.UPGRADE_BURNER_FLICKER[0] * 2)), color)
+
+    def refresh(self, changed: list[str]) -> None:
+        if any(n in changed for n in self.NAMES):
+            self.load()
+
+    def on_event(self, ev) -> None:
+        d = ev.data
+        if ev.kind == "machine" and d.get("what") == "upgrade" and "x" in d:
+            self.sparks.append((ev.time, d["x"], d["y"], d.get("tier", 1) * 7 + len(self.sparks)))
+        elif ev.kind == "weapon" and d.get("what") == "stab_hit":
+            self.stabs.append((ev.time, d["x"], d["y"], d["angle"]))
+
+    def clear(self) -> None:
+        self.sparks.clear()
+        self.stabs.clear()
+
+    # ---- the machine (before the lighting) ------------------------------------------------------------
+    def draw_machines(self, target: pygame.Surface, cam) -> None:
+        px = balance.TILE_PX
+        view = pygame.Rect(round(cam.x), round(cam.y), cam.w, cam.h)
+        lit = self.world.power.on
+        gx, gy, glen = balance.UPGRADE_GAUGE
+        for obj in self.world.upgrade_machines.values():
+            x, y, w, h = obj.rect
+            if not pygame.Rect(x * px, y * px, w * px, h * px).colliderect(view):
+                continue
+            cx, cy = obj.center
+            c = (round(cx * px) - view.x, round(cy * px) - view.y)
+            target.blit(self.machine, self.machine.get_rect(center=c))
+            ang = math.radians(balance.UPGRADE_GAUGE_ANGLES[1 if lit else 0])
+            g0 = (c[0] + round(gx * px), c[1] + round(gy * px))
+            g1 = (g0[0] + round(math.cos(ang) * glen * px), g0[1] + round(math.sin(ang) * glen * px))
+            pygame.draw.line(target, balance.COLOR_UPGRADE_GAUGE, g0, g1, 2)
+
+    def draw_bright(self, target: pygame.Surface, cam, now: float) -> None:
+        """After the lighting: the burners glow with the power on."""
+        if not self.world.power.on:
+            return
+        px = balance.TILE_PX
+        w, h = target.get_size()
+        vis = self.world.visibility
+        amp, speed = balance.UPGRADE_BURNER_FLICKER
+        for obj in self.world.upgrade_machines.values():
+            cx, cy = obj.center
+            if not vis.shows(cx, cy):
+                continue
+            for i, (bx, by) in enumerate(balance.UPGRADE_BURNERS):
+                sx, sy = (cx + bx) * px - cam.x, (cy + by) * px - cam.y
+                g = self.burner if math.sin(now * speed + i * 1.7) > -amp * 4 else self.burner_dim
+                if -g.get_width() < sx < w + g.get_width() and -g.get_height() < sy < h + g.get_height():
+                    target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                                special_flags=pygame.BLEND_RGB_ADD)
+
+    # ---- effects (after the player) -------------------------------------------------------------------
+    def draw_fx(self, target: pygame.Surface, cam, now: float) -> None:
+        px = balance.TILE_PX
+        self._draw_sparks(target, cam, now, px)
+        self._draw_stabs(target, cam, now, px)
+        self._draw_statuses(target, cam, now, px)
+
+    def _draw_sparks(self, target, cam, now: float, px: int) -> None:
+        life = balance.UPGRADE_SPARK_TIME
+        while self.sparks and now - self.sparks[0][0] > life:
+            self.sparks.popleft()
+        n = balance.UPGRADE_SPARKS
+        for t, x, y, seed in self.sparks:
+            f = (now - t) / life
+            if f < 0:
+                continue
+            for i in range(n):
+                a = (i * _GOLDEN + seed) % (2 * math.pi)
+                sp = balance.UPGRADE_SPARK_SPEED * (0.5 + 0.5 * ((i * 0.618 + seed) % 1.0))
+                d = sp * life * f
+                sx = (x + math.cos(a) * d) * px - cam.x
+                sy = (y - 0.7 + math.sin(a) * d + 1.5 * f * f) * px - cam.y      # they fall a little
+                k = 1.0 - f
+                col = tuple(round(c * (0.5 + 0.5 * k)) for c in balance.COLOR_UPGRADE_SPARK)
+                tail = 0.25 * px * k
+                pygame.draw.line(target, col, (sx, sy), (sx - math.cos(a) * tail, sy - math.sin(a) * tail), 2)
+
+    def _draw_stabs(self, target, cam, now: float, px: int) -> None:
+        life = balance.KNIFE_STAB_FLASH_TIME
+        while self.stabs and now - self.stabs[0][0] > life:
+            self.stabs.popleft()
+        for t, x, y, ang in self.stabs:
+            f = (now - t) / life
+            if not 0 <= f <= 1:
+                continue
+            length = balance.KNIFE_STAB_LENGTH * px
+            sx, sy = x * px - cam.x, y * px - cam.y
+            ex, ey = sx + math.cos(ang) * length, sy + math.sin(ang) * length
+            col = tuple(round(c * (1.0 - 0.6 * f)) for c in balance.COLOR_KNIFE_STAB)
+            pygame.draw.line(target, col, (sx + math.cos(ang) * length * 0.4, sy + math.sin(ang) * length * 0.4),
+                             (ex, ey), max(1, round(4 * (1 - f))))
+
+    def _draw_statuses(self, target, cam, now: float, px: int) -> None:
+        from mortui.systems import status
+        world = self.world
+        w, h = target.get_size()
+        vis = world.visibility
+        stunned = [c for c in world.creatures if not c.dead and getattr(c, "stun_until", None) is not None
+                   and status.stunned(c, now)]
+        for c in stunned:
+            sx, sy = c.x * px - cam.x, c.y * px - cam.y
+            if not (-40 < sx < w + 40 and -40 < sy < h + 40) or not vis.shows(c.x, c.y):
+                continue
+            r = (c.hitbox + balance.STUN_STAR_RADIUS) * px * 0.6
+            for i in range(balance.STUN_STARS):
+                a = now * balance.STUN_STAR_SPEED + i * 2 * math.pi / max(1, balance.STUN_STARS)
+                p = (round(sx + math.cos(a) * r), round(sy - c.hitbox * px * 0.6 + math.sin(a) * r * 0.45))
+                s = balance.STUN_STAR_PX
+                pygame.draw.line(target, balance.COLOR_STUN_STAR, (p[0] - s, p[1]), (p[0] + s, p[1]), 2)
+                pygame.draw.line(target, balance.COLOR_STUN_STAR, (p[0], p[1] - s), (p[0], p[1] + s), 2)
+        if not world.dots:
+            return
+        every, life = balance.BLEED_DRIP_EVERY, balance.BLEED_DRIP_TIME
+        for _cid, d in sorted(world.dots.items()):
+            c = d.creature
+            if c.dead or "bleed" not in d.runs:
+                continue
+            sx, sy = c.x * px - cam.x, c.y * px - cam.y
+            if not (-40 < sx < w + 40 and -40 < sy < h + 40) or not vis.shows(c.x, c.y):
+                continue
+            for j in range(int(life / every) + 1):
+                start = (math.floor(now / every) - j) * every
+                f = (now - start) / life
+                if not 0 <= f <= 1:
+                    continue
+                a = (int(start / every) * _GOLDEN + c.id) % (2 * math.pi)
+                dx = math.cos(a) * c.hitbox * px * 0.6
+                y = sy + math.sin(a) * c.hitbox * px * 0.4 + f * c.hitbox * px * 0.8
+                col = tuple(round(v * (1.0 - 0.5 * f)) for v in balance.COLOR_BLEED)
+                pygame.draw.circle(target, col, (round(sx + dx), round(y)), max(1, round(3 * (1 - f * 0.5))))

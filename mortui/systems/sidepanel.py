@@ -1,7 +1,7 @@
 """Non-pausing side panels (doc 10 §1, doc 12 C1, C4). Pure module: no pygame.
 
 The perk stations (slice 20: the station view + the replace screen) and later the Upgrade, Specialis and Rota
-Fortunae menus. The panel's state lives in the WORLD (`world.panel`), so the E key, commands, scenarios and the
+Fortunae menus (slice 21: the Upgrade Machine, systems/machines.py). The panel's state lives in the WORLD (`world.panel`), so the E key, commands, scenarios and the
 UI layer (ui/panels.py) all go through these plain functions:
     open(world, kind, station)   E at the station (systems/interact.py)
     close(world, why)            Esc, walking away, bought, the player died, a command
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import balance
 
-KINDS = ("perk",)                        # slice 20; the machines join in slices 21 and 23
+KINDS = ("perk", "upgrade")              # slice 20 perk stations, slice 21 the Upgrade Machine; slice 23 the rest
 
 
 class SidePanel:
@@ -26,6 +26,7 @@ class SidePanel:
         self.station: int | None = None          # the map object it belongs to
         self.view = "station"                    # perk: "station" | "replace"
         self.selected = 0
+        self.detail: int | None = None           # upgrade: the track square being read (None = the next one)
         self.opened_at = -1.0
         self.closed_at = -1.0
         self.last_close = ""                     # why the last one closed (panel / log)
@@ -45,6 +46,8 @@ class SidePanel:
 def _obj(world, kind: str, station: int):
     if kind == "perk":
         return world.perk_stations.get(station)
+    if kind == "upgrade":
+        return world.upgrade_machines.get(station)
     return None
 
 
@@ -68,7 +71,10 @@ def open(world, kind: str, station: int) -> None:
     sp = world.panel
     if sp.open and (sp.kind, sp.station) == (kind, station):
         return
-    sp.kind, sp.station, sp.view, sp.selected = kind, station, "station", 0
+    sp.kind, sp.station, sp.view, sp.selected, sp.detail = kind, station, "station", 0, None
+    if kind == "upgrade" and world.player is not None:
+        from mortui.systems import machines
+        sp.selected = machines.start_index(world.player)       # starts on the weapon in your hands (doc 10 §2)
     sp.opened_at = world.time
     sp.opened += 1
     world.emit("panel", f"{kind} panel #{station} open", what="open", panel=kind, station=station)
@@ -79,7 +85,7 @@ def close(world, why: str) -> None:
     if not sp.open:
         return
     kind, station = sp.kind, sp.station
-    sp.kind, sp.station, sp.view, sp.selected = None, None, "station", 0
+    sp.kind, sp.station, sp.view, sp.selected, sp.detail = None, None, "station", 0, None
     sp.closed_at = world.time
     sp.last_close = why
     world.emit("panel", f"{kind} panel #{station} closed ({why})", what="close", panel=kind, station=station, why=why)
@@ -97,6 +103,9 @@ def choices(world, p) -> list[str]:
     if sp.kind == "perk":
         from mortui.systems import perks
         return perks.panel_choices(world, p)
+    if sp.kind == "upgrade":
+        from mortui.systems import machines
+        return machines.panel_choices(world, p)
     return []
 
 
@@ -107,10 +116,11 @@ def select(world, p, index: int) -> str | None:
     if not sp.open:
         return None
     got = choices(world, p)
-    if not 0 <= index < len(got):
+    if not 0 <= index < len(got) or got[index] is None:
         return None
     if sp.selected != index:
         sp.selected = index
+        sp.detail = None
         world.emit("panel", f"{sp.kind} panel: selected {index + 1} ({got[index]})", what="select", index=index,
                    choice=got[index])
     return got[index]
@@ -124,6 +134,9 @@ def confirm(world, p) -> bool:
     if sp.kind == "perk":
         from mortui.systems import perks
         return perks.panel_confirm(world, p)
+    if sp.kind == "upgrade":
+        from mortui.systems import machines
+        return machines.panel_confirm(world, p)
     return False
 
 

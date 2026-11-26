@@ -12,8 +12,21 @@ Slice 20: CREATURE slows (the Slow Bullets perk, systems/perks.py): the same set
 `slows`; each step it moves at speed x (1 - strongest slow). Later slices add stun and damage over time (21), poison
 and Hound drain (29-30), the Rainbow trail.
 
+Slice 21: STUN and DAMAGE OVER TIME on creatures (doc 05 §2):
+- Stun: the creature can't move or attack and its current wind-up (fuse, plank hit) is cancelled. A new stun RESTARTS
+  the timer (it never adds up: the later end time counts). Bosses are immune. An Energy Shield absorbs the stunning
+  hit like any hit (the source only calls `stun` for a hit that landed). Sources: Shotgun U3, Hammer U3 (slices
+  27-28) and the `stun` test command.
+- Damage over time (bleed, burn): ticks every DOT_TICK. A new one of the same kind and strength restarts its timer;
+  of two that differ, the stronger counts (each is kept with its own end time, like slows). Every tick is a hit
+  through combat.hit_creature (`dot`: no knockback, no interrupt, no Slow Bullets, reaches into closets) and pays
+  coins like any hit (0.5 per HP removed); a kill by a tick counts as the player's (Golden Bullets). Bosses are
+  immune. `until` None = until it dies (the Knife U3 bleed). Tracked in `world.dots` (creature id -> Dots).
+
 Plain functions: set_slow, clear_slows, slow_of, drop_web, update (once per step, before the player moves),
-clear_webs. Commands: `webs [clear]`, `slow <amount> [s]` (test tool: a "dev" slow).
+clear_webs, stun, stunned, apply_dot, dot_dps, update_dots (once per step, after the creatures). Commands:
+`webs [clear]`, `slow <amount> [s]` (test tool: a "dev" slow), `stun <target> [s]`, `bleed <target> [dps]`,
+`dots [clear]`.
 """
 
 from __future__ import annotations
@@ -84,6 +97,134 @@ def describe(p, now: float) -> str:
     return " · ".join(parts)
 
 
+# ---- stun (creatures) ---------------------------------------------------------------------------------
+def is_boss(c) -> bool:
+    return bool(getattr(c, "boss", False))
+
+
+def stun(world, c, seconds: float, source: str) -> bool:
+    """Stun a creature for `seconds` from now. A new stun RESTARTS the timer (doc 05 §2): the end becomes now +
+    seconds, it never adds to the time left. Bosses and lane dummies are immune. Returns True if it is stunned."""
+    if c.dead or is_boss(c) or getattr(c, "family", "") == "dummy":
+        return False
+    now = world.time
+    was = stunned(c, now)
+    c.stun_until = now + float(seconds)
+    c.stun_source = source
+    c.stuns = getattr(c, "stuns", 0) + 1
+    if hasattr(c, "on_stun"):
+        c.on_stun(world, source)
+    world.emit("status", f"{c.name} stunned {seconds:g} s ({source})" + (" (restarted)" if was else ""),
+               what="stun", target=c.id, x=c.x, y=c.y, seconds=seconds, source=source, restarted=was)
+    return True
+
+
+def stunned(c, now: float) -> bool:
+    until = getattr(c, "stun_until", None)
+    return until is not None and now < until - balance.TIME_EPSILON
+
+
+def stun_left(c, now: float) -> float:
+    until = getattr(c, "stun_until", None)
+    return 0.0 if until is None else max(0.0, until - now)
+
+
+# ---- damage over time ---------------------------------------------------------------------------------
+class Dots:
+    """The damage-over-time effects on one creature: kind -> {dps: until}; the next tick time per kind."""
+    __slots__ = ("creature", "runs", "next_tick", "source", "ticks", "dealt")
+
+    def __init__(self, creature):
+        self.creature = creature
+        self.runs: dict[str, dict[float, float]] = {}      # kind -> {dps: until (inf = until it dies)}
+        self.next_tick: dict[str, float] = {}
+        self.source: dict[str, str] = {}
+        self.ticks = 0
+        self.dealt = 0.0
+
+
+def apply_dot(world, c, kind: str, dps: float, seconds: float | None, source: str) -> bool:
+    """Start (or restart) a damage over time on a creature: `dps` damage per second for `seconds` (None = until it
+    dies). The first tick comes DOT_TICK after the first one of this kind starts; a restart keeps the tick rhythm.
+    Bosses are immune. Returns True if it runs."""
+    if c.dead or is_boss(c):
+        return False
+    now = world.time
+    d = world.dots.get(c.id)
+    if d is None:
+        d = world.dots[c.id] = Dots(c)
+    until = math.inf if seconds is None else now + float(seconds)
+    runs = d.runs.setdefault(kind, {})
+    restarted = float(dps) in runs
+    runs[float(dps)] = until
+    if kind not in d.next_tick:
+        d.next_tick[kind] = now + balance.DOT_TICK
+    d.source[kind] = source
+    world.emit("status", f"{c.name} {kind} {dps:g}/s " + ("until it dies" if seconds is None else f"for {seconds:g} s")
+               + f" ({source})" + (" (restarted)" if restarted else ""),
+               what="dot", dot=kind, target=c.id, x=c.x, y=c.y, dps=dps, source=source, restarted=restarted)
+    return True
+
+
+def dot_dps(world, c, kind: str) -> float:
+    """The strongest live damage over time of `kind` on the creature (0 = none)."""
+    d = world.dots.get(c.id)
+    if d is None:
+        return 0.0
+    now = world.time
+    live = [dps for dps, until in d.runs.get(kind, {}).items() if now < until - balance.TIME_EPSILON]
+    return max(live, default=0.0)
+
+
+def update_dots(world) -> None:
+    """Once per step: every due tick deals strongest-dps x DOT_TICK through combat.hit_creature (coins like any hit).
+    A dead creature's effects go."""
+    if not world.dots:
+        return
+    from mortui.systems import combat
+    now = world.time
+    eps = balance.TIME_EPSILON
+    for cid in sorted(world.dots):
+        d = world.dots[cid]
+        c = d.creature
+        if c.dead or getattr(c, "gone", False):
+            del world.dots[cid]
+            continue
+        for kind in sorted(d.runs):
+            while d.next_tick.get(kind, math.inf) <= now + eps and not c.dead:
+                at = d.next_tick[kind]
+                live = {dps: until for dps, until in d.runs[kind].items() if at < until - eps}
+                d.runs[kind] = live
+                if not live:
+                    break
+                dps = max(live)
+                d.next_tick[kind] = at + balance.DOT_TICK
+                hit = combat.CreatureHit(dps * balance.DOT_TICK, kind, dot=True, shot=0)
+                res = combat.hit_creature(world, c, hit)
+                d.ticks += 1
+                if res is not None:
+                    d.dealt += res.removed
+            if not d.runs.get(kind):
+                d.runs.pop(kind, None)
+                d.next_tick.pop(kind, None)
+        if c.dead or not d.runs:
+            del world.dots[cid]
+
+
+def describe_dots(world, c) -> str:
+    d = world.dots.get(c.id)
+    if d is None or not d.runs:
+        return "-"
+    now = world.time
+    parts = []
+    for kind in sorted(d.runs):
+        dps = dot_dps(world, c, kind)
+        until = d.runs[kind].get(dps, math.inf)
+        left = "until it dies" if until == math.inf else f"{max(0.0, until - now):.1f} s"
+        parts.append(f"{kind} {dps:g}/s {left} (next tick {max(0.0, d.next_tick.get(kind, now) - now):.2f} s)")
+    return " · ".join(parts) + f" · {d.ticks} ticks, {d.dealt:g} dealt"
+
+
 # ---- webs ----------------------------------------------------------------------------------------
 def drop_web(world, x: float, y: float, owner: int) -> Web:
     w = Web(world.next_id(), x, y, world.time, owner)
@@ -139,7 +280,7 @@ def web_alpha(w: Web, now: float) -> float:
 
 # ---- commands --------------------------------------------------------------------------------------
 def register_commands(reg) -> None:
-    from mortui.core.commands import CHOICE, FLOAT, Arg, CommandError
+    from mortui.core.commands import CHOICE, FLOAT, STR, Arg, CommandError
 
     def webs(ctx, what=None):
         world = ctx.require_world()
@@ -172,6 +313,59 @@ def register_commands(reg) -> None:
     def secs_ok(v):
         return None if v > 0 else "must be more than 0 s"
 
+    def targets(world, what: str) -> list:
+        word = what.strip().lstrip("#")
+        living = [c for c in world.creatures if not c.dead and getattr(c, "family", "") != "dummy"]
+        if word == "all":
+            return living
+        if word == "nearest":
+            p = world.player
+            if p is None or not living:
+                return []
+            return [min(living, key=lambda c: (math.hypot(c.x - p.x, c.y - p.y), c.id))]
+        if word.isdigit():
+            return [c for c in world.creatures if c.id == int(word) and not c.dead]
+        raise CommandError("target: #id, nearest or all")
+
+    def stun_cmd(ctx, what, seconds=None):
+        world = ctx.require_world()
+        secs = 1.0 if seconds is None else seconds
+        got = [c for c in targets(world, what) if stun(world, c, secs, "stun command")]
+        if not got:
+            return "Nothing stunned (no living creature there, or bosses / dummies: immune)."
+        return f"Stunned {secs:g} s: {', '.join(c.name for c in got)}."
+
+    def bleed_cmd(ctx, what, dps=None):
+        world = ctx.require_world()
+        rate = balance.KNIFE_BLEED_DPS if dps is None else dps
+        got = [c for c in targets(world, what) if apply_dot(world, c, "bleed", rate, None, "bleed command")]
+        if not got:
+            return "Nothing bleeds (no living creature there, or a boss: immune)."
+        return f"Bleeding {rate:g}/s until they die: {', '.join(c.name for c in got)}."
+
+    def dots_cmd(ctx, what=None):
+        world = ctx.require_world()
+        if what == "clear":
+            n = len(world.dots)
+            world.dots.clear()
+            return f"Damage over time removed from {n} creature(s)."
+        if not world.dots:
+            return "No damage over time running."
+        return [f"{d.creature.name}: {describe_dots(world, d.creature)}" for _cid, d in sorted(world.dots.items())]
+
+    def pos_ok(v):
+        return None if v > 0 else "must be more than 0"
+
+    reg.add("stun", stun_cmd, args=[Arg("what", STR, help="#id, nearest or all"),
+                                    Arg("seconds", FLOAT, optional=True, check=pos_ok)],
+            help="test tool: stun creatures (no moving / attacking, wind-up cancelled; a new stun restarts the timer)",
+            example="stun nearest 2")
+    reg.add("bleed", bleed_cmd, args=[Arg("what", STR, help="#id, nearest or all"),
+                                      Arg("dps", FLOAT, optional=True, check=pos_ok)],
+            help="test tool: make creatures bleed until they die (Knife U3 bleed; ticks pay coins)",
+            example="bleed nearest")
+    reg.add("dots", dots_cmd, args=[Arg("what", CHOICE, optional=True, choices=["clear"])],
+            help="damage over time running on creatures (clear: remove it all)")
     reg.add("webs", webs, args=[Arg("what", CHOICE, optional=True, choices=["clear"])],
             help="list the cobweb patches on the floor (clear: remove them all)")
     reg.add("slow", slow, args=[Arg("amount", FLOAT, check=amount_ok), Arg("seconds", FLOAT, optional=True, check=secs_ok)],

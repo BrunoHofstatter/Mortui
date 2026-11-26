@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="iron" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4a4a50"/>
+      <stop offset="100%" stop-color="#26262b"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e6be5a"/>
+      <stop offset="100%" stop-color="#8a6424"/>
+    </linearGradient>
+    <radialGradient id="burner" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3a2a22"/>
+      <stop offset="100%" stop-color="#141012"/>
+    </radialGradient>
+  </defs>
+  <!-- cast-iron body -->
+  <rect x="4" y="8" width="112" height="106" rx="8" fill="#1b1216"/>
+  <rect x="7" y="10" width="106" height="100" rx="7" fill="url(#iron)" stroke="#121014" stroke-width="2"/>
+  <!-- stove top with 3 burners -->
+  <rect x="12" y="14" width="96" height="40" rx="4" fill="#2e2d33" stroke="#151317" stroke-width="2"/>
+  <circle cx="28" cy="34" r="12" fill="url(#burner)" stroke="#5a5a60" stroke-width="3"/>
+  <circle cx="60" cy="34" r="12" fill="url(#burner)" stroke="#5a5a60" stroke-width="3"/>
+  <circle cx="92" cy="34" r="12" fill="url(#burner)" stroke="#5a5a60" stroke-width="3"/>
+  <path d="M20 34 H36 M28 26 V42 M52 34 H68 M60 26 V42 M84 34 H100 M92 26 V42" stroke="#46464c" stroke-width="2"/>
+  <!-- small anvil -->
+  <path d="M16 66 H52 L48 74 H40 L42 84 H28 L30 74 H22 Z" fill="#3c3c42" stroke="#141216" stroke-width="2"/>
+  <rect x="18" y="64" width="32" height="4" rx="2" fill="#6a6a72"/>
+  <!-- brass gauge -->
+  <circle cx="92" cy="80" r="15" fill="url(#brass)" stroke="#5a3e18" stroke-width="2"/>
+  <circle cx="92" cy="80" r="11" fill="#efe4cc" stroke="#8a6424" stroke-width="1.5"/>
+  <path d="M83 80 A9 9 0 0 1 101 80" fill="none" stroke="#c8323c" stroke-width="2"/>
+  <circle cx="92" cy="80" r="2" fill="#2a1c14"/>
+  <!-- gears -->
+  <circle cx="64" cy="92" r="9" fill="url(#brass)" stroke="#5a3e18" stroke-width="2" stroke-dasharray="4 2"/>
+  <circle cx="64" cy="92" r="3" fill="#5a3e18"/>
+  <circle cx="74" cy="102" r="6" fill="url(#brass)" stroke="#5a3e18" stroke-width="2" stroke-dasharray="3 2"/>
+  <!-- brass corners -->
+  <path d="M7 22 V12 H17" fill="none" stroke="url(#brass)" stroke-width="4"/>
+  <path d="M113 22 V12 H103" fill="none" stroke="url(#brass)" stroke-width="4"/>
+  <path d="M7 98 V108 H17" fill="none" stroke="url(#brass)" stroke-width="4"/>
+  <path d="M113 98 V108 H103" fill="none" stroke="url(#brass)" stroke-width="4"/>
+</svg>

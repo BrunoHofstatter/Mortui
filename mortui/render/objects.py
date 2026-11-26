@@ -502,6 +502,9 @@ class ObjectLook:
         elif kind == "perk":
             obj = self.world.perk_stations.get(oid)
             surf = self._glow_rect(obj) if obj is not None else None
+        elif kind == "upgrade":
+            obj = self.world.upgrade_machines.get(oid)
+            surf = self._glow_rect(obj) if obj is not None else None
         elif kind == "armor":
             from mortui.systems import armor
             obj = self.world.armor_stations.get(oid)

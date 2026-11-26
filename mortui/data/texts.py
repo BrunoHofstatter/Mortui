@@ -117,6 +117,8 @@ PROMPTS = {
     "perk_owned": "Press E – {perk}: Owned",
     "perk_soon": "Press E – {perk}: Coming soon",
     "perk_no_power": "Needs power",
+    "upgrade": "Press E – Upgrade Machine",
+    "machine_no_power": "Needs power",
 }
 
 # Refusals (doc 12b §7): short red text where the prompt is, REFUSAL_TIME s.
@@ -278,6 +280,93 @@ PERK_REPLACE_LINE = "Choose a perk to give up."
 SIDE_PANEL_HINT = "E buys · Esc closes"
 SIDE_PANEL_REPLACE_HINT = "1 / 2 / 3 choose · E gives it up · Esc closes"
 GOLDEN_POPUP = "+{n}"                  # Golden Bullets lucky kill: the real bonus (doc 09 §3.5)
+
+# Weapon upgrades (doc 12b §2, doc 10 §2). The texts of every weapon (also the ones not built yet), U1 / U2 / U3.
+# The second sentence of each line is the general upgrade.
+UPGRADE_TEXTS = {
+    "pistol": ("More damage, more ammo. (boring, I know)",
+               "Double barrel: every click fires a second, weaker bullet. More damage, bigger magazine",
+               "The second bullet hits as hard as the first. And more damage and ammo..."),
+    "shotgun": ("More damage, more ammo. (yeah, just the same)",
+                "More pellets in the same spread. More damage, bigger magazine",
+                "Glancing stun: creatures grazed by only a pellet or two are stunned. And more damage and ammo..."),
+    "sniper": ("More damage, more ammo. (classic)",
+               "Pierces even more creatures in a line. More damage, bigger magazine",
+               "Headshots: hit a creature dead center for a critical hit. And more damage and ammo..."),
+    "rifle": ("More damage, more ammo. (has to be boring)",
+              "Fires even faster. More damage, bigger magazine",
+              "Lone target: extra damage the less creatures are nearby the one being hit. And more damage and ammo..."),
+    "rainbow": ("More damage, more ammo. (lame)",
+                "Slow trail: some bursts leave a rainbow trail that slows creatures. More damage, bigger magazine",
+                "Speed trail: a second trail that makes you faster when you touch it. And more damage and ammo..."),
+    "pulse_cannon": ("More damage, more ammo. (same thing?)",
+                     "Charge: hold to fire a wave that reaches farther. More damage, bigger magazine",
+                     "Recall: right click pulls the wave back for a second hit. And more damage and ammo..."),
+    "ray_gun": ("More damage, more ammo. (omg again?)",
+                "Rear shot: right click fires a weaker ray behind you. More damage, bigger magazine",
+                "The rear shot hits at full strength. And more damage and ammo..."),
+    "laser": ("More damage and more shots before it overheats",
+              "Heat damage: the hotter it gets, the harder it hits. Hits harder, more shots before it overheats.",
+              "Heat speed: the hotter it gets, the faster you move while holding it. Hits harder, more shots before "
+              "it overheats."),
+    "slime_gun": ("More damage, more ammo. (just the same)",
+                  "Fire: shots that bounce first set creatures on fire. More bounces, hotter fire. More damage, bigger "
+                  "magazine",
+                  "Spreading fire: burning creatures set their neighbors on fire. And more damage and ammo..."),
+    "tech_charge": ("More damage, more charges (yeah more ammo)",
+                    "Mini charge: throw a second, smaller charge before you detonate. More damage, more charges",
+                    "Double blast: every charge explodes twice. And more damage and charges..."),
+    "boomerang": ("More damage (no ammo to increase)",
+                  "Spin: right click while it's stopped to make it spin and shred what it touches. More damage",
+                  "Vortex: the spin lasts longer and pulls creatures in. And more damage and damage..."),
+    "knife": ("More damage and more knockback",
+              "Light feet: you move faster while holding the knife. More damage, more knockback",
+              "Stab: right click for a heavy stab. The creature bleeds until it dies. And more damage and "
+              "am-knockback..."),
+    "hammer": ("More damage and more knockback",
+               "Full swing: hits all the way around you. More damage, more knockback",
+               "Stun: everything you hit is stunned. And more damage and am-knockback..."),
+    "saber": ("More damage and larger battery (basically more ammo)",
+              "Block: right after a hit lands, attacks from the front are blocked. More damage, more kilo Joules",
+              "Reflect: blocked attacks hit back the one who sent them, much harder. And more damage and battery..."),
+}
+# General-only text (plan §2.6): a U2 / U3 whose unique effect isn't built yet is still sold for its general part
+# and says only that part (doc 12b §2 "Normal guns: ...Hits harder, bigger magazine.").
+UPGRADE_GENERAL_ONLY = {
+    "gun": ("Hits harder. More ammo.", "Hits harder, bigger magazine.", "Hits harder, more ammo."),
+    "laser": ("Hits harder, more shots before it overheats.",) * 3,
+    "tech_charge": ("Hits harder, more charges.",) * 3,
+    "boomerang": ("Hits harder.",) * 3,
+    "knife": ("Hits harder, more knockback.",) * 3,
+    "hammer": ("Hits harder, more knockback.",) * 3,
+    "saber": ("Hits harder, larger battery.",) * 3,
+}
+# Upgrade panel header (doc 12b §2): "Shotgun · Glancing stun"; U1 (and a U3 without its own name): "Upgrade I".
+UPGRADE_NAMES = {
+    "pistol": (None, "Double barrel", None),
+    "shotgun": (None, "More pellets", "Glancing stun"),
+    "sniper": (None, "Pierce", "Headshots"),
+    "rifle": (None, "Faster fire", "Lone target"),
+    "rainbow": (None, "Slow trail", "Speed trail"),
+    "pulse_cannon": (None, "Charge", "Recall"),
+    "ray_gun": (None, "Rear shot", None),
+    "laser": (None, "Heat damage", "Heat speed"),
+    "slime_gun": (None, "Fire", "Spreading fire"),
+    "tech_charge": (None, "Mini charge", "Double blast"),
+    "boomerang": (None, "Spin", "Vortex"),
+    "knife": (None, "Light feet", "Stab"),
+    "hammer": (None, "Full swing", "Stun"),
+    "saber": (None, "Block", "Reflect"),
+}
+UPGRADE_HEADER = "{weapon} · {name}"
+UPGRADE_TIER = "Upgrade {r}"            # Upgrade I / II / III
+UPGRADE_TITLE = "Upgrade Machine"
+UPGRADE_COUNT = "{n}/{top}"             # the weapon list: upgrades bought
+UPGRADE_MAX = "MAX"
+UPGRADE_BOUGHT = "Bought"
+UPGRADE_BUY = "Buy"
+UPGRADE_EMPTY_SLOT = "Empty"
+UPGRADE_HINT = "1 / 2 / Q choose · E buys · Esc closes"
 
 # HUD / map labels.
 HUD_NO_ROOM = "-"

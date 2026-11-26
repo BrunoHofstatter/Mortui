@@ -10,6 +10,8 @@ Slice 19: the clue panel (right, under the minimap; C toggles it; next to the Ta
 <- / ->, and the round-1 power rumor (its save counter; E / a click dismisses it, that input is eaten).
 Slice 20: the perk station side panel (ui/menus/perk.py: non-pausing, left side; an input layer above the pause menu,
 so its Esc closes it first), the perk sounds.
+Slice 21: the Upgrade Machine side panel (ui/menus/upgrade.py, same layer rules), its sounds, right click -> the
+weapons' `press_alt` (Knife U3 stab), the machine look's events.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from mortui.ui.hud import Hud
 from mortui.ui.menus.chest import ChestMenu
 from mortui.ui.menus.pause import PauseMenu
 from mortui.ui.menus.perk import PerkPanel
+from mortui.ui.menus.upgrade import UpgradePanel
 from mortui.ui.menus.power import PowerMenu
 from mortui.ui.messages import Messages
 from mortui.ui.minimap import Minimap
@@ -73,6 +76,7 @@ SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_ex
 SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
 SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
+SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
 _PERK_SOUNDS = {"gain": "perk_drink", "golden": "perk_golden", "lose": "perk_lose"}
 _CLUE_SOUNDS = {"reveal": "clue_reveal", "pickup": "clue_pickup", "panel": "clue_panel"}
 _POWER_SOUNDS = {"ready": "task_ready", "win": "task_win", "fail": "task_fail"}
@@ -126,6 +130,8 @@ class MatchScene(Scene):
         app.input.add_layer(self.power_menu, app.input.layers.index(self.pause_menu))
         self.perk_panel = PerkPanel(app, self)           # non-pausing side panel: its Esc first, then the pause menu
         app.input.add_layer(self.perk_panel, app.input.layers.index(self.pause_menu))
+        self.upgrade_panel = UpgradePanel(app, self)     # the Upgrade Machine: same side-panel rules
+        app.input.add_layer(self.upgrade_panel, app.input.layers.index(self.pause_menu))
         self.fade_in = 0.0 if (app.test_mode or view is not None) else float(balance.MATCH_FADE_IN_TIME)
         self.ending: dict | None = None              # death / victory transition -> StatsScene
         self._recorded_best = False
@@ -139,7 +145,7 @@ class MatchScene(Scene):
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
                                                     "pickup", "status", "explosion", "chest", "clue",
-                                                    "announce", "perk"))
+                                                    "announce", "perk", "machine"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
@@ -147,6 +153,7 @@ class MatchScene(Scene):
         app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
         app.events.subscribe(self.renderer.hazards.on_event, kinds=("creature", "projectile"))
         app.events.subscribe(self.renderer.perks.on_event, kinds=("perk",))
+        app.events.subscribe(self.renderer.machines.on_event, kinds=("machine", "weapon"))
 
     def sync_fx(self) -> None:
         """Apply App-level fx / label flags to renderer, effects and barricades."""
@@ -169,6 +176,7 @@ class MatchScene(Scene):
         self.chest_menu.refresh(changed)
         self.power_menu.refresh(changed)
         self.perk_panel.refresh(changed)
+        self.upgrade_panel.refresh(changed)
         audio.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
@@ -193,12 +201,16 @@ class MatchScene(Scene):
             what, key = ev.data.get("what"), ev.data.get("weapon", "")
             if what == "swing" and ev.data.get("hilt"):
                 audio.play(f"{key}_hilt")
+            elif what == "stab":
+                audio.play("knife_stab")
             elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled"):
                 audio.play(f"{key}_{what}")
             elif what == "switch":
                 audio.play("weapon_switch")
             elif what == "dry":
                 audio.play("gun_empty")
+        elif ev.kind == "hit" and ev.data.get("dot"):
+            audio.play("bleed_tick")
         elif ev.kind == "hit":
             if not ev.data.get("shield"):
                 audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
@@ -233,6 +245,12 @@ class MatchScene(Scene):
             audio.play("rumor")
         elif ev.kind == "status" and ev.data.get("what") == "web_on":
             audio.play("web_step")
+        elif ev.kind == "status" and ev.data.get("what") == "stun":
+            audio.play("creature_stun")
+        elif ev.kind == "status" and ev.data.get("what") == "dot" and not ev.data.get("restarted"):
+            audio.play("bleed_start")
+        elif ev.kind == "machine" and ev.data.get("what") == "upgrade":
+            audio.play("upgrade_buy")
         elif ev.kind == "kill":
             audio.play("kill_creature")
             if ev.data.get("look") in balance.ENEMIES:
@@ -289,6 +307,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self.renderer.objects.on_event)
         self.app.events.unsubscribe(self.renderer.hazards.on_event)
         self.app.events.unsubscribe(self.renderer.perks.on_event)
+        self.app.events.unsubscribe(self.renderer.machines.on_event)
         self.app.clock.set_slowmo(1.0)
         if self.ending is not None and self.ending.get("manual"):
             self.app.clock.resume("menu")
@@ -300,6 +319,7 @@ class MatchScene(Scene):
         self.chest_menu.close()
         self.power_menu.close()
         self.perk_panel.close()
+        self.upgrade_panel.close()
         self.pause_menu.close()
         self.messages.close()
         self.hud.close()
@@ -409,6 +429,9 @@ class MatchScene(Scene):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             weapons.press_fire(world, p)
             return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            weapons.press_alt(world, p)                 # right click: the Knife U3 stab (later: rear shot, detonate)
+            return True
         if event.type == pygame.MOUSEWHEEL and event.y:
             weapons.cycle(world, p, -event.y)
             return True
@@ -505,6 +528,7 @@ class MatchScene(Scene):
         self.chest_menu.update(dt)
         self.power_menu.update(dt)
         self.perk_panel.update(dt)
+        self.upgrade_panel.update(dt)
         if self.ending is not None and not self.ending["manual"]:
             self.ending["elapsed"] += dt
             if self.ending["outcome"] == "death" and self.ending["elapsed"] >= balance.DEATH_SLOWMO_TIME:
@@ -556,6 +580,7 @@ class MatchScene(Scene):
         self.messages.draw(target, self.world.time)
         if not full_open:
             self.perk_panel.draw(target)                  # left side, middle (doc 12 C1); the game keeps running
+            self.upgrade_panel.draw(target)
         if full_open:
             r = self.minimap.draw_full(target)
             self.right_column_bottom = r.bottom if r is not None else None

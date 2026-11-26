@@ -224,6 +224,54 @@ def check_perks(report: Report) -> None:
                          + ", ".join(f"{k} {perks.price(k):,}" for k in balance.PERK_ORDER))
 
 
+def check_upgrades(report: Report) -> None:
+    """Slice 21 (doc 05 §6, doc 10 §2, doc 11 §4.5, doc 12b §2): one Upgrade Machine, in the Kitchen; every weapon has
+    3 upgrade rows whose damage steps follow base x UPGRADE_DAMAGE_MULTS rounded up (the Knife / Hammer rows are the
+    table's 20 / 25 / 30, plan §9 #23); prices are whole multiples of UPGRADE_PRICE_ROUND and rise U1 < U2 < U3; every
+    weapon has its 3 upgrade texts and names; built uniques name real upgrade rows."""
+    from mortui.data import texts
+    from mortui.mapdata import MapData
+    from mortui.systems import economy
+    from mortui.weapons import upgrades
+    errors = []
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        data = None
+    if data is not None:
+        found = [o for o in data.objects if o.type == "upgrade_machine"]
+        if len(found) != 1:
+            errors.append(f"{len(found)} Upgrade Machines on the map (want 1)")
+        for o in found:
+            r = data.object_room(o)
+            if not r or data.room_name(r) != "Kitchen":
+                errors.append(f"Upgrade Machine #{o.id} is in {data.room_name(r) if r else 'no room'} (doc 10: Kitchen)")
+    flat = ("knife", "hammer")              # doc 05 §6.2 writes 20 / 25 / 30 for the 15-damage melee weapons
+    uniques_seen = set()
+    for key, w in balance.WEAPONS.items():
+        for tier in (1, 2, 3):
+            got = upgrades.level_stats(key, tier)["damage"]
+            want = upgrades.damage_step(w["damage"], tier) if key not in flat else round(w["damage"] * balance.UPGRADE_DAMAGE_MULTS[tier - 1])
+            if got != want:
+                errors.append(f"{key} U{tier}: damage {got} (base x {balance.UPGRADE_DAMAGE_MULTS[tier - 1]} -> {want})")
+            u = upgrades.unique_at(key, tier)
+            if u:
+                uniques_seen.add(u)
+        ps = [economy.upgrade_price(key, t) for t in (1, 2, 3)]
+        if any(p % balance.UPGRADE_PRICE_ROUND for p in ps) or not ps[0] < ps[1] < ps[2]:
+            errors.append(f"{key}: prices {ps} must be multiples of {balance.UPGRADE_PRICE_ROUND} and rise")
+        if len(texts.UPGRADE_TEXTS.get(key, ())) != 3 or len(texts.UPGRADE_NAMES.get(key, ())) != 3:
+            errors.append(f"{key}: needs 3 texts in UPGRADE_TEXTS and 3 entries in UPGRADE_NAMES (doc 12b §2)")
+    for u in sorted(upgrades.BUILT_UNIQUES - uniques_seen):
+        errors.append(f"built unique {u!r} isn't any weapon's upgrade")
+    report.errors += [f"upgrades: {e}" for e in errors]
+    if not errors:
+        built = sorted(uniques_seen & upgrades.BUILT_UNIQUES)
+        report.ok.append(f"upgrades: 1 machine (Kitchen), {len(balance.WEAPONS)} weapons x 3 levels, damage steps ok, "
+                         f"prices ok (Pistol {', '.join(f'{economy.upgrade_price('pistol', t):,}' for t in (1, 2, 3))}); "
+                         f"uniques built {len(built)}/{len(uniques_seen)} ({', '.join(built)})")
+
+
 def check_power(report: Report) -> None:
     """Slice 18 (doc 07 §1, doc 08): one switch spot in each of POWER_ROOMS (and none elsewhere), every built task
     has its balance rows, and TASK_VALIDATE_INSTANCES instances of each task per difficulty generate and play
@@ -594,6 +642,7 @@ def required_looks() -> list[str]:
     looks.extend(("power_switch", "power_switch_on"))
     looks.append("clue_note")
     looks.append("perk_station")
+    looks.append("upgrade_machine")                       # slice 21
     looks.extend(f"perk_{key}" for key in balance.PERK_ORDER)
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks

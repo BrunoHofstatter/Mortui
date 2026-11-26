@@ -144,6 +144,9 @@ class PlayerRig:
         if isinstance(w, wb.MeleeWeapon):
             offset = wb.held_angle_offset(p, now)
             right = _rot(balance.PLAYER_HANDS_MELEE, math.radians(offset))
+            thrust = wb.stab_thrust(p, now)              # Knife U3 stab: the hand pushes forward and in
+            if thrust:
+                right = (right[0] + balance.KNIFE_STAB_THRUST * thrust, right[1] * (1.0 - 0.6 * thrust))
             left = balance.PLAYER_HANDS_MELEE_LEFT
             if state == "sprint":
                 right = balance.PLAYER_HANDS_SPRINT

@@ -32,6 +32,10 @@ Ammo carrier (`max_ammo`: it drops Max Ammo where it dies, systems/pickups.py), 
 picks, or `spawn ... shield maxammo`). `ranged` creatures (creatures/skeleton.py) need a clear SHOT line instead of
 a melee line and fire a projectile instead of striking.
 
+Slice 21: STUN (systems/status.py): a stunned creature can't move (knockback still carries it) or attack; the stun
+cancels its wind-up, fuse or plank hit (`on_stun` -> `interrupt`). Its state is `idle` while stunned (the look adds
+the stars). Damage over time is ticked by systems/status.update_dots, not here.
+
 Every creature has: id, key, name, look, state, state_time, facing, position, hitbox, hp, max_hp,
 coin_mult, kb_resist, in_closet, barricade, dead, shield, max_ammo, on_hit, push, interrupt, die, update,
 debug_info.
@@ -113,6 +117,9 @@ class Creature:
         self.max_ammo = False                # carries the round's Max Ammo (drops it where it dies)
         self.slows: dict[str, tuple[float, float]] = {}    # source -> (amount, until): systems/status.py (slice 20)
         self.slow_now = 0.0                  # the strongest slow this step (its speed x (1 - slow_now))
+        self.stun_until: float | None = None # stunned until this game time (systems/status.py, slice 21)
+        self.stun_source = ""
+        self.stuns = 0
         self._fresh = False                  # the state was set during this step
         self._dt = 0.0
 
@@ -206,7 +213,7 @@ class Creature:
                               f"hitting {'-' if self.break_slot is None else self.break_slot + 1}, "
                               f"{self.planks_broken} broken"),
                 "statuses · shield": f"{status.describe(self, now) if now is not None else '-'} · "
-                                     f"{self.shield_text(now)}",
+                                     f"{self.stun_text(now)} · {self.shield_text(now)}",
                 "carrier": "Max Ammo" if self.max_ammo else "-"}
         if now is not None:
             info["windup left"] = f"{self.windup_left(now):.2f} s"
@@ -214,6 +221,11 @@ class Creature:
         if self.dead:
             info["dead"] = f"by {self.death_cause}"
         return info
+
+    def stun_text(self, now: float | None = None) -> str:
+        if now is None or not status.stunned(self, now):
+            return f"stuns {self.stuns}" if self.stuns else "not stunned"
+        return f"STUNNED {status.stun_left(self, now):.2f} s ({self.stun_source})"
 
     def shield_text(self, now: float | None = None) -> str:
         if self.shield:
@@ -242,6 +254,10 @@ class Creature:
         self.kbx += direction[0] * speed
         self.kby += direction[1] * speed
         self.last_push = direction
+
+    def on_stun(self, world, source: str) -> None:
+        """A stun starts (systems/status.stun): the wind-up / fuse / plank hit is cancelled."""
+        self.interrupt(world, f"stun ({source})")
 
     def interrupt(self, world, source: str) -> None:
         """A knife / hammer hit cancels the wind-up (doc 03 §4), or the plank it is hitting inside."""
@@ -285,6 +301,12 @@ class Creature:
         self.slow_now = status.slow_of(self, now)[0] if self.slows else 0.0
         if self.slows and self.slow_now <= 0.0:
             self.slows.clear()                   # every slow ran out
+        if self.stun_until is not None:
+            if status.stunned(self, now):
+                self._stunned_step(world, dt)
+                return
+            self.stun_until = None
+            world.emit("status", f"{self.name} stun over", what="stun_end", target=self.id)
         self._exit_goal = None
         b = None
         if self.barricade is not None:
@@ -325,6 +347,20 @@ class Creature:
             self._set_state("walk" if moving else "idle", dt)
         elif not self._fresh:
             self.state_time += dt                             # a state set this step starts at 0
+        self._fresh = False
+        if b is not None and self.barricade is not None:
+            self._check_exit(world, b)
+
+    def _stunned_step(self, world, dt: float) -> None:
+        """Stunned: no walking, no attacks; knockback and separation still move it."""
+        self.vx = self.vy = 0.0
+        self.windup_start = None
+        self.steer, self.goal = "stunned", None
+        b = world.barricades.get(self.barricade) if self.barricade is not None else None
+        if b is not None:
+            bar.stop_hitting(b, self)
+        self._walk(world, None, dt)
+        self._set_state("idle", dt)
         self._fresh = False
         if b is not None and self.barricade is not None:
             self._check_exit(world, b)

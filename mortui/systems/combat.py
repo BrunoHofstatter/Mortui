@@ -66,7 +66,8 @@ def hit_line(hit: Hit, defense: float, hp_before: float, hp_after: float, note: 
 #   - the Shotgun rule: a hit marked `blast` (one trigger pull's pellets share the shot id) that breaks a shield
 #     makes the creature absorb every other pellet of that same blast too (the hook; the Shotgun is slice 15).
 # Slice 20: the perks hook in here too: Slow Bullets slows every player hit that lands (perks.on_hit), Golden
-# Bullets counts every kill by the player (perks.on_kill). (Stuns / damage over time join in slice 21.)
+# Bullets counts every kill by the player (perks.on_kill). Slice 21: damage-over-time ticks (systems/status.py) are
+# hits too (`dot`: they reach into closets, pay coins, no push / interrupt / Slow Bullets).
 # ==================================================================================================
 @dataclass
 class CreatureHit:
@@ -109,10 +110,10 @@ def knockback_speed(tiles: float, kb_resist: float) -> float:
 
 
 def can_hit(creature, hit: CreatureHit) -> bool:
-    """Guns and explosives never hurt creatures still inside a barricade; only melee reaches in."""
+    """Guns and explosives never hurt creatures still inside a barricade; only melee (and its bleed) reaches in."""
     if creature.dead:
         return False
-    return hit.melee or not creature.in_closet
+    return hit.melee or hit.dot or not creature.in_closet
 
 
 def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
@@ -146,7 +147,7 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     dx, dy = hit.direction if hit.direction is not None else (0.0, 0.0)
     world.emit("hit", text, target=creature.id, weapon=hit.source, damage=hit.damage, removed=removed,
                coins=coins, killed=killed, shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y,
-               look=creature.look, family=creature.family, dx=dx, dy=dy)
+               look=creature.look, family=creature.family, dx=dx, dy=dy, dot=hit.dot)
     if coins:
         economy.add(world, coins, "hit", f"{hit.source} -> {name}")
     if killed:

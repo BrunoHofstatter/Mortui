@@ -22,6 +22,7 @@ from mortui.systems import economy
 from mortui.systems import player as player_sys
 from mortui.systems import stats as stats_mod
 from mortui.weapons import base as wb
+from mortui.weapons import upgrades
 
 
 def _heart_surface(size: int, quarters: int) -> pygame.Surface:
@@ -330,6 +331,7 @@ class Hud:
                 prog = min(1.0, max(0.0, (now - gun.reload_start) / total)) if total > 0 else 1.0
             entries.append((str(i + 1), gun, held, prog))
         entries.append((texts.HUD_MELEE_KEY, lo.melee, lo.held == wb.MELEE, None))
+        stab = wb.stab_progress(world, p)            # Knife U3: the stab recharging (a red bar under the Q box)
 
         total_w = len(entries) * bw + max(0, len(entries) - 1) * gap
         x0 = sw - m - total_w
@@ -347,12 +349,17 @@ class Hud:
             kcolor = balance.COLOR_HUD_BOX_ACTIVE if held else balance.COLOR_MENU_MUTED
             ksurf = assets.text("ui", balance.HUD_SLOT_KEY_FONT_SIZE, key_lbl, kcolor)
             target.blit(ksurf, (rect.left + 4, rect.top + 2))
+            if w is not None and upgrades.max_level(w.key):
+                self._upgrade_pips(target, rect, w)
+            bar_color = balance.COLOR_HUD_RELOAD_BAR
+            if w is lo.melee and stab is not None:
+                holstered_prog, bar_color = stab, balance.COLOR_HUD_STAB_BAR
             if holstered_prog is not None:
                 bar_rect = pygame.Rect(rect.left, rect.bottom + 3, rect.w, bar_h)
                 pygame.draw.rect(target, balance.COLOR_HUD_RELOAD_BG, bar_rect)
                 fill_w = round(rect.w * holstered_prog)
                 if fill_w > 0:
-                    pygame.draw.rect(target, balance.COLOR_HUD_RELOAD_BAR, (bar_rect.left, bar_rect.top, fill_w, bar_h))
+                    pygame.draw.rect(target, bar_color, (bar_rect.left, bar_rect.top, fill_w, bar_h))
 
         # Ammo next to the weapon boxes (doc 12 C1, C5): plain text "6 / 48" (no red warnings), the Laser's heat
         # bar, the Saber's battery in kJ.
@@ -367,6 +374,16 @@ class Hud:
             color = balance.COLOR_SABER_LOW if w.battery <= balance.SABER_LOW_KJ else balance.COLOR_AMMO_TEXT
             self._ammo_text(target, text, color, right, mid_y)
 
+    def _upgrade_pips(self, target, rect: pygame.Rect, w) -> None:
+        """The weapon's upgrade level: one small pip per upgrade (gold = bought), bottom-right inside its box."""
+        n = upgrades.max_level(w.key)
+        s, g = balance.HUD_UPGRADE_PIP_PX, balance.HUD_UPGRADE_PIP_GAP
+        x = rect.right - 4 - n * s - (n - 1) * g
+        y = rect.bottom - 4 - s
+        for i in range(n):
+            color = balance.COLOR_HUD_UPGRADE_PIP if i < w.level else balance.COLOR_HUD_UPGRADE_PIP_EMPTY
+            pygame.draw.rect(target, color, (x + i * (s + g), y, s, s))
+
     def _ammo_text(self, target, text: str, color, right: int, mid_y: int) -> None:
         assets = self.app.assets
         shadow = assets.text("ui", balance.FONT_SIZE_AMMO, text, balance.COLOR_OUTLINE)
@@ -378,7 +395,7 @@ class Hud:
     def _heat_bar(self, target, world, gun, right: int, mid_y: int) -> None:
         """One segment per shot of the bar, white -> orange -> red as it fills; on overheat the whole bar flashes
         red with OVERHEAT above it while it drains (doc 12 C5)."""
-        st = balance.WEAPONS[gun.key]
+        st = wb.wstats(gun)                               # heat shots grow with the upgrades (7 -> 10)
         n = st["heat_shots"]
         sw, sh = balance.HUD_HEAT_SEGMENT
         gap = balance.HUD_HEAT_GAP

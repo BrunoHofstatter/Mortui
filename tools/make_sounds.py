@@ -690,6 +690,22 @@ def _perk_sounds() -> dict[str, list[float]]:
                                * _env(t, d, 0.005, 1.2))
     out["side_panel_open"] = _clicks("side_panel_open", (520, 760), (0.05,))
     out["side_panel_close"] = _clicks("side_panel_close", (700, 460), (0.05,))
+    # Slice 21: the Upgrade Machine (an anvil clang + rising sparkle), the Knife stab, stun, bleed.
+    clang = _render(0.5, lambda t, d: (math.sin(2 * math.pi * 880 * t) * 0.22 + math.sin(2 * math.pi * 1390 * t) * 0.14
+                                       + math.sin(2 * math.pi * 2210 * t) * 0.08) * _env(t, d, 0.001, 2.2))
+    sparkle = _mix(*[_shift(_render(0.12, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.12
+                                    * _env(t, d, 0.002, 1.5)), 0.12 + i * 0.05)
+                     for i, f in enumerate((1568.0, 1976.0, 2349.0, 2637.0))])
+    out["upgrade_buy"] = _mix(clang, sparkle)
+    out["knife_stab"] = _render(0.18, lambda t, d: (math.sin(2 * math.pi * (1800 - 5000 * t) * t) * 0.25
+                                                    + math.sin(2 * math.pi * 230 * t) * 0.2 * (t < 0.06))
+                                * _env(t, d, 0.002, 1.4))
+    out["creature_stun"] = _mix(*[_shift(_render(0.1, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.16
+                                                 * _env(t, d, 0.002, 1.3)), i * 0.07)
+                                  for i, f in enumerate((1200.0, 1500.0, 1200.0))])
+    out["bleed_start"] = _render(0.25, lambda t, d: math.sin(2 * math.pi * (300 - 400 * t) * t) * 0.24
+                                 * _env(t, d, 0.004, 1.3))
+    out["bleed_tick"] = _render(0.07, lambda t, d: math.sin(2 * math.pi * 190 * t) * 0.12 * _env(t, d, 0.002, 1.5))
     return out
 
 

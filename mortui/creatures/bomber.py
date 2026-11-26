@@ -20,7 +20,7 @@ import math
 
 import balance
 from mortui.creatures.base import Creature
-from mortui.systems import explosions
+from mortui.systems import explosions, status
 
 
 class BombSkeleton(Creature):
@@ -53,6 +53,8 @@ class BombSkeleton(Creature):
         if self.dead:
             return
         now = world.time
+        if status.stunned(self, now):
+            return                           # a stun cancelled the fuse (on_stun); no new one while stunned
         if self.fuse_start is not None:
             if now >= self.fuse_start + self.stats["windup"] - balance.TIME_EPSILON:
                 self.explode(world, "fuse")

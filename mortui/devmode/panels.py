@@ -219,6 +219,8 @@ def _weapons_panel(app) -> list:
         extra.append(f"switching {lo.switch_end - now:.2f} s")
     if lo.press_time is not None:
         extra.append(f"click buffered {now - lo.press_time:.2f} s ago")
+    if lo.alt_time is not None:
+        extra.append(f"right click buffered {now - lo.alt_time:.2f} s ago")
     if lo.infammo:
         extra.append("infammo")
     if lo.forced_trigger:
@@ -228,6 +230,10 @@ def _weapons_panel(app) -> list:
     rows.append("  ·  ".join(extra) if extra else "ready to act")
     from mortui.systems import perks
     rows.extend("perk: " + part for part in perks.effects_line(p).split("  ·  "))
+    from mortui.systems import machines
+    for i, which in enumerate(machines.panel_slots(p)):
+        if which is not None:
+            rows.append(f"upgrade {'Q' if i == machines.QKEY else i + 1}: {machines.describe_weapon(world, p, which)}")
     w = world.wallet
     rows.append(f"coins {w.coins:g} (shown {economy.shown(w.coins)})  ·  earned {w.earned:g}  ·  spent {w.spent:g}")
     return rows

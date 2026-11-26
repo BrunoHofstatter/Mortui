@@ -146,7 +146,8 @@ def approach(vx: float, vy: float, tx: float, ty: float, max_delta: float) -> tu
 def speed_multipliers(p: Player) -> dict:
     """Walk / sprint multipliers with every bonus, capped (doc 05 §2). Each bonus is (source, walk, sprint): the
     Speed perk (slice 20); Knife U2 / Laser U3 / the Rainbow trail join with their upgrades."""
-    return combine_speed(perks.speed_bonuses(p))
+    from mortui.weapons import base as weapons            # lazy: weapons imports systems that import this
+    return combine_speed(perks.speed_bonuses(p) + weapons.speed_bonuses(p))
 
 
 def combine_speed(bonuses: list[tuple[str, float, float]]) -> dict:

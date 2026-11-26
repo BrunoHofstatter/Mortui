@@ -77,6 +77,14 @@ def armor_price(piece: str, tier: str) -> int:
     return price + (balance.ARMOR_STRONG_TAX if tier == "strong" else 0)
 
 
+def upgrade_price(key: str, tier: int) -> int:
+    """Upgrade `tier` (1..3) of weapon `key` (doc 11 §4.5): UPGRADE_BASE_PRICES[tier] x (1 + the weapon's
+    adjustment), rounded to UPGRADE_PRICE_ROUND (Pistol U2: 2,700 x 0.8 = 2,160 -> 2,150)."""
+    raw = balance.UPGRADE_BASE_PRICES[tier - 1] * (1.0 + balance.UPGRADE_PRICE_ADJUST.get(key, 0.0))
+    step = balance.UPGRADE_PRICE_ROUND
+    return int(round(raw / step) * step)
+
+
 def shown(coins: float) -> int:
     """What the HUD shows: rounded down (doc 11 §1.1). Float noise (49.9999999) is not a coin lost."""
     return math.floor(coins + 1e-9)

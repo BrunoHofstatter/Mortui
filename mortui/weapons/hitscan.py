@@ -71,11 +71,12 @@ def pellet_angles(angle: float, stats: dict) -> list[float]:
     return [angle - spread / 2 + spread * i / (n - 1) for i in range(n)]
 
 
-def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False) -> list[dict]:
+def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False, stats: dict | None = None) -> list[dict]:
     """Apply a traced shot of gun `key`: every hit, in order, through combat.hit_creature. Knockback pushes along
     the aim (a Shotgun blast's pellets too: 8 x 0.15 = 1.2 tiles). `blast`: a Shotgun pellet (one blast = one
-    Energy Shield hit, doc 05 §2)."""
-    stats = balance.WEAPONS[key]
+    Energy Shield hit, doc 05 §2). `stats`: the gun's effective stats (its upgrade level; default: the base row)."""
+    if stats is None:
+        stats = balance.WEAPONS[key]
     direction = (math.cos(p.facing), math.sin(p.facing))
     landed = []
     for t, c in result["hits"]:

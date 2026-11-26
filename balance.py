@@ -898,6 +898,47 @@ GOLDEN_FLASH_RADIUS = 1.4               # tiles
 COLOR_GOLDEN_FLASH = (0xFF, 0xD0, 0x50)
 GOLDEN_POPUP_TIME = 1.1                 # s the "+100" pop-up rises and fades
 GOLDEN_POPUP_RISE = 1.2                 # tiles it rises
+# Upgrade Machine (doc 12 B5): a cast-iron kitchen forge (SVG upgrade_machine: stove top, 3 burners, anvil, brass gauge
+# and gears). Power on: the burners glow (additive, after the lighting) and the gauge needle lifts. Buying throws sparks.
+UPGRADE_MACHINE_SIZE = 3.0              # tiles (the map object is 3 x 3)
+UPGRADE_BURNERS = ((-0.85, -0.7), (0.0, -0.7), (0.85, -0.7))   # tiles from the machine's center (glow spots)
+UPGRADE_BURNER_GLOW = (0.75, 150, (0xFF, 0x7A, 0x30))          # radius (tiles), alpha at the center, color
+UPGRADE_BURNER_FLICKER = (0.12, 7.0)    # glow strength +/- this, rad / s
+UPGRADE_GAUGE = (0.85, 0.55, 0.28)      # gauge center (tiles from the machine's center) and needle length
+UPGRADE_GAUGE_ANGLES = (210, 330)       # needle degrees (0 = right, y down): power off / on
+COLOR_UPGRADE_GAUGE = (0x2A, 0x1C, 0x14)
+UPGRADE_SPARKS = 18                     # sparks when an upgrade is bought
+UPGRADE_SPARK_TIME = 0.6                # s
+UPGRADE_SPARK_SPEED = 5.0               # tiles / s
+COLOR_UPGRADE_SPARK = (0xFF, 0xC8, 0x60)
+# Upgrade side panel (doc 10 §2, doc 12 C4): weapon list (key, icon, name, n/3), header, the 3-square track with arrows.
+UPGRADE_ROW_ICON = (54, 27)             # px: weapon icons in the list
+UPGRADE_SQUARE_PX = 56                  # px: one square of the track
+UPGRADE_ARROW_PX = 22                   # px: the arrow between two squares
+COLOR_UPGRADE_BOUGHT = (0x6E, 0x8A, 0x3C)   # filled square (check mark on it)
+COLOR_UPGRADE_CHECK = (0xF4, 0xF0, 0xE0)
+COLOR_UPGRADE_NEXT = (0x45, 0x33, 0x2C)
+COLOR_UPGRADE_LOCKED = (0x2A, 0x24, 0x26)
+COLOR_UPGRADE_MAX = (0xE6, 0xBE, 0x5A)
+# HUD: the upgrade level of each weapon (small pips under the weapon box's icon) and the Knife stab cooldown bar.
+HUD_UPGRADE_PIP_PX = 4                  # px pip size
+HUD_UPGRADE_PIP_GAP = 3                 # px
+COLOR_HUD_UPGRADE_PIP = (0xE6, 0xBE, 0x5A)
+COLOR_HUD_UPGRADE_PIP_EMPTY = (0x4A, 0x40, 0x3C)
+COLOR_HUD_STAB_BAR = (0xC8, 0x32, 0x3C)
+# Status looks (doc 05 §2): stunned creatures (stars circling the head), bleeding creatures (drips + floor drops).
+STUN_STARS = 3
+STUN_STAR_RADIUS = 0.45                 # tiles around the creature's center (x its hitbox scale)
+STUN_STAR_SPEED = 6.0                   # rad / s
+STUN_STAR_PX = 3
+COLOR_STUN_STAR = (0xFF, 0xE0, 0x6A)
+BLEED_DRIP_EVERY = 0.35                 # s between drips on a bleeding creature
+BLEED_DRIP_TIME = 0.5                   # s a drip falls / fades
+COLOR_BLEED = (0x6A, 0x14, 0x1C)        # dark red-brown (doc 12 B7: no bright red blood)
+KNIFE_STAB_FLASH_TIME = 0.15            # s the stab's thrust line stays
+KNIFE_STAB_LENGTH = 1.8                 # tiles from the player's center
+KNIFE_STAB_THRUST = 0.45                # tiles the knife hand pushes forward during a stab (rig)
+COLOR_KNIFE_STAB = (0xF4, 0xEC, 0xE0)
 FONT_SIZE_GOLDEN_POPUP = 22
 # Slowed creatures (Slow Bullets): frost-white wisps at their feet, like the player's (COLOR_SLOW_WISP).
 CREATURE_SLOW_WISPS = 4
@@ -1152,39 +1193,93 @@ STARTING_MELEE = "knife"
 #   Optional "battery" (kJ, 1 per swing, hit or miss; Max Ammo recharges it) + "hilt_damage" / "hilt_cooldown"
 #   (the empty-battery hilt bash: the knife's 15 and 2.0 s, the saber's own knockback, doc 05 §4).
 # Only built weapons are listed: the chest and the `weapon` command offer exactly these.
+# "upgrades" (doc 05 §6, slice 21): U1, U2, U3 in their fixed order, each a dict of the stats that change at that
+#   level (later levels apply on top). "total" = magazine + reserve of a fresh / refilled gun at that level (the
+#   reserve is total - magazine). "unique" names the level's unique effect (doc 05 §6.3: U2 = effect A, U3 = effect
+#   B, A stays); only the uniques in systems/machines.BUILT_UNIQUES work yet, the others are sold with their general
+#   part only (plan §2.6). Unique values ride along in the same dict ("double", "speed_bonus", "stab").
+#   Damage steps = base x UPGRADE_DAMAGE_MULTS rounded up (tests check it; the Knife / Hammer table rows are 20 / 25 /
+#   30 as doc 05 §6.2 writes them, plan §9 #23).
 INF = float("inf")
 LASER_OVERHEAT_LOCK = 4.7       # s locked after an overheat (doc 05 §7)
 SABER_BATTERY = 100             # kJ = swings before the hilt bash (doc 05 §7)
+DOT_TICK = 0.5                  # s between damage-over-time ticks (bleed, burn; doc 05 §2)
+PISTOL_DOUBLE_GAP = 0.05        # s from the 1st to the 2nd bullet of a Pistol U2 / U3 pair (doc 05 §6.3)
+PISTOL_DOUBLE_DAMAGE = (0.5, 1.0)   # the 2nd bullet's damage share: U2 half, U3 full
+KNIFE_SPEED_BONUS = (0.10, 0.07)    # Knife U2 "light feet": + walk, + sprint while holding the knife
+KNIFE_STAB_MULT = 4.0           # Knife U3 stab: x knife damage, one creature, no knockback
+KNIFE_STAB_COOLDOWN = 12.0      # s (separate from the swing)
+KNIFE_BLEED_DPS = 30            # the stab's bleed: damage / s until the creature dies (ticks every DOT_TICK)
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 25, "fire_interval": 0.20,
                "magazine": 10, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
-               "knockback": 0.0},
+               "knockback": 0.0,
+               "upgrades": (
+                   {"damage": 34, "total": 400},
+                   {"damage": 42, "magazine": 16, "unique": "double_barrel", "double": PISTOL_DOUBLE_DAMAGE[0]},
+                   {"damage": 50, "total": 500, "unique": "full_second", "double": PISTOL_DOUBLE_DAMAGE[1]})},
     "shotgun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 20, "fire_interval": 0.70,
                 "magazine": 6, "reserve": 42, "reload_time": None, "range": 8.0, "pierce": 0,
-                "knockback": 0.15, "pellets": 8, "spread_angle": 60},
+                "knockback": 0.15, "pellets": 8, "spread_angle": 60,
+                "upgrades": (
+                    {"damage": 27, "total": 60},
+                    {"damage": 34, "magazine": 8, "unique": "more_pellets"},
+                    {"damage": 40, "total": 72, "unique": "glancing_stun"})},
     "sniper": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 150, "fire_interval": 1.00,
                "magazine": 5, "reserve": 35, "reload_time": None, "range": None, "pierce": 1,
-               "knockback": 0.0},
+               "knockback": 0.0,
+               "upgrades": (
+                   {"damage": 201, "total": 50},
+                   {"damage": 251, "magazine": 7, "unique": "pierce_more"},
+                   {"damage": 300, "total": 60, "unique": "headshot"})},
     "rifle": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 20, "fire_interval": 0.10,
               "magazine": 30, "reserve": 170, "reload_time": None, "range": None, "pierce": 0,
-              "knockback": 0.0},
+              "knockback": 0.0,
+              "upgrades": (
+                  {"damage": 27, "total": 300},
+                  {"damage": 34, "magazine": 40, "unique": "faster_fire"},
+                  {"damage": 40, "total": 400, "unique": "lone_target"})},
     "rainbow": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 17, "fire_interval": 0.36,
                 "magazine": 60, "reserve": 300, "reload_time": 1.8, "range": None, "pierce": 0,
-                "knockback": 0.0, "burst": 3, "burst_interval": 0.06},
+                "knockback": 0.0, "burst": 3, "burst_interval": 0.06,
+                "upgrades": (
+                    {"damage": 23, "total": 450},
+                    {"damage": 29, "magazine": 75, "unique": "slow_trail"},
+                    {"damage": 34, "total": 540, "unique": "speed_trail"})},
     "ray_gun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 50, "fire_interval": 0.50,
                 "magazine": 12, "reserve": 48, "reload_time": None, "range": INF, "pierce": INF,
-                "knockback": 0.0},
+                "knockback": 0.0,
+                "upgrades": (
+                    {"damage": 67, "total": 80},
+                    {"damage": 84, "magazine": 16, "unique": "rear_shot"},
+                    {"damage": 100, "total": 100, "unique": "rear_full"})},
     "laser": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 34, "fire_interval": 0.18,
               "magazine": None, "reserve": None, "reload_time": None, "range": None, "pierce": 0,
               "knockback": 0.0, "ammo": "heat", "heat_shots": 7, "cool_delay": 0.4, "cool_rate": 0.5,
-              "overheat_lock": LASER_OVERHEAT_LOCK},
+              "overheat_lock": LASER_OVERHEAT_LOCK,
+              "upgrades": (
+                  {"damage": 46, "heat_shots": 8},
+                  {"damage": 57, "heat_shots": 9, "unique": "heat_damage"},
+                  {"damage": 68, "heat_shots": 10, "unique": "heat_speed"})},
     "knife": {"type": "melee", "damage": 15, "knockback": 3.0, "arc": 90, "reach": 1.6, "cooldown": 2.0,
-              "hit_delay": 0.10, "interrupts": True},
+              "hit_delay": 0.10, "interrupts": True,
+              "upgrades": (
+                  {"damage": 20, "knockback": 3.3},
+                  {"damage": 25, "knockback": 3.6, "unique": "light_feet", "speed_bonus": KNIFE_SPEED_BONUS},
+                  {"damage": 30, "knockback": 3.9, "unique": "stab", "stab": True})},
     "hammer": {"type": "melee", "damage": 15, "knockback": 5.0, "arc": 120, "reach": 2.2, "cooldown": 3.0,
-               "hit_delay": 0.15, "interrupts": True},
+               "hit_delay": 0.15, "interrupts": True,
+               "upgrades": (
+                   {"damage": 20, "knockback": 5.4},
+                   {"damage": 25, "knockback": 5.8, "unique": "full_swing"},
+                   {"damage": 30, "knockback": 6.2, "unique": "stun"})},
     "saber": {"type": "melee", "damage": 60, "knockback": 0.75, "arc": 90, "reach": 1.6, "cooldown": 0.6,
               "hit_delay": 0.05, "interrupts": False, "battery": SABER_BATTERY, "hilt_damage": 15,
-              "hilt_cooldown": 2.0},
+              "hilt_cooldown": 2.0,
+              "upgrades": (
+                  {"damage": 81, "battery": 130},
+                  {"damage": 101, "battery": 160, "unique": "block"},
+                  {"damage": 120, "battery": 200, "unique": "reflect"})},
 }
 
 # ==================================================================================================
@@ -1444,6 +1539,19 @@ BOB_PLANKS_PER_TILE = 2
 BOB_WALL_TIME = 20.0            # s
 BOB_COOLDOWN = 45.0             # s, counted from building
 BOB_WALL_PATH_COST = 20         # extra flow-field tiles per wall plank tile
+
+# ==================================================================================================
+# MACHINES  (doc 10 §2, §6; doc 11 §4.5; doc 05 §6.1, §6.5) — the Upgrade Machine (slice 21); Specialis and Rota
+# Fortunae join in slice 23. Their menus are non-pausing side panels (MENU_CLOSE_MARGIN, PERKS section).
+# ==================================================================================================
+UPGRADE_BASE_PRICES = (1500, 2700, 3600)    # U1 / U2 / U3 base price (1 : 1.8 : 2.4)
+UPGRADE_PRICE_ROUND = 25                    # prices are base x (1 + adjustment), rounded to this
+UPGRADE_PRICE_ADJUST = {                    # per weapon (doc 11 §4.5): how good its upgrades are
+    "pistol": -0.20, "knife": -0.20, "rainbow": -0.10, "saber": -0.10, "rifle": -0.05, "shotgun": -0.05,
+    "sniper": 0.0, "pulse_cannon": 0.0, "laser": 0.0, "boomerang": 0.0, "ray_gun": 0.05, "slime_gun": 0.05,
+    "hammer": 0.05, "tech_charge": 0.10,
+}
+UPGRADE_DAMAGE_MULTS = (1.34, 1.67, 2.00)   # damage step per upgrade (rounded up), = the Easy HP tiers (doc 04 §4)
 
 # ==================================================================================================
 # BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
@@ -2304,6 +2412,44 @@ def load_checks():
          "OVERLAY_PERK_COLORS needs an (r, g, b) for buy, owned, poor, no_power, soon and open")
     need(is_num(FAST_HANDS_SWITCH_TIME) and is_num(WEAPON_SWITCH_TIME) and FAST_HANDS_SWITCH_TIME <= WEAPON_SWITCH_TIME,
          "FAST_HANDS_SWITCH_TIME must be <= WEAPON_SWITCH_TIME")
+    # Upgrades & the Upgrade Machine (doc 05 §6, doc 10 §2, doc 11 §4.5; slice 21).
+    need(isinstance(UPGRADE_BASE_PRICES, tuple) and len(UPGRADE_BASE_PRICES) == 3
+         and all(is_int(v) and v > 0 for v in UPGRADE_BASE_PRICES), "UPGRADE_BASE_PRICES must be 3 whole numbers > 0")
+    need(isinstance(UPGRADE_DAMAGE_MULTS, tuple) and len(UPGRADE_DAMAGE_MULTS) == 3
+         and all(is_num(v) and v >= 1 for v in UPGRADE_DAMAGE_MULTS), "UPGRADE_DAMAGE_MULTS must be 3 numbers >= 1")
+    need(is_int(UPGRADE_PRICE_ROUND) and UPGRADE_PRICE_ROUND >= 1, "UPGRADE_PRICE_ROUND must be a whole number >= 1")
+    need(isinstance(UPGRADE_PRICE_ADJUST, dict) and all(is_num(v) and -1 < v < 1 for v in UPGRADE_PRICE_ADJUST.values()),
+         "UPGRADE_PRICE_ADJUST must be weapon -> adjustment between -1 and 1")
+    if not weapon_errors and isinstance(UPGRADE_PRICE_ADJUST, dict):
+        need(all(k in UPGRADE_PRICE_ADJUST for k in WEAPONS), "UPGRADE_PRICE_ADJUST needs every weapon of WEAPONS")
+    need(is_num(DOT_TICK) and DOT_TICK > 0, "DOT_TICK must be a number > 0")
+    need(is_num(PISTOL_DOUBLE_GAP) and 0 < PISTOL_DOUBLE_GAP < WEAPONS.get("pistol", {}).get("fire_interval", 1),
+         "PISTOL_DOUBLE_GAP must be > 0 and shorter than the Pistol's fire_interval")
+    for name in ("PISTOL_DOUBLE_DAMAGE", "KNIFE_SPEED_BONUS"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c >= 0 for c in v), f"{name} must be 2 numbers >= 0")
+    for name in ("KNIFE_STAB_MULT", "KNIFE_STAB_COOLDOWN", "KNIFE_BLEED_DPS", "UPGRADE_MACHINE_SIZE",
+                 "UPGRADE_SPARK_TIME", "UPGRADE_SPARK_SPEED", "UPGRADE_SQUARE_PX", "UPGRADE_ARROW_PX",
+                 "HUD_UPGRADE_PIP_PX", "STUN_STAR_RADIUS", "STUN_STAR_PX", "BLEED_DRIP_EVERY", "BLEED_DRIP_TIME",
+                 "KNIFE_STAB_FLASH_TIME", "KNIFE_STAB_LENGTH", "KNIFE_STAB_THRUST"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("UPGRADE_SPARKS", "STUN_STARS"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    for name in ("COLOR_UPGRADE_GAUGE", "COLOR_UPGRADE_SPARK", "COLOR_UPGRADE_BOUGHT", "COLOR_UPGRADE_CHECK",
+                 "COLOR_UPGRADE_NEXT", "COLOR_UPGRADE_LOCKED", "COLOR_UPGRADE_MAX", "COLOR_HUD_UPGRADE_PIP",
+                 "COLOR_HUD_UPGRADE_PIP_EMPTY", "COLOR_HUD_STAB_BAR", "COLOR_STUN_STAR", "COLOR_BLEED", "COLOR_KNIFE_STAB"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    need(isinstance(UPGRADE_BURNERS, tuple) and all(isinstance(b, tuple) and len(b) == 2 and all(is_num(c) for c in b)
+                                                    for b in UPGRADE_BURNERS), "UPGRADE_BURNERS must be (dx, dy) tiles")
+    need(isinstance(UPGRADE_BURNER_GLOW, tuple) and len(UPGRADE_BURNER_GLOW) == 3 and is_num(UPGRADE_BURNER_GLOW[0])
+         and is_int(UPGRADE_BURNER_GLOW[1]) and 0 <= UPGRADE_BURNER_GLOW[1] <= 255 and is_rgb(UPGRADE_BURNER_GLOW[2]),
+         "UPGRADE_BURNER_GLOW must be (radius tiles, alpha 0..255, (r, g, b))")
+    for name, n in (("UPGRADE_BURNER_FLICKER", 2), ("UPGRADE_GAUGE", 3), ("UPGRADE_GAUGE_ANGLES", 2),
+                    ("UPGRADE_ROW_ICON", 2)):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == n and all(is_num(c) for c in v), f"{name} must be {n} numbers")
+    need(is_num(HUD_UPGRADE_PIP_GAP) and HUD_UPGRADE_PIP_GAP >= 0 and is_num(STUN_STAR_SPEED),
+         "HUD_UPGRADE_PIP_GAP must be >= 0 and STUN_STAR_SPEED a number")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
@@ -2430,6 +2576,49 @@ def check_enemies(table):
     return errors
 
 
+UPGRADE_FIELDS = {"damage", "total", "magazine", "heat_shots", "knockback", "battery", "unique", "double",
+                  "speed_bonus", "stab"}
+
+
+def check_upgrades(key, w):
+    """WEAPONS[key]["upgrades"] (doc 05 §6.2): 3 levels, each a dict of known fields; damage grows; magazines and totals
+    are whole numbers; a gun's total is never below its magazine; heat guns change heat_shots, not ammo."""
+    where = f"WEAPONS[{key!r}]['upgrades']"
+    ups = w.get("upgrades")
+    if not (isinstance(ups, tuple) and len(ups) == 3 and all(isinstance(u, dict) for u in ups)):
+        return [f"{where} must be a tuple of 3 dicts (U1, U2, U3)"]
+    errors = []
+    level = dict(w)
+    level["total"] = (w.get("magazine") or 0) + (w.get("reserve") or 0)
+    last_damage = w["damage"]
+    for i, u in enumerate(ups):
+        at = f"{where}[{i}] (U{i + 1})"
+        unknown = sorted(set(u) - UPGRADE_FIELDS)
+        if unknown:
+            errors.append(f"{at} has unknown field(s) {', '.join(unknown)} (known: {', '.join(sorted(UPGRADE_FIELDS))})")
+        level.update(u)
+        if not (isinstance(level["damage"], (int, float)) and level["damage"] >= last_damage):
+            errors.append(f"{at}: damage must be a number >= the level before")
+        last_damage = level["damage"]
+        if i >= 1 and not isinstance(u.get("unique"), str):
+            errors.append(f"{at} needs a 'unique' name (doc 05 §6.3)")
+        if i == 0 and "unique" in u:
+            errors.append(f"{at}: U1 is the general upgrade only (no 'unique')")
+        if w["type"] == "gun" and w.get("ammo") != "heat":
+            for f in ("total", "magazine"):
+                if not (isinstance(level[f], int) and not isinstance(level[f], bool) and level[f] >= 1):
+                    errors.append(f"{at}: {f} must be a whole number >= 1")
+            if isinstance(level["total"], int) and isinstance(level["magazine"], int) and level["total"] < level["magazine"]:
+                errors.append(f"{at}: total ammo must be >= the magazine")
+        elif "total" in u or "magazine" in u:
+            errors.append(f"{at}: only guns with a magazine have total / magazine")
+        if "heat_shots" in u and not (isinstance(u["heat_shots"], int) and u["heat_shots"] >= 1):
+            errors.append(f"{at}: heat_shots must be a whole number >= 1")
+        if "battery" in u and not (isinstance(u["battery"], int) and u["battery"] >= 1):
+            errors.append(f"{at}: battery must be a whole number of kJ >= 1")
+    return errors
+
+
 def check_weapons(table):
     """WEAPONS rows (doc 05 §5 per-gun fields). Returns error strings."""
     errors = []
@@ -2518,4 +2707,5 @@ def check_weapons(table):
                 for field in ("hilt_damage", "hilt_cooldown"):
                     if not num(w.get(field), strict=True):
                         errors.append(f"{where}['{field}'] must be a number > 0 (the empty-battery hilt bash)")
+        errors.extend(check_upgrades(key, w))
     return errors
