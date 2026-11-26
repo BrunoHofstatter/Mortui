@@ -149,6 +149,11 @@ class PlayerRig:
                 hx -= balance.RELOAD_DIP
                 tilt = balance.RELOAD_TILT
         hands = {"arm_l": (hx - swing, -hy), "arm_r": (hx + swing, hy)}
+        support = balance.WEAPON_SUPPORT_HAND.get(w.key) if w is not None else None
+        if support is not None and not (isinstance(w, wb.Gun) and w.reloading):
+            fwd, side = support                          # long guns: the left hand holds the barrel / pump
+            t = math.radians(tilt)
+            hands["arm_l"] = (hx + math.cos(t) * fwd - swing * 0.3, -side + math.sin(t) * fwd)
         return hands, ((w.key, (hx, 0.0), tilt) if w is not None else None)
 
     def draw(self, target: pygame.Surface, cam, p, now: float) -> None:

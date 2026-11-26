@@ -350,14 +350,23 @@ COLOR_PLAYER_DEAD_TINT = (120, 110, 110)    # multiplied into the rig once dead
 
 # Weapons look (doc 12 B2). Held sprites: top view, drawn pointing right (+x), <key>_held.svg; icons
 # (side view, <key>_icon.svg) are for the HUD and menus (slice 9). Sizes in tiles: length, thickness.
-WEAPON_HELD_SIZE = {"pistol": (0.95, 0.34), "knife": (0.9, 0.24)}
-WEAPON_HELD_GRIP = {"pistol": 0.22, "knife": 0.3}   # tiles from the sprite's center back to the grip (in the hand)
+WEAPON_HELD_SIZE = {"pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
+                    "rainbow": (1.95, 0.44), "ray_gun": (1.75, 0.52), "laser": (1.05, 0.38),
+                    "knife": (0.9, 0.24), "hammer": (1.55, 0.62), "saber": (1.75, 0.24)}
+# tiles from the sprite's center back to the grip (in the hand)
+WEAPON_HELD_GRIP = {"pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
+                    "laser": 0.25, "knife": 0.3, "hammer": 0.55, "saber": 0.65}
+# Long guns: the left hand holds the barrel / pump this far (forward, sideways) from the right hand (tiles).
+WEAPON_SUPPORT_HAND = {"shotgun": (0.62, 0.03), "sniper": (0.7, 0.03), "rifle": (0.55, 0.03),
+                       "rainbow": (0.62, 0.04), "ray_gun": (0.58, 0.05)}
 WEAPON_ICON_SIZE = (2.4, 1.2)
 PLAYER_HANDS_MELEE = (0.78, 0.36)       # right hand holding a melee weapon
 PLAYER_HANDS_MELEE_LEFT = (0.5, -0.46)  # left hand resting while the right one holds the melee weapon
 RECOIL_KICK = 0.14                      # fallback kick (tiles) if a gun has no GUN_KICK entry
-GUN_KICK = {"pistol": 0.16}             # tiles the held gun jerks back per shot (doc 12 D6; more on Shotgun/Sniper)
-GUN_KICK_ANGLE = {"pistol": 4.0}        # degrees of subtle barrel kick on a shot
+GUN_KICK = {"pistol": 0.16, "shotgun": 0.34, "sniper": 0.38, "rifle": 0.1, "rainbow": 0.1, "ray_gun": 0.22,
+            "laser": 0.08}              # tiles the held gun jerks back per shot (doc 12 D6; more on Shotgun/Sniper)
+GUN_KICK_ANGLE = {"pistol": 4.0, "shotgun": 9.0, "sniper": 7.0, "rifle": 2.0, "rainbow": 2.0, "ray_gun": 4.0,
+                  "laser": 1.5}         # degrees of subtle barrel kick on a shot
 RECOIL_TIME = 0.08                      # s the kick takes to settle
 RELOAD_TILT = 40                        # degrees the held gun tilts while it reloads (it also dips)
 RELOAD_DIP = 0.2                        # tiles the hands pull in while reloading
@@ -369,7 +378,17 @@ TRACER_TIME = 0.05                      # s a tracer stays
 TRACER_CORE_PX = 1
 TRACER_GLOW_PX = 3
 COLOR_SHOT_CORE = (0xFF, 0xF4, 0xD6)
-SHOT_GLOW = {"pistol": (0xE6, 0xBE, 0x5A)}          # per weapon; missing = COLOR_SHOT_GLOW_DEFAULT
+SHOT_GLOW = {"pistol": (0xE6, 0xBE, 0x5A), "shotgun": (0xE6, 0xB0, 0x50), "sniper": (0xF0, 0xC8, 0x64),
+             "rifle": (0xE6, 0xBE, 0x5A), "ray_gun": (0xE8, 0x2A, 0x2A), "laser": (0x3C, 0x9C, 0xFF)}
+# missing = COLOR_SHOT_GLOW_DEFAULT. Rainbow Rifle: RAINBOW_GLOWS, cycling per bullet (no purple: enemy shots).
+RAINBOW_GLOWS = ((0xF0, 0x46, 0x46), (0x4C, 0xD8, 0x5A), (0x4C, 0x82, 0xF5))
+# Per-weapon tracer look: (seconds it stays, core px, glow px, length in tiles or None = the whole ray, moves?).
+# Moving tracers are short streaks flying from the muzzle to the end (Shotgun pellets, Laser bolts); the Ray Gun's
+# beam is the whole ray and lingers (RAY_BEAM_TIME). Missing = (TRACER_TIME, TRACER_CORE_PX, TRACER_GLOW_PX, None,
+# False).
+RAY_BEAM_TIME = 0.15
+TRACER_STYLE = {"shotgun": (0.07, 1, 2, 1.4, True), "sniper": (0.12, 2, 5, None, False),
+                "ray_gun": (RAY_BEAM_TIME, 2, 8, None, False), "laser": (0.08, 2, 5, 1.6, True)}
 COLOR_SHOT_GLOW_DEFAULT = (0xE6, 0xBE, 0x5A)
 MUZZLE_FORWARD = 1.15                   # tiles from the player's center to the muzzle (visual only)
 MUZZLE_FLASH_TIME = 0.05
@@ -383,6 +402,9 @@ COLOR_SPARK_WALL = (0xC8, 0xB4, 0x96)   # sparks + dust on walls / tall obstacle
 SWING_ARC_TIME = 0.14                   # s the pale knife arc stays
 SWING_ARC_PX = 3
 COLOR_SWING_ARC = (0xE6, 0xE1, 0xD2)
+COLOR_SABER_ARC = (0xFF, 0x3A, 0x30)    # the Saber's red glowing trail (white core over it)
+COLOR_SABER_CORE = (0xFF, 0xE8, 0xE0)
+SABER_ARC_PX = 7                        # glow width of the Saber trail (core = SWING_ARC_PX)
 EFFECTS_MAX = 240                       # live effects kept (the oldest go first)
 CREATURE_HIT_FLASH = 0.08               # s a creature is drawn white after a hit
 CREATURE_HIT_POP = 0.12                 # tiles of visual recoil pop along hit direction (doc 12 D6)
@@ -527,6 +549,19 @@ COLOR_HUD_BOX_BORDER = (0x5A, 0x4E, 0x4A)
 COLOR_HUD_BOX_ACTIVE = (0xD4, 0xA4, 0x30)   # gold outline for the held weapon
 COLOR_HUD_RELOAD_BAR = (0xF2, 0xD7, 0x8A)
 COLOR_HUD_RELOAD_BG = (0x3A, 0x32, 0x2E)
+# Laser heat bar (doc 12 C5): one segment per shot, white -> orange -> red; flashes red with OVERHEAT while it drains
+HUD_HEAT_SEGMENT = (14, 22)             # px (w, h) per heat segment
+HUD_HEAT_GAP = 3                        # px between segments
+COLOR_HEAT_COOL = (0xF4, 0xF0, 0xE8)    # first segments
+COLOR_HEAT_WARM = (0xF0, 0x9A, 0x30)    # middle
+COLOR_HEAT_HOT = (0xE0, 0x3A, 0x2E)     # last segments
+COLOR_HEAT_EMPTY = (0x3A, 0x32, 0x2E)
+COLOR_HEAT_OVERHEAT = (0xFF, 0x40, 0x34)
+HUD_OVERHEAT_BLINK = 0.25               # s per OVERHEAT flash half-cycle
+FONT_SIZE_OVERHEAT = 16
+# Saber battery (doc 12 C5): "100 kJ", red at <= SABER_LOW_KJ, "0 kJ – hilt" when empty
+SABER_LOW_KJ = 20
+COLOR_SABER_LOW = (0xE0, 0x46, 0x3C)
 
 # Messages & announcements (doc 12 C6, doc 12b §6)
 ROUND_BANNER_TIME = 2.5                 # s: "Round VII" banner (doc 12 C6)
@@ -897,17 +932,52 @@ STARTING_MELEE = "knife"
 
 # Per weapon (doc 05 §5). "type": "gun" | "melee".
 # Guns: "fire_mode" auto | semi, "shot" hitscan, "fire_interval" start-to-start, "magazine", "reserve" (what
-# a fresh gun comes with), "reload_time" (None = RELOAD_TIME_DEFAULT), "range" (None = GUN_MAX_RANGE),
-# "pierce" (creatures it goes through after the first), "knockback" (tiles of push on kb_resist 0).
+# a fresh gun comes with), "reload_time" (None = RELOAD_TIME_DEFAULT), "range" (None = GUN_MAX_RANGE, INF =
+# unlimited: stops at walls), "pierce" (creatures it goes through after the first; INF = all of them),
+# "knockback" (tiles of push on kb_resist 0; the Shotgun's is PER PELLET that hits).
+#   Optional: "pellets" + "spread_angle" (degrees, fixed fan, pellets evenly spaced; overkill pellets pass through
+#   dead creatures, one blast = one shield hit); "burst" + "burst_interval" (bullets per trigger pull and the gap
+#   between them; fire_interval counts burst start to burst start); "ammo": "heat" (no magazine / reserve /
+#   reload: "heat_shots" in a row overheat, after "cool_delay" s without firing the heat drops by "cool_rate" of the
+#   bar per second, an overheat locks the gun for "overheat_lock" s while the bar drains).
 # Melee (doc 01 §6 names them KNIFE_*): "arc" (degrees), "reach" (tiles, measured to the creature's edge),
-# "cooldown" (from the swing; counts while holstered), "hit_delay", "interrupts" (cancels wind-ups).
+# "cooldown" (from the swing; counts while holstered), "hit_delay", "interrupts" (cancels wind-ups and fuses).
+#   Optional "battery" (kJ, 1 per swing, hit or miss; Max Ammo recharges it) + "hilt_damage" / "hilt_cooldown"
+#   (the empty-battery hilt bash: the knife's 15 and 2.0 s, the saber's own knockback, doc 05 §4).
 # Only built weapons are listed: the chest and the `weapon` command offer exactly these.
+INF = float("inf")
+LASER_OVERHEAT_LOCK = 4.7       # s locked after an overheat (doc 05 §7)
+SABER_BATTERY = 100             # kJ = swings before the hilt bash (doc 05 §7)
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 25, "fire_interval": 0.20,
                "magazine": 10, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
                "knockback": 0.0},
+    "shotgun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 20, "fire_interval": 0.70,
+                "magazine": 6, "reserve": 42, "reload_time": None, "range": 8.0, "pierce": 0,
+                "knockback": 0.15, "pellets": 8, "spread_angle": 60},
+    "sniper": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 150, "fire_interval": 1.00,
+               "magazine": 5, "reserve": 35, "reload_time": None, "range": None, "pierce": 1,
+               "knockback": 0.0},
+    "rifle": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 20, "fire_interval": 0.10,
+              "magazine": 30, "reserve": 170, "reload_time": None, "range": None, "pierce": 0,
+              "knockback": 0.0},
+    "rainbow": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 17, "fire_interval": 0.36,
+                "magazine": 60, "reserve": 300, "reload_time": 1.8, "range": None, "pierce": 0,
+                "knockback": 0.0, "burst": 3, "burst_interval": 0.06},
+    "ray_gun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 50, "fire_interval": 0.50,
+                "magazine": 12, "reserve": 48, "reload_time": None, "range": INF, "pierce": INF,
+                "knockback": 0.0},
+    "laser": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 34, "fire_interval": 0.18,
+              "magazine": None, "reserve": None, "reload_time": None, "range": None, "pierce": 0,
+              "knockback": 0.0, "ammo": "heat", "heat_shots": 7, "cool_delay": 0.4, "cool_rate": 0.5,
+              "overheat_lock": LASER_OVERHEAT_LOCK},
     "knife": {"type": "melee", "damage": 15, "knockback": 3.0, "arc": 90, "reach": 1.6, "cooldown": 2.0,
               "hit_delay": 0.10, "interrupts": True},
+    "hammer": {"type": "melee", "damage": 15, "knockback": 5.0, "arc": 120, "reach": 2.2, "cooldown": 3.0,
+               "hit_delay": 0.15, "interrupts": True},
+    "saber": {"type": "melee", "damage": 60, "knockback": 0.75, "arc": 90, "reach": 1.6, "cooldown": 0.6,
+              "hit_delay": 0.05, "interrupts": False, "battery": SABER_BATTERY, "hilt_damage": 15,
+              "hilt_cooldown": 2.0},
 }
 
 # ==================================================================================================
@@ -1036,6 +1106,7 @@ DUMMY_SPAWN_DISTANCE = 3.0      # `dummy` with no dist=: tiles edge to edge in f
 DUMMY_LINE_GAP = 0.6            # `dummy n=5`: tiles between neighbors, edge to edge
 DUMMY_SEARCH = 6                # tiles to look for a free spot
 DUMMY_MAX = 60                  # dummies alive at once
+AIM_ANGLE_POINT = 10.0          # `aim angle <deg>`: tiles to the point the player faces
 LANE_DPS_WINDOWS = (3.0, 10.0)  # s: the `dummy` panel's damage-per-second windows
 LANE_STREAK_SLACK = 1.5         # a burst streak breaks when two hits are further apart than interval x this
 LANE_HITS_KEEP = 2000           # hits the lane remembers
@@ -1397,7 +1468,7 @@ def load_checks():
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     # Weapons, creatures, economy (slice 4)
     for name in ("GUN_MAX_RANGE", "RELOAD_TIME_DEFAULT", "CREATURE_KNOCKBACK_DECAY", "CREATURE_KNOCKBACK_STOP",
-                 "DUMMY_HP", "DUMMY_HITBOX_RADIUS", "DUMMY_SPAWN_DISTANCE", "COINS_PER_HP", "LANE_STREAK_SLACK",
+                 "DUMMY_HP", "DUMMY_HITBOX_RADIUS", "DUMMY_SPAWN_DISTANCE", "AIM_ANGLE_POINT", "COINS_PER_HP", "LANE_STREAK_SLACK",
                  "TRACER_TIME", "MUZZLE_FLASH_TIME", "MUZZLE_FLASH_RADIUS", "SPARK_TIME", "SPARK_LENGTH",
                  "SWING_ARC_TIME", "CREATURE_HIT_FLASH", "RECOIL_TIME", "SWING_ANIM_TIME"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
@@ -1418,6 +1489,22 @@ def load_checks():
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     need(isinstance(SHOT_GLOW, dict) and all(is_rgb(c) for c in SHOT_GLOW.values()),
          "SHOT_GLOW values must be (r, g, b) tuples")
+    need(isinstance(RAINBOW_GLOWS, tuple) and RAINBOW_GLOWS and all(is_rgb(c) for c in RAINBOW_GLOWS),
+         "RAINBOW_GLOWS must be a tuple of (r, g, b) colors")
+    need(isinstance(TRACER_STYLE, dict) and all(
+        isinstance(v, tuple) and len(v) == 5 and is_num(v[0]) and v[0] > 0 and is_int(v[1]) and v[1] > 0
+        and is_int(v[2]) and v[2] > 0 and (v[3] is None or (is_num(v[3]) and v[3] > 0)) and isinstance(v[4], bool)
+        for v in TRACER_STYLE.values()), "TRACER_STYLE values must be (s > 0, core px, glow px, length or None, moves)")
+    need(is_num(RAY_BEAM_TIME) and RAY_BEAM_TIME > 0, "RAY_BEAM_TIME must be a number > 0")
+    for name in ("COLOR_SABER_ARC", "COLOR_SABER_CORE", "COLOR_HEAT_COOL", "COLOR_HEAT_WARM", "COLOR_HEAT_HOT",
+                 "COLOR_HEAT_EMPTY", "COLOR_HEAT_OVERHEAT", "COLOR_SABER_LOW"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    need(isinstance(HUD_HEAT_SEGMENT, tuple) and len(HUD_HEAT_SEGMENT) == 2
+         and all(is_int(v) and v > 0 for v in HUD_HEAT_SEGMENT), "HUD_HEAT_SEGMENT must be (w, h) in px")
+    need(is_num(HUD_OVERHEAT_BLINK) and HUD_OVERHEAT_BLINK > 0, "HUD_OVERHEAT_BLINK must be a number > 0")
+    for key, v in WEAPON_SUPPORT_HAND.items():
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v),
+             f"WEAPON_SUPPORT_HAND[{key!r}] must be (forward, side) in tiles")
     weapon_errors = check_weapons(WEAPONS)
     errors += weapon_errors
     if not weapon_errors:
@@ -1735,6 +1822,7 @@ def load_checks():
                  "HUD_HEART_SIZE", "HUD_HEART_GAP", "HUD_SHIELD_SIZE", "HUD_SHIELD_GAP", "HUD_ROW_GAP",
                  "HUD_MAX_HEARTS", "HUD_MAX_SHIELDS", "HUD_SLOT_GAP", "HUD_SLOT_BORDER_PX",
                  "HUD_RELOAD_BAR_H", "HUD_SLOT_KEY_FONT_SIZE", "MESSAGE_Y", "HINT_Y_OFFSET",
+                 "HUD_HEAT_GAP", "FONT_SIZE_OVERHEAT", "SABER_LOW_KJ", "SABER_ARC_PX",
                  "HINT_MAX_WIDTH", "HINT_PAD_PX", "FONT_SIZE_BANNER", "FONT_SIZE_ANNOUNCE",
                  "MINIMAP_SIZE", "MINIMAP_ARROW_PX", "MINIMAP_ICON_PX", "FULLMAP_MARGIN",
                  "FULLMAP_ARROW_PX", "FULLMAP_ICON_PX", "FONT_SIZE_MINIMAP_ROOM", "FONT_SIZE_FULLMAP_ROOM"):
@@ -1869,14 +1957,44 @@ def check_weapons(table):
                 errors.append(f"{where}['shot'] must be 'hitscan' (moving shots arrive with their guns)")
             if not num(w["fire_interval"], strict=True):
                 errors.append(f"{where}['fire_interval'] must be a number > 0")
-            for field in ("magazine", "reserve", "pierce"):
+            heat = w.get("ammo") == "heat"
+            if w.get("ammo", "mag") not in ("mag", "heat"):
+                errors.append(f"{where}['ammo'] must be 'mag' (default) or 'heat'")
+            if heat:
+                if w["magazine"] is not None or w["reserve"] is not None:
+                    errors.append(f"{where}: a heat gun has magazine None and reserve None (no ammo, no reload)")
+                if not (isinstance(w.get("heat_shots"), int) and not isinstance(w.get("heat_shots"), bool)
+                        and w["heat_shots"] >= 1):
+                    errors.append(f"{where}['heat_shots'] must be a whole number >= 1 (heat is stored as shots)")
+                for field in ("cool_delay", "cool_rate", "overheat_lock"):
+                    if not num(w.get(field), strict=field != "cool_delay"):
+                        errors.append(f"{where}['{field}'] must be a number" + (" >= 0" if field == "cool_delay"
+                                                                                 else " > 0"))
+            for field in ("magazine", "reserve"):
+                if heat:
+                    continue
                 v = w[field]
                 low = 1 if field == "magazine" else 0
                 if not (isinstance(v, int) and not isinstance(v, bool) and v >= low):
                     errors.append(f"{where}['{field}'] must be a whole number >= {low}")
+            v = w["pierce"]
+            if not (v == float("inf") or (isinstance(v, int) and not isinstance(v, bool) and v >= 0)):
+                errors.append(f"{where}['pierce'] must be a whole number >= 0 or INF")
             for field in ("reload_time", "range"):
                 if w[field] is not None and not num(w[field], strict=True):
                     errors.append(f"{where}['{field}'] must be None (the shared default) or a number > 0")
+            if "pellets" in w or "spread_angle" in w:
+                if not (isinstance(w.get("pellets"), int) and w["pellets"] >= 2):
+                    errors.append(f"{where}['pellets'] must be a whole number >= 2 (with spread_angle)")
+                if not (num(w.get("spread_angle"), strict=True) and w["spread_angle"] < 180):
+                    errors.append(f"{where}['spread_angle'] must be 0..180 degrees (with pellets)")
+            if "burst" in w or "burst_interval" in w:
+                if not (isinstance(w.get("burst"), int) and w["burst"] >= 2):
+                    errors.append(f"{where}['burst'] must be a whole number >= 2 (with burst_interval)")
+                elif not num(w.get("burst_interval"), strict=True):
+                    errors.append(f"{where}['burst_interval'] must be a number > 0 (with burst)")
+                elif (w["burst"] - 1) * w["burst_interval"] >= w["fire_interval"]:
+                    errors.append(f"{where}: a burst ((burst - 1) x burst_interval) must end before fire_interval")
         else:
             if not (num(w["arc"], strict=True) and w["arc"] <= 360):
                 errors.append(f"{where}['arc'] must be 0..360 degrees")
@@ -1887,4 +2005,10 @@ def check_weapons(table):
                     errors.append(f"{where}['{field}'] must be a number > 0")
             if not isinstance(w["interrupts"], bool):
                 errors.append(f"{where}['interrupts'] must be True or False")
+            if "battery" in w:
+                if not (isinstance(w["battery"], int) and not isinstance(w["battery"], bool) and w["battery"] >= 1):
+                    errors.append(f"{where}['battery'] must be a whole number of kJ >= 1 (1 per swing)")
+                for field in ("hilt_damage", "hilt_cooldown"):
+                    if not num(w.get(field), strict=True):
+                        errors.append(f"{where}['{field}'] must be a number > 0 (the empty-battery hilt bash)")
     return errors

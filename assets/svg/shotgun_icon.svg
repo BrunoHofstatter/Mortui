@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Pump shotgun icon, side view: wood stock and pump, dark metal receiver and barrel. -->
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c08a52"/>
+      <stop offset="0.55" stop-color="#8f5d30"/>
+      <stop offset="1" stop-color="#5a391c"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#70757c"/>
+      <stop offset="0.5" stop-color="#3c3f45"/>
+      <stop offset="1" stop-color="#1e2024"/>
+    </linearGradient>
+  </defs>
+  <path d="M6 58 L70 50 L74 70 L18 92 Q4 80 6 58 Z" fill="url(#wood)" stroke="#2a1a0e" stroke-width="3"/>
+  <path d="M68 44 L120 44 L120 70 L96 70 L88 82 L74 82 L70 70 Z" fill="url(#metal)" stroke="#121316" stroke-width="3"/>
+  <rect x="118" y="44" width="116" height="10" rx="2" fill="url(#metal)" stroke="#121316" stroke-width="2.5"/>
+  <rect x="118" y="56" width="104" height="8" rx="2" fill="#2a2c31" stroke="#121316" stroke-width="2"/>
+  <rect x="134" y="52" width="56" height="18" rx="5" fill="url(#wood)" stroke="#2a1a0e" stroke-width="3"/>
+  <rect x="142" y="55" width="3" height="12" fill="#5a391c"/>
+  <rect x="152" y="55" width="3" height="12" fill="#5a391c"/>
+  <rect x="162" y="55" width="3" height="12" fill="#5a391c"/>
+  <rect x="172" y="55" width="3" height="12" fill="#5a391c"/>
+  <path d="M84 70 Q90 84 100 72" fill="none" stroke="#1e2024" stroke-width="4"/>
+  <rect x="226" y="40" width="5" height="6" fill="#121316"/>
+</svg>

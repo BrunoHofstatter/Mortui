@@ -49,7 +49,8 @@ _FAST = (pygame.K_LSHIFT, pygame.K_RSHIFT)
 SOUNDS = ("player_hurt", "player_death", "player_regen", "heartbeat", "weapon_switch", "gun_empty",
           "hit_creature", "kill_creature", "coin_gain") + tuple(
     f"{k}_{s}" for k, w in balance.WEAPONS.items()
-    for s in (("shot", "reload", "reloaded") if w["type"] == "gun" else ("swing", "hit")))
+    for s in ((("shot", "overheat", "cooled") if w.get("ammo") == "heat" else ("shot", "reload", "reloaded"))
+              if w["type"] == "gun" else (("swing", "hit", "hilt") if "battery" in w else ("swing", "hit"))))
 SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
 SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
 SOUNDS += ("round_start", "wave_start", "round_end", "victory", "match_start")
@@ -152,7 +153,9 @@ class MatchScene(Scene):
             audio.play("player_regen")
         elif ev.kind == "weapon":
             what, key = ev.data.get("what"), ev.data.get("weapon", "")
-            if what in ("shot", "reload", "reloaded", "swing"):
+            if what == "swing" and ev.data.get("hilt"):
+                audio.play(f"{key}_hilt")
+            elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled"):
                 audio.play(f"{key}_{what}")
             elif what == "switch":
                 audio.play("weapon_switch")

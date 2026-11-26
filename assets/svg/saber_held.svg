@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 175 24" width="175" height="24">
+  <!-- Red Light Saber, top view, pointing right: metal hilt with dark grip rings, glowing red blade with a white
+       core (the glow around it is added by code). -->
+  <defs>
+    <linearGradient id="hilt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0e4e8"/>
+      <stop offset="0.5" stop-color="#9aa0a8"/>
+      <stop offset="1" stop-color="#5a6068"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff3a30"/>
+      <stop offset="0.35" stop-color="#ffd8d0"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="0.65" stop-color="#ffd8d0"/>
+      <stop offset="1" stop-color="#ff3a30"/>
+    </linearGradient>
+  </defs>
+  <rect x="46" y="5" width="126" height="14" rx="7" fill="url(#blade)" stroke="#c01810" stroke-width="1.5"/>
+  <rect x="2" y="6" width="46" height="12" rx="3" fill="url(#hilt)" stroke="#1e2226" stroke-width="2"/>
+  <rect x="10" y="6" width="4" height="12" fill="#2a2e33"/>
+  <rect x="18" y="6" width="4" height="12" fill="#2a2e33"/>
+  <rect x="26" y="6" width="4" height="12" fill="#2a2e33"/>
+  <rect x="40" y="4" width="8" height="16" rx="2" fill="#7a8088" stroke="#1e2226" stroke-width="1.5"/>
+</svg>

@@ -46,7 +46,15 @@ STATS_NONE = "-"
 # Weapon names (doc 05 §1, doc 12b). Keyed like balance.WEAPONS.
 WEAPON_NAMES = {
     "pistol": "Pistol",
+    "shotgun": "Shotgun",
+    "sniper": "Sniper",
+    "rifle": "Rifle",
+    "rainbow": "Rainbow Rifle",
+    "ray_gun": "Ray Gun",
+    "laser": "Laser Pistol",
     "knife": "Knife",
+    "hammer": "Hammer",
+    "saber": "Red Light Saber",
 }
 
 # Interaction prompts (doc 12b §4): bottom-center, UI font, "Press E – [action]: [price]" (no price when free).
@@ -86,6 +94,9 @@ ANNOUNCEMENTS = {
 # HUD / map labels.
 HUD_NO_ROOM = "-"
 HUD_MELEE_KEY = "Q"
+HUD_OVERHEAT = "OVERHEAT"               # Laser heat bar while it drains (doc 12 C5)
+HUD_BATTERY = "{kj} kJ"                 # Saber battery (doc 12 C5)
+HUD_BATTERY_EMPTY = "0 kJ – hilt"
 FULLMAP_TITLE = "Mansion"
 
 # Armor piece names (no doc names them: plan §9 #11 reading, "Iron" = weak, "Steel" = strong).

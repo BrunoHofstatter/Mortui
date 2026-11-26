@@ -189,9 +189,13 @@ def _at_problem(text: str) -> str | None:
 def register_commands(reg) -> None:
     from mortui.core.commands import CHOICE, INT, ONOFF, REST, Arg, CommandError, did_you_mean
 
-    def spawn_(ctx, key, w1=None, w2=None, w3=None, at="cursor"):
+    def spawn_(ctx, key, w1=None, w2=None, w3=None, at="cursor", tier=None):
         world = ctx.require_world()
         n, shield, max_ammo = parse_spawn_extra(" ".join(w for w in (w1, w2, w3) if w))
+        scale = None
+        if tier is not None:                     # a round tier's hidden scaling (doc 04 §4) on this difficulty
+            row = balance.SCALING_TIERS[tier][world.difficulty]
+            scale = (row["hp"], row["dmg"])
         if shield and not shield_ok(key):
             raise CommandError(f"{key} can't carry an Energy Shield (never: {', '.join(balance.SHIELD_NEVER)}).")
         if max_ammo and not carrier_ok(key):
@@ -212,7 +216,10 @@ def register_commands(reg) -> None:
                 made, problems = [], []
                 for _ in range(n):
                     try:
-                        made.append(barricades.spawn_in_closet(world, key, b.id, origin="spawn command", **flags))
+                        c = barricades.spawn_in_closet(world, key, b.id, origin="spawn command", **flags)
+                        if scale is not None:
+                            c.set_tier(*scale)
+                        made.append(c)
                     except ValueError as e:
                         problems.append(str(e))
                 if not made:
@@ -230,7 +237,7 @@ def register_commands(reg) -> None:
         made, problems = [], []
         for sx, sy in spots:
             try:
-                made.append(spawn(world, key, sx, sy, origin="spawn command", **flags))
+                made.append(spawn(world, key, sx, sy, origin="spawn command", tier=scale, **flags))
             except ValueError as e:
                 problems.append(str(e))
         if not made:
@@ -310,7 +317,10 @@ def register_commands(reg) -> None:
     reg.add("spawn", spawn_, args=[Arg("key", CHOICE, choices=lambda ctx: keys(), what="creature")] + words,
             options=[Arg("at", "str", default="cursor", check=_at_problem,
                          help="cursor (default), ring:<r> around the player, closet:#id (inside a barricade), "
-                              "front:#id (in front of it), or x,y in tiles")],
+                              "front:#id (in front of it), or x,y in tiles"),
+                     Arg("tier", INT, check=lambda v: None if v in balance.SCALING_TIERS else
+                         f"must be one of {', '.join(str(t) for t in balance.SCALING_TIERS)}",
+                         help="round tier: its hidden HP / damage scaling on this difficulty")],
             help="spawn creatures, optionally with an Energy Shield / carrying the Max Ammo (stand-ins: unbuilt keys)",
             example="spawn zombie 3 shield at=ring:8")
     def what_ok(v):

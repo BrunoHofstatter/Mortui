@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Hammer icon, side view: worn wooden sledgehammer with an iron head. -->
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c0935f"/>
+      <stop offset="0.5" stop-color="#8e643c"/>
+      <stop offset="1" stop-color="#5a3c20"/>
+    </linearGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a8e94"/>
+      <stop offset="0.5" stop-color="#585c61"/>
+      <stop offset="1" stop-color="#303337"/>
+    </linearGradient>
+  </defs>
+  <path d="M10 66 L176 58 L176 70 L10 78 Q4 72 10 66 Z" fill="url(#wood)" stroke="#2e1e10" stroke-width="3"/>
+  <path d="M30 68 L60 66" stroke="#5a3c20" stroke-width="2"/>
+  <path d="M90 66 L130 64" stroke="#5a3c20" stroke-width="2"/>
+  <rect x="166" y="22" width="60" height="80" rx="6" fill="url(#iron)" stroke="#16181a" stroke-width="3"/>
+  <rect x="172" y="28" width="48" height="8" rx="3" fill="#9a9ea4"/>
+  <path d="M176 92 L190 86 L204 94" fill="none" stroke="#2a2d31" stroke-width="2"/>
+</svg>

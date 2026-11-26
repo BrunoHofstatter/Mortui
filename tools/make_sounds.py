@@ -531,6 +531,109 @@ def _enemy_sounds() -> dict[str, list[float]]:
     return out
 
 
+# ---- slices 15-16: the chest guns and melee weapons ------------------------------------------------
+def _gun_shot(key: str, crack_dur: float, punch_hz: float, punch_dur: float, crack_gain: float = 0.85,
+              boom: float = 0.0) -> list[float]:
+    """A pistol-like shot with its own size: crack length, punch pitch / length, optional low boom."""
+    r = _rng(f"{key}_shot")
+    noise = _render(crack_dur, lambda t, d: (r.uniform(-1, 1) * _env(t, d, 0.002, 2.2)))
+    crack = _highpass(noise, 0.6)
+    punch = _render(punch_dur, lambda t, d: math.sin(2 * math.pi * (punch_hz * math.exp(-t * 22) + 55) * t)
+                    * _env(t, d, 0.002, 1.6) * 0.85)
+    tracks = [[x * crack_gain for x in crack], punch]
+    if boom:
+        body = _lowpass(_render(punch_dur * 1.6, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.004, 1.4)), 0.08)
+        tracks.append([x * boom for x in body])
+    return _mix(*tracks)
+
+
+def _clicks(key: str, freqs: tuple, gaps: tuple, dur: float = 0.05) -> list[float]:
+    """Mechanical clicks (reloads, pumps, bolts): one per freq, `gaps` seconds apart."""
+    r = _rng(key)
+    out: list[float] = []
+    at = 0.0
+    for f, gap in zip(freqs, (0.0,) + gaps):
+        at += gap
+        c = _render(dur, lambda t, d, f=f: (math.sin(2 * math.pi * f * t) * 0.45 + r.uniform(-0.45, 0.45))
+                    * _env(t, d, 0.001, 2.2))
+        out = _mix(out, _shift(c, at))
+    return out
+
+
+def _zap(key: str, f0: float, f1: float, dur: float, buzz: float = 0.25) -> list[float]:
+    """A sci-fi zap: a sine sweeping f0 -> f1 with a square-ish buzz on top."""
+    r = _rng(key)
+
+    def fn(t, d):
+        f = f0 + (f1 - f0) * (t / d)
+        ph = 2 * math.pi * f * t
+        sq = 1.0 if math.sin(ph * 0.5) > 0 else -1.0
+        return (math.sin(ph) * 0.7 + sq * buzz + r.uniform(-0.08, 0.08)) * _env(t, d, 0.002, 1.6)
+    return _render(dur, fn)
+
+
+def _whoosh(key: str, dur: float, low: float, tone_hz: float, tone_gain: float) -> list[float]:
+    r = _rng(key)
+    raw = _render(dur, lambda t, d: r.uniform(-1, 1) * math.sin(math.pi * t / d) ** 1.4)
+    whoosh = _lowpass(_highpass(raw, 0.8), low)
+    tone = _render(dur, lambda t, d: math.sin(2 * math.pi * (tone_hz - tone_hz * 0.5 * t / d) * t) * tone_gain
+                   * math.sin(math.pi * t / d))
+    return _mix([x * 1.1 for x in whoosh], tone)
+
+
+def _thud(key: str, hz: float, dur: float, crunch: float) -> list[float]:
+    r = _rng(key)
+    thud = _render(dur, lambda t, d: math.sin(2 * math.pi * (hz * math.exp(-t * 16) + 45) * t) * _env(t, d, 0.002, 1.5))
+    grit = _highpass(_render(dur * 0.6, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.001, 2.6)), 0.7)
+    return _mix(thud, [x * crunch for x in grit])
+
+
+def _hum(key: str, hz: float, dur: float, sweep: float) -> list[float]:
+    """The saber: a buzzing hum that bends in pitch as it swings."""
+    r = _rng(key)
+
+    def fn(t, d):
+        f = hz * (1.0 + sweep * math.sin(math.pi * t / d))
+        ph = 2 * math.pi * f * t
+        return (math.sin(ph) * 0.5 + math.sin(ph * 2.01) * 0.25 + r.uniform(-0.06, 0.06)) * math.sin(math.pi * t / d)
+    return _render(dur, fn)
+
+
+def _weapon_sounds() -> dict[str, list[float]]:
+    out: dict[str, list[float]] = {}
+    out["shotgun_shot"] = _gun_shot("shotgun", 0.24, 150, 0.22, 0.95, boom=0.8)
+    out["shotgun_reload"] = _clicks("shotgun_reload", (620, 540, 600), (0.16, 0.16), 0.06)
+    out["shotgun_reloaded"] = _clicks("shotgun_reloaded", (420, 980), (0.09,), 0.07)        # pump: chk-chk
+    out["sniper_shot"] = _gun_shot("sniper", 0.30, 300, 0.26, 1.0, boom=0.6)
+    out["sniper_reload"] = _clicks("sniper_reload", (900, 700), (0.14,))
+    out["sniper_reloaded"] = _clicks("sniper_reloaded", (1300, 560, 1500), (0.08, 0.1))      # bolt back, forward
+    out["rifle_shot"] = _gun_shot("rifle", 0.09, 260, 0.08, 0.8)
+    out["rifle_reload"] = _clicks("rifle_reload", (1050, 760), (0.12,))
+    out["rifle_reloaded"] = _clicks("rifle_reloaded", (1500, 1900), (0.06,))
+    out["rainbow_shot"] = _mix(_gun_shot("rainbow", 0.08, 330, 0.07, 0.7),
+                               _zap("rainbow_shimmer", 1800, 2600, 0.07, 0.05))
+    out["rainbow_reload"] = _clicks("rainbow_reload", (980, 820, 700), (0.2, 0.25))
+    out["rainbow_reloaded"] = _clicks("rainbow_reloaded", (1600, 2100), (0.07,))
+    out["ray_gun_shot"] = _mix(_zap("ray_gun_shot", 1400, 180, 0.32, 0.3), _thud("ray_gun_thump", 90, 0.18, 0.2))
+    out["ray_gun_reload"] = _zap("ray_gun_reload", 200, 900, 0.3, 0.1)
+    out["ray_gun_reloaded"] = _zap("ray_gun_reloaded", 900, 1500, 0.12, 0.05)
+    out["laser_shot"] = _zap("laser_shot", 2400, 700, 0.11, 0.12)
+    r = _rng("laser_overheat")
+    hiss = _highpass(_render(0.6, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.01, 1.2)), 0.85)
+    out["laser_overheat"] = _mix(_zap("laser_overheat_tone", 900, 160, 0.55, 0.35), [x * 0.6 for x in hiss])
+    out["laser_cooled"] = _mix(_zap("laser_cooled", 700, 1400, 0.09, 0.05),
+                               _shift(_zap("laser_cooled2", 1400, 1900, 0.08, 0.05), 0.08))
+    out["hammer_swing"] = _whoosh("hammer_swing", 0.26, 0.16, 220, 0.18)
+    out["hammer_hit"] = _thud("hammer_hit", 120, 0.24, 0.55)
+    out["saber_swing"] = _mix(_hum("saber_swing", 150, 0.2, 0.35), [x * 0.5 for x in _whoosh("saber_w", 0.2, 0.3,
+                                                                                           600, 0.0)])
+    r = _rng("saber_hit")
+    crackle = _highpass(_render(0.14, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.001, 2.0)), 0.6)
+    out["saber_hit"] = _mix(_hum("saber_hit_hum", 210, 0.16, 0.1), [x * 0.7 for x in crackle])
+    out["saber_hilt"] = _thud("saber_hilt", 260, 0.1, 0.3)
+    return out
+
+
 def build_all() -> list[str]:
     bank: dict[str, list[float]] = {
         "pistol_shot": _pistol_shot(),
@@ -579,6 +682,7 @@ def build_all() -> list[str]:
         "bomb_explosion": _bomb_explosion(),
     }
     bank.update(_enemy_sounds())
+    bank.update(_weapon_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

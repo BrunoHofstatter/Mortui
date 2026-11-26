@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Ray Gun icon, side view: alien-style rifle, black curved shell slightly open along the side showing a red
+       glowing core, small red lights, red tip. -->
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#44444e"/>
+      <stop offset="0.5" stop-color="#1c1c22"/>
+      <stop offset="1" stop-color="#0a0a0e"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#ffd8d0"/>
+      <stop offset="0.35" stop-color="#ff4232"/>
+      <stop offset="1" stop-color="#9a1010"/>
+    </linearGradient>
+  </defs>
+  <path d="M30 70 L60 70 L52 108 L24 108 Z" fill="url(#shell)" stroke="#050507" stroke-width="3"/>
+  <rect x="40" y="56" width="180" height="12" rx="6" fill="url(#core)"/>
+  <path d="M8 56 Q50 18 200 34 L226 56 L40 56 Z" fill="url(#shell)" stroke="#050507" stroke-width="3"/>
+  <path d="M8 68 Q50 92 200 80 L226 68 L40 68 Z" fill="url(#shell)" stroke="#050507" stroke-width="3"/>
+  <circle cx="90" cy="38" r="4" fill="#ff3a30"/>
+  <circle cx="120" cy="36" r="4" fill="#ff3a30"/>
+  <circle cx="150" cy="38" r="4" fill="#ff3a30"/>
+  <path d="M222 54 L236 62 L222 70 Z" fill="#ff3a30" stroke="#600808" stroke-width="2"/>
+</svg>

@@ -24,7 +24,8 @@
 - Doors, gates and plank rows are `#` in the map file: always ask world/mapstate.py what a tile is now.
   Room membership comes from the tile → rooms table, never the raw tile letter.
 - Content not built yet uses its stand-in (plan §2.6). Never reference missing code.
-- Placeholders are made in the same slice: SVGs (plain shapes, fills, strokes, gradients; no filters, masks, text),
+- Placeholders are made in the same slice: SVGs (plain shapes, fills, strokes, gradients; no filters, masks, text;
+  write gradient coordinates as percentages: nanosvg draws `x2="1"` horizontal gradients flat),
   part rigs moved by code, pygame.draw effects, placeholder sounds from tools/make_sounds.py.
 
 ## Performance rules

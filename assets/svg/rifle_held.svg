@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 36" width="160" height="36">
+  <!-- Light gray assault rifle, top view, pointing right: stock, receiver with rail, handguard, barrel. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d4d8dc"/>
+      <stop offset="0.5" stop-color="#a2a8ae"/>
+      <stop offset="1" stop-color="#6c7278"/>
+    </linearGradient>
+  </defs>
+  <path d="M2 10 L38 12 L38 24 L2 26 Z" fill="url(#body)" stroke="#2a2d31" stroke-width="2"/>
+  <rect x="36" y="9" width="56" height="18" rx="3" fill="url(#body)" stroke="#2a2d31" stroke-width="2"/>
+  <rect x="44" y="15" width="44" height="6" rx="1" fill="#4a4f55"/>
+  <rect x="90" y="11" width="44" height="14" rx="3" fill="#8c9298" stroke="#2a2d31" stroke-width="2"/>
+  <rect x="96" y="14" width="3" height="8" fill="#4a4f55"/>
+  <rect x="104" y="14" width="3" height="8" fill="#4a4f55"/>
+  <rect x="112" y="14" width="3" height="8" fill="#4a4f55"/>
+  <rect x="120" y="14" width="3" height="8" fill="#4a4f55"/>
+  <rect x="132" y="15" width="25" height="6" rx="1" fill="#3a3e43" stroke="#1b1d20" stroke-width="1.2"/>
+</svg>

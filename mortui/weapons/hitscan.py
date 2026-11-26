@@ -4,7 +4,11 @@ A shot is a ray from the player's CENTER along the aim, up to the gun's range (G
 - it stops at the first tile that blocks shots (walls, closed doors, `O`, plank rows; `+` lets it pass),
   found with a grid walk (DDA), so it can never skip a thin wall;
 - creatures are circles: the ray hits those whose circle it enters before the wall, nearest first (ties
-  by id); a gun with `pierce` n goes through n creatures and stops in the next one;
+  by id); a gun with `pierce` n goes through n creatures and stops in the next one (INF: the Ray Gun goes
+  through all of them to the wall). An Energy Shield hit counts toward the cap like any hit;
+- the Shotgun fires a fixed fan of pellets (`pellet_angles`), resolved one at a time left to right: each
+  pellet is traced against the creatures still alive, so a pellet whose creature died to earlier pellets of
+  the same blast flies on to the one behind (overkill pass-through);
 - creatures still inside a barricade are never candidates for guns (combat.can_hit).
 Every hit goes through combat.hit_creature. The shot event carries the ray and its hits for the tracer,
 the `shots` overlay and the firing lane.
@@ -45,8 +49,9 @@ def trace(blocked, creatures, x0: float, y0: float, angle: float, max_range: flo
         if t is not None and t <= wall:
             found.append((t, c.id, c))
     found.sort(key=lambda f: (f[0], f[1]))
-    hits = [(t, c) for t, _id, c in found[:pierce + 1]]
-    if len(found) > pierce:
+    cap = len(found) if pierce == math.inf else int(pierce) + 1        # INF pierce (Ray Gun): every creature
+    hits = [(t, c) for t, _id, c in found[:cap]]
+    if len(found) >= cap and found and pierce != math.inf:
         length, stop = hits[-1][0], "creature"
     else:
         length, stop = wall, ("range" if wall >= max_range else "wall")
@@ -57,13 +62,25 @@ def gun_range(stats: dict) -> float:
     return balance.GUN_MAX_RANGE if stats.get("range") is None else stats["range"]
 
 
-def apply(world, p, key: str, result: dict, shot_id: int) -> list[dict]:
-    """Apply a traced shot of gun `key`: every hit, in order, through combat.hit_creature."""
+def pellet_angles(angle: float, stats: dict) -> list[float]:
+    """The fixed fan (doc 05 §2): `pellets` evenly spaced over `spread_angle`, left to right. One ray without."""
+    n = stats.get("pellets", 1)
+    if n < 2:
+        return [angle]
+    spread = math.radians(stats["spread_angle"])
+    return [angle - spread / 2 + spread * i / (n - 1) for i in range(n)]
+
+
+def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False) -> list[dict]:
+    """Apply a traced shot of gun `key`: every hit, in order, through combat.hit_creature. Knockback pushes along
+    the aim (a Shotgun blast's pellets too: 8 x 0.15 = 1.2 tiles). `blast`: a Shotgun pellet (one blast = one
+    Energy Shield hit, doc 05 §2)."""
     stats = balance.WEAPONS[key]
     direction = (math.cos(p.facing), math.sin(p.facing))
     landed = []
     for t, c in result["hits"]:
-        hit = combat.CreatureHit(stats["damage"], key, knockback=stats["knockback"], direction=direction, shot=shot_id)
+        hit = combat.CreatureHit(stats["damage"], key, knockback=stats["knockback"], direction=direction, shot=shot_id,
+                                 blast=blast)
         res = combat.hit_creature(world, c, hit)
         if res is not None:
             landed.append({"target": c.id, "t": round(t, 3), "killed": res.killed})

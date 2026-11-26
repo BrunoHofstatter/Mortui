@@ -620,6 +620,12 @@ def register_commands(reg) -> None:
         p.forced_aim = None
         return "Aiming at the mouse."
 
+    def aim_angle(ctx, deg):
+        _w, p = player_of(ctx)
+        a = math.radians(deg)
+        p.forced_aim = (p.x + math.cos(a) * balance.AIM_ANGLE_POINT, p.y + math.sin(a) * balance.AIM_ANGLE_POINT)
+        return f"Aiming at {deg:g} degrees (a point {balance.AIM_ANGLE_POINT:g} tiles away) until 'aim mouse'."
+
     def pierce_ok(v):
         return None if 0 <= v <= 1 else "must be 0 to 1"
 
@@ -657,6 +663,9 @@ def register_commands(reg) -> None:
     reg.add("aim", aim, args=[Arg("x", FLOAT), Arg("y", FLOAT)], help="test tool: face a tile point instead of the mouse",
             example="aim 280 110")
     reg.add("aim mouse", aim_mouse, help="face the mouse again")
+    reg.add("aim angle", aim_angle, args=[Arg("deg", FLOAT, help="0 east, 90 south, 180 west, 270 north")],
+            help="test tool: face a direction from where you stand (lane dummies use the same angles)",
+            example="aim angle 330")
 
     def tour(ctx, rooms, every=None):
         world, p = player_of(ctx)

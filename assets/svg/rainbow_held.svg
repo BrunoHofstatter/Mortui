@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 195 44" width="195" height="44">
+  <!-- Rainbow Rifle, top view, pointing right: a big rifle coated in rainbow colors; barrel and sights dark. -->
+  <defs>
+    <linearGradient id="rainbow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#e84545"/>
+      <stop offset="0.2" stop-color="#f29a38"/>
+      <stop offset="0.4" stop-color="#f2dc48"/>
+      <stop offset="0.6" stop-color="#4cc85a"/>
+      <stop offset="0.8" stop-color="#4c8af0"/>
+      <stop offset="1" stop-color="#8a5cd8"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+  <path d="M2 11 L46 13 L46 31 L2 33 Z" fill="url(#rainbow)" stroke="#20181c" stroke-width="2"/>
+  <rect x="44" y="9" width="104" height="26" rx="5" fill="url(#rainbow)" stroke="#20181c" stroke-width="2"/>
+  <rect x="2" y="9" width="146" height="26" rx="5" fill="url(#shade)"/>
+  <rect x="58" y="19" width="70" height="6" rx="2" fill="#2a2428"/>
+  <rect x="146" y="17" width="46" height="10" rx="2" fill="#2a2428" stroke="#141014" stroke-width="1.5"/>
+  <rect x="186" y="16" width="7" height="12" rx="1" fill="#141014"/>
+</svg>

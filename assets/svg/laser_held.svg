@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 105 38" width="105" height="38">
+  <!-- Laser Pistol, top view, pointing right: pearl-white casing, steel-blue parts, electric-blue strip + muzzle. -->
+  <defs>
+    <linearGradient id="pearl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#e4e8ee"/>
+      <stop offset="1" stop-color="#aeb6c2"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="11" width="30" height="16" rx="4" fill="#4a6a8a" stroke="#1a2430" stroke-width="2"/>
+  <rect x="22" y="7" width="74" height="24" rx="7" fill="url(#pearl)" stroke="#2a3440" stroke-width="2"/>
+  <rect x="30" y="17" width="58" height="4" rx="2" fill="#3c9cff"/>
+  <rect x="94" y="12" width="9" height="14" rx="3" fill="#5a7a9c" stroke="#1a2430" stroke-width="1.5"/>
+  <circle cx="101" cy="19" r="3" fill="#8ccaff"/>
+</svg>

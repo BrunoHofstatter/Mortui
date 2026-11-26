@@ -29,8 +29,10 @@ SCENARIOS = {
     },
     "lane": {
         "name": "Firing lane",
-        "about": "Slice 4: 100-HP target east (4 pistol hits = 12.5 x4), infinite pinned target NE (burst 125), "
-                 "close knife target SE, line of 5 north, and distance markers (1.8 / 2.7 / 5 / 8).",
+        "about": "Slices 4/15/16: 100-HP target east (4 pistol hits = 12.5 x4), infinite pinned target NE (burst "
+                 "DPS of any gun), close melee target SE, a line of 5 north (Sniper pierce 1, Ray Gun all), a crowd "
+                 "south, and Shotgun distance markers 1.2 / 1.8 / 2.7 / 5 / 8 tiles from your center (doc 05 §5.2). "
+                 "Try each weapon: 'weapon shotgun|sniper|rifle|rainbow|ray_gun|laser', 'melee hammer|saber'.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
@@ -38,15 +40,187 @@ SCENARIOS = {
             "panel weapons on",
             "panel dummy on",
             "dummy hp=100 dist=5 angle=0",           # east: 4 pistol hits -> kill, coins 12.5 x4 = 50
-            "dummy hp=inf dist=5 angle=330 pin=on",  # NE: empty a mag -> burst DPS 125
-            "dummy hp=100 dist=1.2 angle=35",        # SE: inside knife reach (1.6)
+            "dummy hp=inf dist=5 angle=330 pin=on",  # NE: empty a mag -> burst DPS (Pistol 125, Rifle 200 ...)
+            "dummy hp=100 dist=1.2 angle=35",        # SE: inside knife / saber reach (1.6)
             "dummy 5 dist=3 angle=270",              # north: a line of 5 (pierce / crowd)
-            "dummy hp=100 dist=1.8 angle=155",       # SW..S: doc 13 §14 distance markers
-            "dummy hp=100 dist=2.7 angle=180",
-            "dummy hp=100 dist=5 angle=200",
-            "dummy hp=100 dist=8 angle=90",
+            "dummy hp=100 dist=4 angle=95",          # south: a crowd of 4
+            "dummy hp=100 dist=4 angle=110",
+            "dummy hp=100 dist=5.8 angle=100",
+            "dummy hp=100 dist=5.8 angle=115",
+            "dummy hp=100 dist=1.2 angle=145 origin=center",   # W: the Shotgun table (doc 05 §5.2), measured
+            "dummy hp=100 dist=1.8 angle=165 origin=center",   # from the shot origin (your center) to their edge
+            "dummy hp=100 dist=2.7 angle=185 origin=center",
+            "dummy hp=100 dist=5 angle=205 origin=center",
+            "dummy hp=100 dist=8 angle=225 origin=center",
         ],
         "overlays": ["hitboxes", "shots"],
+    },
+    "lane_guns": {
+        "name": "Lane: every gun's burst (automation)",
+        "about": "Slices 15/16: one magazine of every gun into an infinite pinned dummy right in front of you: Pistol "
+                 "125, Rifle 200, Rainbow 142, Shotgun 229 (point-blank), Sniper 150, Ray Gun 100, Laser 189 (its 7 "
+                 "shots, then OVERHEAT). The dummy panel lists the burst DPS of each (doc 05 §5.2, within 5%).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "dummy hp=inf dist=0 angle=0 pin=on",
+            "aim angle 0",
+            "trigger spam",
+            "after 2.3 weapon rifle slot=2",
+            "after 5.6 weapon rainbow slot=2",
+            "after 13.2 weapon shotgun slot=2",
+            "after 17.2 weapon sniper slot=2",
+            "after 22.4 weapon ray_gun slot=2",
+            "after 28.6 weapon laser slot=2",
+            "after 30.5 trigger off",
+        ],
+        "overlays": ["shots"],
+    },
+    "lane_shotgun": {
+        "name": "Lane: Shotgun distance table (automation)",
+        "about": "Slice 15: one blast at each marker, 1.2 / 1.8 / 2.7 / 5 / 8 tiles from your center (doc 05 §5.2): "
+                 "6+, 4 (5 aimed a little off-center), 4, 2, 0 pellets. 'N pellets on creatures' in the log; the "
+                 "shots overlay draws every pellet. At 6.5 s two dummies in a line: the point-blank blast kills the "
+                 "first with 5 pellets and the other 3 fly on into the second (pass-through).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel dummy on",
+            "weapon shotgun",
+            "infammo on",
+            "dummy hp=inf dist=1.2 angle=0 pin=on origin=center",
+            "dummy hp=inf dist=1.8 angle=72 pin=on origin=center",
+            "dummy hp=inf dist=2.7 angle=144 pin=on origin=center",
+            "dummy hp=inf dist=5 angle=216 pin=on origin=center",
+            "dummy hp=inf dist=8 angle=288 pin=on origin=center",
+            "aim angle 0",
+            "after 0.5 click",
+            "after 1.4 aim angle 72",
+            "after 1.5 click",
+            "after 2.4 aim angle 76.3",
+            "after 2.5 click",
+            "after 3.4 aim angle 144",
+            "after 3.5 click",
+            "after 4.4 aim angle 216",
+            "after 4.5 click",
+            "after 5.4 aim angle 288",
+            "after 5.5 click",
+            "after 6.0 dummy clear",
+            "after 6.1 dummy 2 dist=0 angle=0 gap=0.2",
+            "after 6.4 aim angle 0",
+            "after 6.5 click",
+        ],
+        "overlays": ["hitboxes", "shots"],
+    },
+    "swap_spam": {
+        "name": "Swap spam: Sniper + Shotgun (automation)",
+        "about": "Slice 15 (doc 01 §7): each gun's fire_interval keeps counting while holstered, so swapping every "
+                 "0.35 s fires both at their own rate: the dummy panel's 3 s DPS goes well past either gun alone "
+                 "(Sniper 150 + Shotgun 229). Try it by hand: 1, click, 2, click ...",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "infammo on",
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "weapon sniper slot=1",
+            "weapon shotgun slot=2",
+            "dummy hp=inf dist=0 angle=0 pin=on",
+            "aim angle 0",
+            "trigger spam",
+        ] + [f"after {0.35 * i + 0.3:.2f} select {1 + i % 2}" for i in range(26)],
+        "overlays": ["shots"],
+    },
+    "laser_heat": {
+        "name": "Laser heat (automation)",
+        "about": "Slice 16: hold the Laser: the 7th shot in a row overheats (the bar flashes red, OVERHEAT, 4.7 s "
+                 "lock while it drains; R does nothing). From 8 s: bursts of 6 with 2.2 s pauses never overheat "
+                 "(~62 DPS managed vs ~40 overheating, doc 05 §3). At 15.5 s it is holstered while hot: it cools "
+                 "anyway (back in hand at 17.5 s with an empty bar).",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "weapon laser",
+            "dummy hp=inf dist=4 angle=0 pin=on",
+            "aim angle 0",
+            "after 0.3 trigger on",
+            "after 2.5 reload",
+            "after 5.9 trigger off",
+            "after 8.0 trigger on",
+            "after 9.0 trigger off",
+            "after 11.2 trigger on",
+            "after 12.2 trigger off",
+            "after 14.4 trigger on",
+            "after 15.4 trigger off",
+            "after 15.5 select 1",
+            "after 17.5 select 2",
+        ],
+        "overlays": ["shots"],
+    },
+    "lane_melee": {
+        "name": "Lane melee: Hammer & Saber (automation)",
+        "about": "Slice 16 (doc 05 §5.3): the Hammer (120 deg, 2.2 tiles, 5 tiles of push, 3 s) swings at a 100-HP "
+                 "dummy line; at 7 s the Red Light Saber (60 dmg, 0.6 s, red trail) with 'battery 3': three full "
+                 "swings, then the hilt bash (15 dmg, 2 s cooldown, '0 kJ – hilt' on the HUD). Max Ammo recharges it.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel weapons on",
+            "panel dummy on",
+            "melee hammer",
+            "select q",
+            "dummy hp=100 dist=0.4 angle=330",
+            "dummy hp=100 dist=0.4 angle=30",
+            "dummy hp=inf dist=1.9 angle=0 pin=on",
+            "aim angle 0",
+            "trigger spam",
+            "after 7 melee saber",
+            "after 7.05 battery 3",
+            "after 14 ammo full",
+        ],
+        "overlays": ["hitboxes", "shots"],
+    },
+    "shield_guns": {
+        "name": "Shield matrix: Sniper & Shotgun (automation)",
+        "about": "Slice 15 (doc 05 §2): AI off. The Sniper (pierce 1) fires along a shielded Zombie + 2 normal ones: "
+                 "the shield absorbs the hit but counts toward the pierce cap, so only the 2nd Zombie is hurt. Then a "
+                 "point-blank Shotgun blast on a shielded Zombie: ALL 8 pellets are absorbed (0 coins, no push); the "
+                 "next blast hurts.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "ai off",
+            "panel player off",
+            "panel weapons on",
+            "tp 268 110",
+            "spawn zombie shield at=272,110",
+            "spawn zombie at=274.5,110",
+            "spawn zombie at=277,110",
+            "weapon sniper slot=2",
+            "aim 290 110",
+            "after 0.5 click",
+            "after 1.5 spawn zombie shield at=268,112.2",
+            "after 1.6 weapon shotgun slot=1",
+            "after 1.7 aim 268 120",
+            "after 2.0 click",
+            "after 3.0 click",
+        ],
+        "overlays": ["shots", "ai"],
     },
     "lane_burst": {
         "name": "Lane burst (Pistol)",
@@ -409,8 +583,9 @@ SCENARIOS = {
                  "buddha on. Within 1.5 tiles a bomb lights a 0.3 s flashing fuse and KEEPS CHASING; it blows up where "
                  "it is (2.5 tiles, walls block it). Knife it during the fuse (Q, click): the fuse is cancelled and it "
                  "is knocked away. Shoot a Bomb Skeleton and it just dies (defused); a Volatile (spiked orange bomb) "
-                 "explodes when it dies too. Blasts hurt the other creatures (no coins). Hammer and Saber join in "
-                 "slice 16.",
+                 "explodes when it dies too. Blasts hurt the other creatures (no coins). Slice 16: 'melee hammer' "
+                 "(cancels too, bigger push) or 'melee saber' (one-shots a round-1 bomber but never cancels a fuse; "
+                 "see bomber_saber).",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
@@ -437,6 +612,29 @@ SCENARIOS = {
             "aim 290 110",
             "spawn bomb_skeleton at=281,110",
             "after 0.7 trigger spam",
+        ],
+        "overlays": ["ai", "hitboxes"],
+    },
+    "bomber_saber": {
+        "name": "Bomber Saber vs Hammer (automation)",
+        "about": "Slice 16 (doc 05 §4): Hard, tier-3 Bomb Skeletons (90 HP) so one swing doesn't kill. The Red Light "
+                 "Saber hits one as it lights its fuse: 60 damage but NO cancel, it keeps fusing and explodes (god "
+                 "keeps you alive). At 4 s the Hammer meets the second one: 'fuse cancelled by hammer', pushed 5 "
+                 "tiles away.",
+        "difficulty": "hard",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "tp 270 110",
+            "melee saber",
+            "select q",
+            "aim 290 110",
+            "spawn bomb_skeleton at=281,110 tier=3",
+            "after 0.7 trigger spam",
+            "after 2.5 trigger off",
+            "after 3.0 melee hammer",
+            "after 3.1 spawn bomb_skeleton at=281,110 tier=3",
+            "after 3.8 trigger spam",
         ],
         "overlays": ["ai", "hitboxes"],
     },

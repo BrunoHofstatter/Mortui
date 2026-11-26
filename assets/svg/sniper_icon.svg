@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Bolt-action sniper icon, side view: wood stock, dark metal, scope with lenses. -->
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b47c44"/>
+      <stop offset="0.55" stop-color="#875728"/>
+      <stop offset="1" stop-color="#553517"/>
+    </linearGradient>
+    <linearGradient id="scope" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#666b72"/>
+      <stop offset="0.45" stop-color="#2c2f34"/>
+      <stop offset="1" stop-color="#141519"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#9fd0ff"/>
+      <stop offset="1" stop-color="#2b4a6a"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 62 L40 60 L60 66 L130 64 L130 76 L74 80 L54 96 L16 96 Q2 80 4 62 Z" fill="url(#wood)" stroke="#2a1a0e" stroke-width="3"/>
+  <rect x="124" y="62" width="112" height="7" rx="2" fill="#2b2e33" stroke="#121316" stroke-width="2"/>
+  <rect x="70" y="34" width="66" height="18" rx="8" fill="url(#scope)" stroke="#0e0f12" stroke-width="3"/>
+  <rect x="62" y="31" width="12" height="24" rx="4" fill="#2c2f34" stroke="#0e0f12" stroke-width="2"/>
+  <rect x="132" y="29" width="14" height="28" rx="4" fill="#2c2f34" stroke="#0e0f12" stroke-width="2"/>
+  <rect x="142" y="33" width="4" height="20" fill="url(#lens)"/>
+  <rect x="86" y="52" width="6" height="12" fill="#2c2f34"/>
+  <rect x="116" y="52" width="6" height="12" fill="#2c2f34"/>
+  <circle cx="68" cy="72" r="5" fill="#3a3d42" stroke="#121316" stroke-width="2"/>
+  <path d="M84 76 Q90 88 100 78" fill="none" stroke="#1e2024" stroke-width="4"/>
+</svg>

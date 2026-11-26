@@ -391,6 +391,11 @@ def check_texts(report: Report) -> None:
             errors.append(f"texts.STATS_LABELS missing {name!r}")
     if not texts.ANNOUNCEMENTS.get("round_start"):
         errors.append("texts.ANNOUNCEMENTS missing 'round_start'")
+    for name in ("HUD_OVERHEAT", "HUD_BATTERY", "HUD_BATTERY_EMPTY"):
+        if not getattr(texts, name, None):
+            errors.append(f"texts.{name} missing (Laser heat bar / Saber battery HUD)")
+    if "{kj}" not in getattr(texts, "HUD_BATTERY", ""):
+        errors.append("texts.HUD_BATTERY needs a {kj} slot")
     if errors:
         report.errors += [f"texts: {e}" for e in errors]
     else:

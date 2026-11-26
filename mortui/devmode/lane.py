@@ -2,7 +2,8 @@
 
 It only LISTENS to events (`hit`, `weapon` shots and swings), so it measures exactly what the real systems
 did. Numbers:
-- burst DPS of a streak: damage of every hit but the last / time from the first hit to the last.
+- burst DPS of a streak: damage of every SHOT but the last / time from the first shot's hits to the last's
+  (a Shotgun blast's pellets share one shot id, so a blast counts once).
   A streak = hits by one weapon on one target, each within interval x LANE_STREAK_SLACK of the one before
   (a reload, a pause or a kill + stand-up ends it). On an infinite-HP dummy with uninterrupted fire this
   is damage / fire_interval: the "Burst DPS" column of doc 05 §5.2.
@@ -28,10 +29,12 @@ class Streak:
     hits: int = 1
     damage_before_last: float = 0.0
     last_damage: float = 0.0
+    shots: int = 1
+    last_shot: int | None = None
 
     def burst(self) -> float | None:
         span = self.last - self.first
-        if self.hits < 2 or span <= 0:
+        if self.shots < 2 or span <= 0:
             return None
         return self.damage_before_last / span
 
@@ -98,10 +101,11 @@ class Lane:
             elif d.get("what") == "swing":
                 self.swings += 1
         elif ev.kind == "hit" and "target" in d:
-            self.add_hit(ev.time, d["target"], d["weapon"], d["damage"], d["removed"], d["coins"], d["killed"])
+            self.add_hit(ev.time, d["target"], d["weapon"], d["damage"], d["removed"], d["coins"], d["killed"],
+                         d.get("shot"))
 
     def add_hit(self, t: float, target: int, weapon: str, damage: float, removed: float, coins: float,
-                killed: bool) -> None:
+                killed: bool, shot: int | None = None) -> None:
         if self.hits.maxlen != balance.LANE_HITS_KEEP:
             self.hits = deque(self.hits, maxlen=balance.LANE_HITS_KEEP)
         self.hits.append((t, target, weapon, damage, removed))
@@ -112,14 +116,18 @@ class Lane:
         key = (target, weapon)
         s = self.streaks.get(key)
         gap_ok = s is not None and t - s.last <= self.interval_of(weapon) * balance.LANE_STREAK_SLACK + 1e-6
-        if gap_ok:
+        if gap_ok and shot is not None and shot == s.last_shot:
+            s.hits += 1                          # another pellet of the same blast
+            s.last_damage += damage
+        elif gap_ok:
             s.hits += 1
+            s.shots += 1
             s.damage_before_last += s.last_damage
-            s.last, s.last_damage = t, damage
+            s.last, s.last_damage, s.last_shot = t, damage, shot
         else:
-            s = Streak(target, weapon, t, t, 1, 0.0, damage)
+            s = Streak(target, weapon, t, t, 1, 0.0, damage, 1, shot)
             self.streaks[key] = s
-        if s.hits >= 2:
+        if s.shots >= 2:
             self.last_burst[weapon] = s
         life = self.lives.setdefault(target, Life(t))
         life.hits += 1
@@ -142,12 +150,15 @@ class Lane:
     def lines(self, now: float, held: str) -> dict:
         info = {}
         weapons = [held] + sorted(w for w in self.last_burst if w != held)
-        bursts = []
-        for w in weapons:
+        shown = 0
+        for w in weapons:                        # one row per weapon (the held one first)
             s = self.last_burst.get(w)
             if s is not None:
-                bursts.append(f"{w} {s.burst():.1f} ({s.hits} hits / {s.last - s.first:.2f} s)")
-        info["burst dps"] = "  ·  ".join(bursts) or "- (fire at one dummy)"
+                per = f"{s.hits} hits in {s.shots} shots" if s.hits != s.shots else f"{s.hits} hits"
+                info[f"burst {w}"] = f"{s.burst():.1f} dps ({per} / {s.last - s.first:.2f} s)"
+                shown += 1
+        if not shown:
+            info["burst dps"] = "- (fire at one dummy)"
         info["dps"] = "  ·  ".join(f"{w:g} s {self.dps(w, now):.1f}" for w in balance.LANE_DPS_WINDOWS)
         if self.kills:
             k = self.kills[-1]

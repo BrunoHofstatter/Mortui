@@ -23,6 +23,7 @@ STATES = ("idle", "hurt", "dying")
 
 class Dummy:
     family = "dummy"
+    key = "dummy"
 
     def __init__(self, cid: int, x: float, y: float, hp: float | None = None, coin_mult: float = 1.0,
                  kb_resist: float = 0.0, respawn: bool = True, pinned: bool = False):
@@ -158,7 +159,7 @@ def clear(world) -> int:
 
 # ---- commands (doc 13 §13.5) ---------------------------------------------------------------------
 def register_commands(reg) -> None:
-    from mortui.core.commands import FLOAT, INT, ONOFF, STR, Arg, CommandError  # noqa: I001
+    from mortui.core.commands import CHOICE, FLOAT, INT, ONOFF, STR, Arg, CommandError  # noqa: I001
 
     def hp_ok(v):
         if v.lower() == "inf":
@@ -180,7 +181,8 @@ def register_commands(reg) -> None:
             pass
         return "must be x,y (tiles) or mouse"
 
-    def place(ctx, n=1, hp=None, dist=None, angle=None, gap=None, coin=1.0, kb=0.0, pin=None, respawn=None, at=None):
+    def place(ctx, n=1, hp=None, dist=None, angle=None, gap=None, coin=1.0, kb=0.0, pin=None, respawn=None, at=None,
+              origin="edge"):
         world = ctx.require_world()
         p = world.player
         r = balance.DUMMY_HITBOX_RADIUS
@@ -198,8 +200,11 @@ def register_commands(reg) -> None:
         else:
             a = p.facing if angle is None else math.radians(angle)
             d = balance.DUMMY_SPAWN_DISTANCE if dist is None else dist
-            x = p.x + math.cos(a) * (p.hitbox + d + r)
-            y = p.y + math.sin(a) * (p.hitbox + d + r)
+            # dist: from the player's edge (default) or from its center = the shot origin (doc 05 §2), which is how
+            # doc 05 §5.2 measures the Shotgun's distance table (plan §9 #19).
+            start = p.hitbox if origin == "edge" else 0.0
+            x = p.x + math.cos(a) * (start + d + r)
+            y = p.y + math.sin(a) * (start + d + r)
         step = 2 * r + (balance.DUMMY_LINE_GAP if gap is None else gap)
         made = []
         hp_value = None if hp is None else (INF if hp.lower() == "inf" else float(hp))
@@ -250,7 +255,9 @@ def register_commands(reg) -> None:
                      Arg("kb", FLOAT, default=0.0, check=zero_one, help="kb_resist 0..1"),
                      Arg("pin", ONOFF, help="on: knockback doesn't move it"),
                      Arg("respawn", ONOFF, help="off: stays dead"),
-                     Arg("at", STR, check=at_ok, help="x,y in tiles, or mouse")],
+                     Arg("at", STR, check=at_ok, help="x,y in tiles, or mouse"),
+                     Arg("origin", CHOICE, default="edge", choices=["edge", "center"],
+                         help="dist= from the player's edge (default) or center (the shot origin)")],
             help="firing-lane targets that don't move or attack", example="dummy 5 dist=2 angle=90 hp=inf")
     reg.add("dummy clear", clear_, help="remove every dummy")
     reg.add("dummy reset", reset, help="every dummy back to full HP at home; the lane numbers start over")

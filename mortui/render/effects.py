@@ -197,11 +197,15 @@ class Effects:
             if what == "shot":
                 self.items.append(("tracer", ev.time, d))
                 self.items.append(("flash", ev.time, d))
-                if d.get("stop") in ("wall", "creature"):
-                    self.items.append(("spark", ev.time, d))
-                if d.get("stop") == "wall" and self.particles_enabled:
-                    self._spawn_wall_dust(ev.time, d["x1"], d["y1"], d["angle"], d.get("shot", 0))
-                    self._add_decal(ev.time, d["x1"], d["y1"], "bullet", "bullet")
+                # A Shotgun blast: one spark / dust / scuff per pellet end (the event's x1, y1 is the middle one).
+                ends = [{"x1": x, "y1": y, "stop": stop, "angle": a, "shot": d.get("shot", 0) + i}
+                        for i, (x, y, stop, a) in enumerate(d["pellets"])] if d.get("pellets") else [d]
+                for e in ends:
+                    if e.get("stop") in ("wall", "creature"):
+                        self.items.append(("spark", ev.time, e))
+                    if e.get("stop") == "wall" and self.particles_enabled:
+                        self._spawn_wall_dust(ev.time, e["x1"], e["y1"], e["angle"], e.get("shot", 0))
+                        self._add_decal(ev.time, e["x1"], e["y1"], "bullet", "bullet")
             elif what == "swing_hit":
                 self.items.append(("arc", ev.time, d))
         elif kind == "hit" and d.get("shield"):
@@ -324,15 +328,17 @@ class Effects:
         if self.items:
             life = {"tracer": balance.TRACER_TIME, "flash": balance.MUZZLE_FLASH_TIME, "spark": balance.SPARK_TIME,
                     "arc": balance.SWING_ARC_TIME, "blast": balance.BLAST_SMOKE_TIME}
-            max_life = max(life.values())
+            styles = balance.TRACER_STYLE
+            max_life = max(list(life.values()) + [v[0] for v in styles.values()])
             while self.items and now - self.items[0][1] > max_life:
                 self.items.popleft()
             for kind, t, d in self.items:
                 age = now - t
-                if age < 0 or age > life[kind]:
+                limit = styles[d.get("weapon")][0] if kind == "tracer" and d.get("weapon") in styles else life[kind]
+                if age < 0 or age > limit:
                     continue
                 if kind == "tracer":
-                    self._tracer(target, cam, d, px)
+                    self._tracer(target, cam, d, px, age)
                 elif kind == "flash":
                     self._muzzle(target, cam, d, px)
                 elif kind == "spark":
@@ -377,15 +383,43 @@ class Effects:
         if dust_blits:
             target.fblits(dust_blits)
 
-    def _tracer(self, target, cam, d, px) -> None:
-        ang = d["angle"]
-        length = math.hypot(d["x1"] - d["x0"], d["y1"] - d["y0"])
-        start = min(balance.MUZZLE_FORWARD, length)
-        a = cam.world_to_screen((d["x0"] + math.cos(ang) * start) * px, (d["y0"] + math.sin(ang) * start) * px)
-        b = cam.world_to_screen(d["x1"] * px, d["y1"] * px)
-        glow = balance.SHOT_GLOW.get(d.get("weapon"), balance.COLOR_SHOT_GLOW_DEFAULT)
-        pygame.draw.line(target, glow, a, b, balance.TRACER_GLOW_PX)
-        pygame.draw.line(target, balance.COLOR_SHOT_CORE, a, b, balance.TRACER_CORE_PX)
+    def _tracer(self, target, cam, d, px, age: float = 0.0) -> None:
+        """Every player shot: a white-gold core with the weapon's glow (doc 12 B2). Per-weapon look from
+        TRACER_STYLE: the Sniper's thick lingering streak, the Ray Gun's full beam, short moving streaks for
+        Shotgun pellets and Laser bolts; the Rainbow Rifle's glow cycles red / green / blue per bullet."""
+        weapon = d.get("weapon")
+        style = balance.TRACER_STYLE.get(weapon)
+        if style is None:
+            style = (balance.TRACER_TIME, balance.TRACER_CORE_PX, balance.TRACER_GLOW_PX, None, False)
+        life, core, glow_px, seg, moves = style
+        if weapon == "rainbow":
+            glows = balance.RAINBOW_GLOWS
+            glow = glows[d.get("n", 0) % len(glows)]
+        else:
+            glow = balance.SHOT_GLOW.get(weapon, balance.COLOR_SHOT_GLOW_DEFAULT)
+        fade = max(0.0, 1.0 - age / life)
+        if not moves and life > balance.TRACER_TIME:     # lingering beams thin out as they fade
+            glow_px = max(1, round(glow_px * (0.4 + 0.6 * fade)))
+        x0, y0 = d["x0"], d["y0"]
+        rays = [(x, y, a) for x, y, _stop, a in d["pellets"]] if d.get("pellets") else [(d["x1"], d["y1"], d["angle"])]
+        for x1, y1, ang in rays:
+            length = math.hypot(x1 - x0, y1 - y0)
+            start = min(balance.MUZZLE_FORWARD, length)
+            end = length
+            if seg is not None:
+                if moves:                                 # a streak flying from the muzzle to the end over its life
+                    head = start + (length - start) * min(1.0, age / life)
+                    end = min(length, head + seg * 0.5)
+                    start = max(start, end - seg)
+                else:
+                    start = max(start, length - seg)
+            if end <= start:
+                continue
+            c, s_ = math.cos(ang), math.sin(ang)
+            a = cam.world_to_screen((x0 + c * start) * px, (y0 + s_ * start) * px)
+            b = cam.world_to_screen((x0 + c * end) * px, (y0 + s_ * end) * px)
+            pygame.draw.line(target, glow, a, b, glow_px)
+            pygame.draw.line(target, balance.COLOR_SHOT_CORE, a, b, core)
 
     def _muzzle(self, target, cam, d, px) -> None:
         ang = d["angle"]
@@ -440,4 +474,9 @@ class Effects:
         pts = [(cx + math.cos(a0 - 2 * half * sweep * i / n) * r, cy + math.sin(a0 - 2 * half * sweep * i / n) * r)
                for i in range(n + 1)]
         width = max(1, round(balance.SWING_ARC_PX * (1 - max(0.0, f - 0.5) * 2)))
+        if d.get("weapon") == "saber" and not d.get("hilt"):     # a red glowing trail with a white core (B2)
+            glow = max(1, round(balance.SABER_ARC_PX * (1 - max(0.0, f - 0.5) * 2)))
+            pygame.draw.lines(target, balance.COLOR_SABER_ARC, False, pts, glow)
+            pygame.draw.lines(target, balance.COLOR_SABER_CORE, False, pts, width)
+            return
         pygame.draw.lines(target, balance.COLOR_SWING_ARC, False, pts, width)

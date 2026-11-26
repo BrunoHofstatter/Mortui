@@ -346,10 +346,13 @@ class Overlays:
             d = tr["data"]
             if tr["kind"] == "ray":
                 a = cam.world_to_screen(d["x0"] * px, d["y0"] * px)
-                b = cam.world_to_screen(d["x1"] * px, d["y1"] * px)
-                pygame.draw.line(target, balance.OVERLAY_SHOT_COLOR, a, b, 1)
-                if d.get("stop") != "creature":
-                    pygame.draw.circle(target, balance.OVERLAY_SHOT_WALL_COLOR, b, 3, 1)
+                ends = [(x, y, stop) for x, y, stop, _a in d["pellets"]] if d.get("pellets") else \
+                    [(d["x1"], d["y1"], d.get("stop"))]                 # a Shotgun blast: every pellet's ray
+                for x1, y1, stop in ends:
+                    b = cam.world_to_screen(x1 * px, y1 * px)
+                    pygame.draw.line(target, balance.OVERLAY_SHOT_COLOR, a, b, 1)
+                    if stop != "creature":
+                        pygame.draw.circle(target, balance.OVERLAY_SHOT_WALL_COLOR, b, 3, 1)
             else:
                 c = cam.world_to_screen(d["x"] * px, d["y"] * px)
                 r = d.get("radius", balance.PLAYER_HITBOX_RADIUS + d["reach"]) * px

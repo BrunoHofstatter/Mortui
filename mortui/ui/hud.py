@@ -4,7 +4,8 @@ Layout:
 - Top-left:     Round numeral (Roman, big title font, #a8323c) + coins under it (gold) + merged coin gains
 - Bottom-left:  Hearts (broken chunks for missing quarters, up to 7) + shields right above them (Minecraft-style)
 - Bottom-right: Weapon boxes (1, 2, 3 if present, Q melee) with icon & key, gold outline on held weapon,
-                thin reload bar under holstered reloading guns, plain ammo text next to the boxes
+                thin reload bar under holstered reloading guns, plain ammo text next to the boxes (the Laser's
+                heat bar, the Saber's battery in kJ instead)
 - Cursor:       White-gold dot + ring filling with held gun's reload or melee cooldown (hides system cursor)
 """
 
@@ -99,6 +100,15 @@ def _shield_surface(size: int, quarters: int) -> pygame.Surface:
     return surf.convert_alpha()
 
 
+def _lerp3(a, b, c, f: float) -> tuple[int, int, int]:
+    """a -> b over the first half, b -> c over the second (f 0..1)."""
+    if f <= 0.5:
+        lo, hi, k = a, b, f * 2
+    else:
+        lo, hi, k = b, c, (f - 0.5) * 2
+    return tuple(round(lo[i] + (hi[i] - lo[i]) * k) for i in range(3))
+
+
 def _format_gain(amount: float) -> str:
     sign = "+" if amount >= 0 else "-"
     v = abs(amount)
@@ -128,6 +138,7 @@ class Hud:
         app.assets.font("ui", balance.FONT_SIZE_COINS)
         app.assets.font("ui", balance.FONT_SIZE_COIN_GAIN)
         app.assets.font("ui", balance.FONT_SIZE_AMMO)
+        app.assets.font("ui", balance.FONT_SIZE_OVERHEAT)
         app.assets.font("ui", balance.HUD_SLOT_KEY_FONT_SIZE)
         self.load()
         app.events.subscribe(self._on_coins, kinds=("coins",))
@@ -311,15 +322,58 @@ class Hud:
                 if fill_w > 0:
                     pygame.draw.rect(target, balance.COLOR_HUD_RELOAD_BAR, (bar_rect.left, bar_rect.top, fill_w, bar_h))
 
-        # Ammo text next to the weapon boxes (doc 12 C1, C5: plain text "6 / 48", no red warnings)
+        # Ammo next to the weapon boxes (doc 12 C1, C5): plain text "6 / 48" (no red warnings), the Laser's heat
+        # bar, the Saber's battery in kJ.
         w = lo.held_weapon()
-        if isinstance(w, wb.Gun):
-            ammo = f"{w.mag} / {w.reserve}"
-            shadow = assets.text("ui", balance.FONT_SIZE_AMMO, ammo, balance.COLOR_OUTLINE)
-            surf = assets.text("ui", balance.FONT_SIZE_AMMO, ammo, balance.COLOR_AMMO_TEXT)
-            ar = surf.get_rect(midright=(x0 - 14, y0 + bh // 2))
-            target.blit(shadow, ar.move(1, 1))
-            target.blit(surf, ar)
+        right, mid_y = x0 - 14, y0 + bh // 2
+        if isinstance(w, wb.Gun) and w.heat is not None:
+            self._heat_bar(target, world, w, right, mid_y)
+        elif isinstance(w, wb.Gun):
+            self._ammo_text(target, f"{w.mag} / {w.reserve}", balance.COLOR_AMMO_TEXT, right, mid_y)
+        elif isinstance(w, wb.MeleeWeapon) and w.battery is not None:
+            text = texts.HUD_BATTERY_EMPTY if w.hilt() else texts.HUD_BATTERY.format(kj=w.battery)
+            color = balance.COLOR_SABER_LOW if w.battery <= balance.SABER_LOW_KJ else balance.COLOR_AMMO_TEXT
+            self._ammo_text(target, text, color, right, mid_y)
+
+    def _ammo_text(self, target, text: str, color, right: int, mid_y: int) -> None:
+        assets = self.app.assets
+        shadow = assets.text("ui", balance.FONT_SIZE_AMMO, text, balance.COLOR_OUTLINE)
+        surf = assets.text("ui", balance.FONT_SIZE_AMMO, text, color)
+        ar = surf.get_rect(midright=(right, mid_y))
+        target.blit(shadow, ar.move(1, 1))
+        target.blit(surf, ar)
+
+    def _heat_bar(self, target, world, gun, right: int, mid_y: int) -> None:
+        """One segment per shot of the bar, white -> orange -> red as it fills; on overheat the whole bar flashes
+        red with OVERHEAT above it while it drains (doc 12 C5)."""
+        st = balance.WEAPONS[gun.key]
+        n = st["heat_shots"]
+        sw, sh = balance.HUD_HEAT_SEGMENT
+        gap = balance.HUD_HEAT_GAP
+        width = n * sw + (n - 1) * gap
+        x = right - width
+        y = mid_y - sh // 2
+        now = world.time
+        locked = gun.heat.locked(now)
+        heat = gun.heat.heat
+        flash_on = locked and int(now / balance.HUD_OVERHEAT_BLINK) % 2 == 0
+        for i in range(n):
+            rect = pygame.Rect(x + i * (sw + gap), y, sw, sh)
+            pygame.draw.rect(target, balance.COLOR_HEAT_EMPTY, rect)
+            fill = min(1.0, max(0.0, heat - i))           # this segment's share of the heat (0..1)
+            if fill > 0:
+                if locked:
+                    color = balance.COLOR_HEAT_OVERHEAT if flash_on else balance.COLOR_HEAT_HOT
+                else:
+                    f = i / max(1, n - 1)
+                    color = _lerp3(balance.COLOR_HEAT_COOL, balance.COLOR_HEAT_WARM, balance.COLOR_HEAT_HOT, f)
+                h = max(1, round(sh * fill))
+                pygame.draw.rect(target, color, (rect.left, rect.bottom - h, sw, h))
+            pygame.draw.rect(target, balance.COLOR_OUTLINE, rect, 1)
+        if locked:
+            color = balance.COLOR_HEAT_OVERHEAT if flash_on else balance.COLOR_HEAT_HOT
+            surf = self.app.assets.text("ui", balance.FONT_SIZE_OVERHEAT, texts.HUD_OVERHEAT, color)
+            target.blit(surf, surf.get_rect(midbottom=(x + width // 2, y - 3)))
 
     # ---- crosshair (doc 12 C2) -------------------------------------------------------------------
     def _crosshair(self, target, pos, progress: float | None) -> None:

@@ -19,6 +19,14 @@ Timing rules:
 - Reloads start only by R or by pressing fire with an empty magazine, on the gun in your hands. Once
   started a reload never stops (switching, sprinting...); it ends early only when something fills the
   magazine (`fill_all`) or the gun leaves your hands (replaced).
+Slice 15 / 16 (doc 05 §2-§4):
+- Pellets (Shotgun): one trigger pull = one shot, one ammo, a fixed fan resolved pellet by pellet (hitscan).
+- Bursts (Rainbow Rifle): a pull fires `burst` bullets `burst_interval` apart; fire_interval counts from burst
+  start to burst start. Sprinting, an empty magazine or switching away stops the burst mid-way.
+- Heat (Laser Pistol, weapons/laser.py): no magazine; each shot adds heat, the 7th in a row overheats and locks
+  the gun. R does nothing, Max Ammo doesn't touch it, it cools while holstered.
+- Battery (Red Light Saber): 1 kJ per swing, hit or miss. Empty = the hilt bash (hilt_damage, hilt_cooldown,
+  the saber's knockback). Max Ammo (`fill_all`) recharges it.
 """
 
 from __future__ import annotations
@@ -27,7 +35,7 @@ import math
 
 import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
-from mortui.weapons import hitscan, melee as melee_mod
+from mortui.weapons import hitscan, laser, melee as melee_mod
 
 MELEE = "melee"                 # `held` value while the melee weapon is out
 
@@ -59,13 +67,16 @@ class Gun:
     def __init__(self, key: str):
         self.key = key
         s = stats(key)
-        self.mag = s["magazine"]
-        self.reserve = s["reserve"]
+        self.heat = laser.Heat() if laser.is_heat(s) else None     # heat guns have no magazine / reserve
+        self.mag = s["magazine"] or 0
+        self.reserve = s["reserve"] or 0
         self.next_fire = -1.0                   # game time it may fire again (< 0 = ready since before t=0)
         self.reload_end: float | None = None
         self.reload_start: float | None = None
         self.last_shot = -1.0
         self.shots = 0
+        self.burst_left = 0                     # bullets still to come in the running burst
+        self.burst_next = 0.0                   # game time the next one is due
 
     @property
     def reloading(self) -> bool:
@@ -73,25 +84,44 @@ class Gun:
 
     def debug_info(self, now: float) -> dict:
         s = stats(self.key)
+        if self.heat is not None:
+            h = self.heat
+            info = {"key": self.key, "heat": f"{h.heat:.2f}/{s['heat_shots']} shots",
+                    "fire in": round(max(0.0, self.next_fire - now), 3), "shots": self.shots}
+            if h.locked(now):
+                info["overheat left"] = round(h.locked_until - now, 3)
+            return info
         info = {"key": self.key, "mag": f"{self.mag}/{s['magazine']}", "reserve": self.reserve,
                 "fire in": round(max(0.0, self.next_fire - now), 3), "shots": self.shots}
         if self.reloading:
             info["reload left"] = round(self.reload_end - now, 3)
+        if self.burst_left:
+            info["burst left"] = self.burst_left
         return info
 
 
 class MeleeWeapon:
     def __init__(self, key: str):
         self.key = key
+        s = stats(key)
         self.next_swing = -1.0
         self.swing_at: float | None = None      # the pending swing lands at this game time
         self.swing_angle = 0.0
         self.swing_start = -1.0                 # for the rig's arm sweep
         self.swing_id = 0
         self.swings = 0
+        self.battery: int | None = s.get("battery")      # kJ (Saber); None = no battery
+        self.cooldown_len = s["cooldown"]       # the last swing's cooldown (the hilt bash has its own)
+        self.swing_hilt = False                 # the pending / last swing is a hilt bash (empty battery)
+
+    def hilt(self) -> bool:
+        """An empty battery: the next swing is a hilt bash."""
+        return self.battery is not None and self.battery <= 0
 
     def debug_info(self, now: float) -> dict:
         info = {"key": self.key, "cooldown left": round(max(0.0, self.next_swing - now), 3), "swings": self.swings}
+        if self.battery is not None:
+            info["battery"] = f"{self.battery} kJ" + (" (hilt)" if self.hilt() else "")
         if self.swing_at is not None:
             info["lands in"] = round(self.swing_at - now, 3)
         return info
@@ -135,13 +165,26 @@ def create() -> Loadout:
 
 
 def refresh(p) -> None:
-    """After F5 balance reload (doc 13 §9): clamp every gun's magazine to the new magazine size."""
+    """After F5 balance reload (doc 13 §9): clamp every gun's magazine to the new magazine size, heat to the new
+    bar, the battery to the new maximum."""
     lo = getattr(p, "weapons", None)
     if lo is None:
         return
     for _i, gun in lo.guns():
-        if gun.key in balance.WEAPONS:
-            gun.mag = min(gun.mag, stats(gun.key)["magazine"])
+        if gun.key not in balance.WEAPONS:
+            continue
+        s = stats(gun.key)
+        if laser.is_heat(s):
+            if gun.heat is None:
+                gun.heat = laser.Heat()
+            gun.heat.heat = min(gun.heat.heat, float(s["heat_shots"]))
+        else:
+            gun.heat = None
+            gun.mag = min(gun.mag, s["magazine"])
+    m = lo.melee
+    if m.key in balance.WEAPONS:
+        top = stats(m.key).get("battery")
+        m.battery = None if top is None else (top if m.battery is None else min(m.battery, top))
 
 
 def _emit(world, text: str, **data) -> None:
@@ -156,8 +199,11 @@ def give_gun(world, p, key: str, slot: int | None = None) -> int:
     if key not in gun_keys():
         raise ValueError(f"not a gun: {key}")
     if slot is None:
+        owned = [i for i, g in enumerate(lo.slots) if g is not None and g.key == key]
         empty = [i for i, g in enumerate(lo.slots) if g is None]
-        if empty:
+        if owned:
+            slot = owned[0]                      # never two of one gun: a fresh copy replaces it in its own slot
+        elif empty:
             slot = empty[0]
         else:
             slot = lo.held if lo.held != MELEE else lo.last_gun
@@ -192,6 +238,9 @@ def select(world, p, which: int | str) -> bool:
         return False
     now = world.time
     before = lo.held_key()
+    old = lo.held_weapon()
+    if isinstance(old, Gun) and old.burst_left:
+        _stop_burst(world, old, "switch")
     if lo.held != MELEE and 0 <= lo.held < len(lo.slots):
         lo.last_gun = lo.held
     lo.held = which
@@ -231,6 +280,8 @@ def start_reload(world, p, gun: Gun) -> str | None:
     """Start a reload. Returns why it can't (None = started)."""
     lo = p.weapons
     s = stats(gun.key)
+    if gun.heat is not None:
+        return "it never reloads (heat)"
     if gun.reloading:
         return "already reloading"
     if gun.mag >= s["magazine"]:
@@ -268,12 +319,21 @@ def _finish_reload(world, p, gun: Gun) -> None:
 
 
 def fill_all(world, p, source: str) -> None:
-    """Max Ammo / `ammo full`: every gun's magazine and reserve full; running reloads end (already full)."""
+    """Max Ammo / `ammo full`: every gun's magazine and reserve full; running reloads end (already full). The
+    Laser's heat is untouched (doc 05 §3); the Saber's battery is recharged (doc 05 §4)."""
     for _i, gun in p.weapons.guns():
+        if gun.heat is not None:
+            continue
         s = stats(gun.key)
         gun.mag, gun.reserve = s["magazine"], s["reserve"]
         gun.reload_end = gun.reload_start = None
-    _emit(world, f"every gun full ({source})", what="fill", source=source)
+    m = p.weapons.melee
+    top = stats(m.key).get("battery")
+    extra = ""
+    if top is not None:
+        m.battery = top
+        extra = f", {m.key} battery {top} kJ"
+    _emit(world, f"every gun full ({source}){extra}", what="fill", source=source)
 
 
 # ---- trigger -------------------------------------------------------------------------------------
@@ -293,7 +353,8 @@ def set_trigger(p, held: bool) -> None:
 
 def ready_time(lo: Loadout, w) -> float:
     if isinstance(w, Gun):
-        return max(w.next_fire, lo.switch_end, w.reload_end if w.reloading else -1.0)
+        lock = w.heat.locked_until if w.heat is not None and w.heat.locked_until is not None else -1.0
+        return max(w.next_fire, lo.switch_end, w.reload_end if w.reloading else -1.0, lock)
     return max(w.next_swing, lo.switch_end)
 
 
@@ -302,9 +363,11 @@ def update(world, p, dt: float) -> None:
     lo = p.weapons
     now = world.time
     eps = balance.TIME_EPSILON
-    for _i, gun in lo.guns():                    # every gun's own reload timer, held or not
+    for _i, gun in lo.guns():                    # every gun's own reload timer and heat, held or not
         if gun.reloading and now >= gun.reload_end - eps:
             _finish_reload(world, p, gun)
+        if gun.heat is not None and laser.cool(gun.heat, stats(gun.key), now, dt):
+            _emit(world, f"{gun.key} cooled down: fires again", what="cooled", weapon=gun.key)
     m = lo.melee
     if m.swing_at is not None and now >= m.swing_at - eps:
         m.swing_at = None
@@ -320,6 +383,8 @@ def update(world, p, dt: float) -> None:
     if w is None:
         lo.press_time = None
         return
+    if isinstance(w, Gun) and w.burst_left:
+        _continue_burst(world, p, w, dt)
     press = lo.press_time
     if isinstance(w, MeleeWeapon):
         if press is None:
@@ -338,7 +403,7 @@ def update(world, p, dt: float) -> None:
     if p.sprinting:
         lo.press_time = None                     # semi: needs a new click; auto: resumes after the sprint
         return
-    if w.mag <= 0:
+    if w.heat is None and w.mag <= 0:
         if press is not None:
             lo.press_time = None
             if not w.reloading:
@@ -361,47 +426,136 @@ def _anchor(ready: float, now: float, dt: float) -> float:
 
 
 def _fire(world, p, gun: Gun, anchor: float) -> None:
-    lo = p.weapons
+    """A trigger pull: the schedule, then the first bullet (a burst gun queues the rest)."""
     s = stats(gun.key)
     gun.next_fire = anchor + s["fire_interval"]
-    used = 0 if lo.infammo else 1
+    if s.get("burst"):
+        gun.burst_left = s["burst"] - 1
+        gun.burst_next = anchor + s["burst_interval"]
+    _shoot(world, p, gun, anchor)
+
+
+def _continue_burst(world, p, gun: Gun, dt: float) -> None:
+    """The rest of a running burst (Rainbow Rifle), on its own timer. Sprint / empty magazine stop it."""
+    lo = p.weapons
+    now = world.time
+    eps = balance.TIME_EPSILON
+    s = stats(gun.key)
+    while gun.burst_left > 0:
+        if p.sprinting:
+            _stop_burst(world, gun, "sprint")
+            return
+        if gun.mag <= 0:
+            _stop_burst(world, gun, "empty")
+            return
+        if now < gun.burst_next - eps or lo.switching(now):
+            return
+        at = _anchor(gun.burst_next, now, dt)
+        gun.burst_left -= 1
+        gun.burst_next = at + s["burst_interval"]
+        _shoot(world, p, gun, at)
+
+
+def _stop_burst(world, gun: Gun, why: str) -> None:
+    left = gun.burst_left
+    gun.burst_left = 0
+    _emit(world, f"{gun.key} burst stopped ({why}, {left} not fired)", what="burst_stop", weapon=gun.key, why=why,
+          left=left)
+
+
+def _shot_range(world, s: dict) -> float:
+    rng = hitscan.gun_range(s)
+    if rng == math.inf:                          # Ray Gun: unlimited, stops at walls (the map is walled in)
+        rng = math.hypot(world.map.width, world.map.height)
+    return rng
+
+
+def _trace(world, p, angle: float, rng: float, pierce) -> dict:
+    near = world.spatial.query_segment(p.x, p.y, p.x + math.cos(angle) * rng, p.y + math.sin(angle) * rng,
+                                       world.max_creature_radius)       # spatial hash: never every creature
+    return hitscan.trace(world.map.blocks_shots, [c for c in near if not c.dead and not c.in_closet],
+                         p.x, p.y, angle, rng, pierce)
+
+
+def _shoot(world, p, gun: Gun, at: float) -> None:
+    """One bullet / blast / bolt leaves the gun: ammo or heat, the ray(s), the hits, the event."""
+    lo = p.weapons
+    s = stats(gun.key)
+    used = 0 if (lo.infammo or gun.heat is not None) else 1
     gun.mag -= used
     gun.shots += 1
     gun.last_shot = world.time
     lo.shot_id += 1
     sid = lo.shot_id
-    rng = hitscan.gun_range(s)
-    near = world.spatial.query_segment(p.x, p.y, p.x + math.cos(p.facing) * rng, p.y + math.sin(p.facing) * rng,
-                                       world.max_creature_radius)       # spatial hash: never every creature
-    result = hitscan.trace(world.map.blocks_shots, [c for c in near if not c.dead and not c.in_closet],
-                           p.x, p.y, p.facing, rng, s["pierce"])
-    ex, ey = result["end"]
-    _emit(world, f"{gun.key} shot #{sid}: {result['stop']} at {result['length']:.2f} t, mag {gun.mag}, "
-                 f"reserve {gun.reserve}", what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y, x1=ex, y1=ey,
-          angle=p.facing, stop=result["stop"], ammo=used, hits=len(result["hits"]))
-    hitscan.apply(world, p, gun.key, result, sid)
+    overheat = laser.add_shot(gun.heat, s, at) if gun.heat is not None else False
+    rng = _shot_range(world, s)
+    if s.get("pellets", 1) >= 2:
+        # Pellets one at a time, left to right: each traced against the creatures still alive (pass-through).
+        pellets = []
+        hits = 0
+        for a in hitscan.pellet_angles(p.facing, s):
+            r = _trace(world, p, a, rng, s["pierce"])
+            hitscan.apply(world, p, gun.key, r, sid, blast=True)   # pushes along the aim
+            hits += len(r["landed"])
+            ex, ey = r["end"]
+            pellets.append((ex, ey, r["stop"], a))
+        mid = pellets[len(pellets) // 2]
+        on = sum(1 for pl in pellets if pl[2] == "creature")
+        _emit(world, f"{gun.key} shot #{sid}: {len(pellets)} pellets, {on} on creatures, {hits} hit(s), "
+                     f"mag {gun.mag}, reserve {gun.reserve}", what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y,
+              x1=mid[0], y1=mid[1], angle=p.facing, stop=mid[2], ammo=used, hits=hits, pellets=pellets, n=gun.shots)
+    else:
+        result = _trace(world, p, p.facing, rng, s["pierce"])
+        ex, ey = result["end"]
+        extra = {"heat": round(gun.heat.heat, 3)} if gun.heat is not None else {}
+        ammo_text = (f"heat {gun.heat.heat:g}/{s['heat_shots']}" if gun.heat is not None
+                     else f"mag {gun.mag}, reserve {gun.reserve}")
+        _emit(world, f"{gun.key} shot #{sid}: {result['stop']} at {result['length']:.2f} t, "
+                     f"{len(result['hits'])} hit(s), {ammo_text}", what="shot", weapon=gun.key, shot=sid, x0=p.x,
+              y0=p.y, x1=ex, y1=ey, angle=p.facing, stop=result["stop"], ammo=used, hits=len(result["hits"]),
+              n=gun.shots, **extra)
+        hitscan.apply(world, p, gun.key, result, sid)
+    if overheat:
+        _emit(world, f"{gun.key} OVERHEAT: locked {s['overheat_lock']:g} s", what="overheat", weapon=gun.key,
+              lock=s["overheat_lock"])
 
 
 def _swing(world, p, m: MeleeWeapon, anchor: float) -> None:
     lo = p.weapons
     s = stats(m.key)
-    m.next_swing = anchor + s["cooldown"]
+    hilt = m.hilt()
+    if m.battery is not None and not hilt:
+        m.battery -= 1                           # 1 kJ per swing, hit or miss
+    cooldown = s["hilt_cooldown"] if hilt else s["cooldown"]
+    m.next_swing = anchor + cooldown
+    m.cooldown_len = cooldown
+    m.swing_hilt = hilt
     m.swing_at = world.time + s["hit_delay"]
     m.swing_angle = p.facing
     m.swing_start = world.time
     m.swings += 1
     lo.shot_id += 1
     m.swing_id = lo.shot_id
-    _emit(world, f"{m.key} swing #{m.swing_id} (lands in {s['hit_delay']:g} s)", what="swing", weapon=m.key,
-          shot=m.swing_id, angle=p.facing)
+    kj = "" if m.battery is None else (", hilt bash (battery empty)" if hilt else f", battery {m.battery} kJ")
+    _emit(world, f"{m.key} swing #{m.swing_id} (lands in {s['hit_delay']:g} s{kj})", what="swing", weapon=m.key,
+          shot=m.swing_id, angle=p.facing, hilt=hilt)
+    if m.battery == 0 and not hilt:
+        _emit(world, f"{m.key} battery empty: hilt bash from now on ({s['hilt_damage']:g} dmg, "
+                     f"{s['hilt_cooldown']:g} s)", what="battery_empty", weapon=m.key)
+
+
+def swing_stats(m: MeleeWeapon) -> dict:
+    """The stats of the pending / last swing: the hilt bash swaps in its damage (keeps the knockback)."""
+    s = stats(m.key)
+    return dict(s, damage=s["hilt_damage"]) if m.swing_hilt else s
 
 
 def _land_swing(world, p, m: MeleeWeapon) -> None:
-    s = stats(m.key)
+    s = swing_stats(m)
     result = melee_mod.resolve(world, p, m.key, s, m.swing_angle, m.swing_id)
     _emit(world, f"{m.key} swing #{m.swing_id} lands: {len(result['landed'])} hit(s)", what="swing_hit",
           weapon=m.key, shot=m.swing_id, x=p.x, y=p.y, angle=m.swing_angle, arc=s["arc"], reach=s["reach"],
-          radius=p.hitbox + s["reach"], hits=len(result["landed"]))
+          radius=p.hitbox + s["reach"], hits=len(result["landed"]), hilt=m.swing_hilt)
 
 
 # ---- what the HUD, rig and panels read -----------------------------------------------------------
@@ -414,9 +568,12 @@ def ring_progress(world, p) -> float | None:
     if isinstance(w, Gun) and w.reloading:
         total = w.reload_end - w.reload_start
         return min(1.0, max(0.0, (now - w.reload_start) / total)) if total > 0 else 1.0
+    if isinstance(w, Gun) and w.heat is not None and w.heat.locked(now):
+        lock = stats(w.key)["overheat_lock"]
+        return min(1.0, max(0.0, 1.0 - (w.heat.locked_until - now) / lock))
     if isinstance(w, MeleeWeapon) and now < w.next_swing:
-        cd = stats(w.key)["cooldown"]
-        return min(1.0, max(0.0, 1.0 - (w.next_swing - now) / cd))
+        cd = w.cooldown_len
+        return min(1.0, max(0.0, 1.0 - (w.next_swing - now) / cd)) if cd > 0 else None
     return None
 
 
@@ -431,7 +588,14 @@ def describe(world, p) -> list[str]:
             rows.append(f"{mark} {i + 1}: empty")
             continue
         s = stats(gun.key)
-        parts = [f"{mark} {i + 1}: {gun.key}  {gun.mag}/{s['magazine']} + {gun.reserve}"]
+        if gun.heat is not None:
+            parts = [f"{mark} {i + 1}: {gun.key}  heat {gun.heat.heat:.2f}/{s['heat_shots']} shots"]
+            if gun.heat.locked(now):
+                parts.append(f"OVERHEAT {gun.heat.locked_until - now:.2f} s")
+        else:
+            parts = [f"{mark} {i + 1}: {gun.key}  {gun.mag}/{s['magazine']} + {gun.reserve}"]
+        if gun.burst_left:
+            parts.append(f"burst {gun.burst_left} left")
         if gun.reloading:
             parts.append(f"reload {gun.reload_end - now:.2f} s")
         fire_in = gun.next_fire - now
@@ -441,6 +605,8 @@ def describe(world, p) -> list[str]:
     mark = ">" if lo.held == MELEE else " "
     cd = m.next_swing - now
     parts = [f"{mark} Q: {m.key}", f"cooldown {cd:.2f} s" if cd > 0 else "ready"]
+    if m.battery is not None:
+        parts.append(f"battery {m.battery} kJ" + (" (hilt)" if m.hilt() else ""))
     if m.swing_at is not None:
         parts.append(f"lands in {m.swing_at - now:.2f} s")
     rows.append("  ·  ".join(parts))
@@ -465,6 +631,8 @@ def register_commands(reg) -> None:
             raise CommandError("The player is dead: restart first.")
         got = give_gun(world, p, key, None if slot is None else slot - 1)
         s = stats(key)
+        if laser.is_heat(s):
+            return f"{key} in slot {got + 1}, in your hands: no ammo, {s['heat_shots']} shots per heat bar."
         return f"{key} in slot {got + 1}, in your hands: {s['magazine']} + {s['reserve']} ammo."
 
     def weapons(ctx):
@@ -495,6 +663,8 @@ def register_commands(reg) -> None:
         gun = lo.held_weapon()
         if not isinstance(gun, Gun):
             raise CommandError("Hold a gun first (1 / 2): 'ammo empty' and 'ammo <n>' change the gun in your hands.")
+        if gun.heat is not None:
+            raise CommandError(f"The {gun.key} has no ammo (heat): use 'heat <shots>' or 'heat overheat'.")
         s = stats(gun.key)
         gun.mag = 0 if what == "empty" else min(int(what), s["magazine"])
         if reserve is not None:
@@ -539,6 +709,47 @@ def register_commands(reg) -> None:
             return "Trigger spam: a fresh press every step (semi-auto and melee too) until 'trigger off'."
         return "Trigger held until 'trigger off'." if state == "on" else "Trigger released: the mouse fires again."
 
+    def heat_ok(v):
+        if v == "overheat":
+            return None
+        try:
+            return None if float(v) >= 0 else "must be overheat or a number of shots >= 0"
+        except ValueError:
+            return "must be overheat or a number of shots"
+
+    def heat(ctx, value=None):
+        world, p = player_of(ctx)
+        heat_guns = [g for _i, g in p.weapons.guns() if g.heat is not None]
+        if not heat_guns:
+            raise CommandError("No heat gun owned: 'weapon laser' first.")
+        held = p.weapons.held_weapon()
+        gun = held if held in heat_guns else heat_guns[0]
+        s = stats(gun.key)
+        now = world.time
+        if value is not None:
+            shots = s["heat_shots"] if value == "overheat" else float(value)
+            over = laser.set_heat(gun.heat, s, shots, now)
+            _emit(world, f"{gun.key} heat set to {gun.heat.heat:g}/{s['heat_shots']} (heat command)", what="heat",
+                  weapon=gun.key)
+            if over:
+                _emit(world, f"{gun.key} OVERHEAT: locked {s['overheat_lock']:g} s", what="overheat", weapon=gun.key,
+                      lock=s["overheat_lock"])
+        h = gun.heat
+        state = f"OVERHEAT, {h.locked_until - now:.2f} s left" if h.locked(now) else "ok"
+        return (f"{gun.key}: heat {h.heat:.2f}/{s['heat_shots']} shots ({state}); cools {s['cool_rate'] * 100:g}% of "
+                f"the bar / s after {s['cool_delay']:g} s; {h.overheats} overheat(s).")
+
+    def battery(ctx, kj=None):
+        world, p = player_of(ctx)
+        m = p.weapons.melee
+        top = stats(m.key).get("battery")
+        if top is None:
+            raise CommandError(f"The {m.key} has no battery: 'melee saber' first.")
+        if kj is not None:
+            m.battery = min(kj, top)
+            _emit(world, f"{m.key} battery set to {m.battery} kJ (battery command)", what="battery", weapon=m.key)
+        return f"{m.key}: {m.battery}/{top} kJ" + (" (empty: hilt bash)." if m.hilt() else ".")
+
     def select_ok(v):
         if v in ("q", "next", "prev"):
             return None
@@ -557,6 +768,12 @@ def register_commands(reg) -> None:
             help="set ammo", example="ammo 3 reserve=0")
     reg.add("infammo", infammo, args=[Arg("state", ONOFF, optional=True)], help="shots use no ammo")
     reg.add("reload", reload, help="R: reload the gun in your hands")
+    reg.add("heat", heat, args=[Arg("value", STR, optional=True, check=heat_ok,
+                                    help="shots of heat (0..heat_shots) or overheat")],
+            help="Laser heat: show it, set it in shots, or overheat now", example="heat 6")
+    reg.add("battery", battery, args=[Arg("kj", INT, optional=True, check=lambda v: None if v >= 0 else "must be >= 0",
+                                          help="kJ (1 per swing)")],
+            help="Saber battery: show it or set it (0 = hilt bash)", example="battery 1")
     reg.add("select", select_, args=[Arg("which", STR, check=select_ok, help="1 / 2 / 3, q (melee), next / prev "
                                                                              "(mouse wheel)")],
             help="switch weapons like the keys do", example="select q")

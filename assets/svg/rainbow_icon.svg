@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Rainbow Rifle icon, side view: bigger than the Rifle, rainbow coating all over; small parts dark. -->
+  <defs>
+    <linearGradient id="rainbow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#e84545"/>
+      <stop offset="0.2" stop-color="#f29a38"/>
+      <stop offset="0.4" stop-color="#f2dc48"/>
+      <stop offset="0.6" stop-color="#4cc85a"/>
+      <stop offset="0.8" stop-color="#4c8af0"/>
+      <stop offset="1" stop-color="#8a5cd8"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 42 L58 46 L58 76 L10 92 Q2 70 4 42 Z" fill="url(#rainbow)" stroke="#20181c" stroke-width="3"/>
+  <rect x="54" y="38" width="138" height="36" rx="5" fill="url(#rainbow)" stroke="#20181c" stroke-width="3"/>
+  <rect x="4" y="38" width="188" height="54" rx="5" fill="url(#shade)"/>
+  <path d="M104 74 L132 74 L140 110 L114 114 Z" fill="url(#rainbow)" stroke="#20181c" stroke-width="3"/>
+  <path d="M70 74 L86 74 L82 100 L66 100 Z" fill="#2a2428" stroke="#141014" stroke-width="2.5"/>
+  <rect x="80" y="30" width="60" height="8" rx="2" fill="#2a2428"/>
+  <rect x="190" y="50" width="44" height="10" rx="2" fill="#2a2428" stroke="#141014" stroke-width="2"/>
+  <rect x="226" y="44" width="6" height="8" fill="#141014"/>
+</svg>
