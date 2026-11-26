@@ -17,7 +17,7 @@ import pygame
 import balance
 from mortui import audio
 from mortui.core import loader, paths
-from mortui.core.commands import AMOUNT, FLOAT, REST, Arg, CommandError
+from mortui.core.commands import AMOUNT, FLOAT, INT, ONOFF, REST, Arg, CommandError
 from mortui.core.scenarios import Scenario
 from mortui.creatures import base as creature_base
 from mortui.data import texts
@@ -27,12 +27,14 @@ from mortui.render.renderer import Renderer
 from mortui.scenes.base import Scene
 from mortui.systems import interact
 from mortui.systems import player as player_sys
+from mortui.systems import power as power_sys
 from mortui.systems import spawner
 from mortui.systems import stats as stats_mod
 from mortui.ui import widgets
 from mortui.ui.hud import Hud
 from mortui.ui.menus.chest import ChestMenu
 from mortui.ui.menus.pause import PauseMenu
+from mortui.ui.menus.power import PowerMenu
 from mortui.ui.messages import Messages
 from mortui.ui.minimap import Minimap
 from mortui.ui.prompts import Prompts
@@ -61,6 +63,8 @@ SOUNDS += ("power_on", "power_off")
 SOUNDS += ("shield_break", "enemy_shot_wall", "max_ammo_drop", "max_ammo_pickup", "max_ammo_expire", "web_step")
 SOUNDS += ("bomb_fuse", "bomb_explosion")
 SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_expire", "chest_move")
+SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
+_POWER_SOUNDS = {"ready": "task_ready", "win": "task_win", "fail": "task_fail"}
 _CHEST_SOUNDS = {"roll": "chest_roll", "ready": "chest_ready", "take": "chest_take", "dispose": "chest_dispose",
                  "expire": "chest_expire", "move": "chest_move"}
 _ROUND_SOUNDS = {"round_begin": "round_start", "wave": "wave_start", "round_end": "round_end", "victory": "victory"}
@@ -104,11 +108,16 @@ class MatchScene(Scene):
         app.add_menu_layer(self.pause_menu)
         self.chest_menu = ChestMenu(app, self)           # above the pause menu: its Esc closes the chest first
         app.input.add_layer(self.chest_menu, app.input.layers.index(self.pause_menu))
+        self.power_menu = PowerMenu(app, self)           # above the pause menu too; a running task's Esc opens it
+        app.input.add_layer(self.power_menu, app.input.layers.index(self.pause_menu))
         self.fade_in = 0.0 if (app.test_mode or view is not None) else float(balance.MATCH_FADE_IN_TIME)
         self.ending: dict | None = None              # death / victory transition -> StatsScene
         self._recorded_best = False
         self._next_heartbeat = 0.0                   # game time of next low-HP heartbeat sound (doc 12 C2)
         self.timers: list[tuple[float, int, str]] = []    # `after`: (game time, order, command line)
+        self.frame_timers: list[tuple[int, int, str]] = []    # `afterframes`: (frame, order, line), also paused
+        self.frame_no = 0
+        self.frame_seq = 0
         self.sync_fx()
         loader.add_refresh_hook(self._on_reload)
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
@@ -139,6 +148,7 @@ class MatchScene(Scene):
         self.minimap.refresh(changed)
         self.pause_menu.refresh(changed)
         self.chest_menu.refresh(changed)
+        self.power_menu.refresh(changed)
         audio.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
@@ -216,6 +226,12 @@ class MatchScene(Scene):
         elif ev.kind == "power" and ev.data.get("what") in ("on", "off"):
             if ev.data["what"] == "off" or ev.data.get("wave"):
                 audio.play(f"power_{ev.data['what']}")
+            if ev.data["what"] == "on" and ev.data.get("wave"):
+                audio.play("power_lever")
+        elif ev.kind == "power" and ev.data.get("what") == "task_input":
+            audio.play("task_good" if ev.data.get("good") else "task_bad")
+        elif ev.kind == "power" and ev.data.get("what") in _POWER_SOUNDS:
+            audio.play(_POWER_SOUNDS[ev.data["what"]])
         elif ev.kind == "buy" and ev.data.get("what") == "armor":
             audio.play("armor_buy")
         elif ev.kind == "coins" and ev.data.get("amount", 0) > 0 and ev.data.get("reason") != "dev":
@@ -245,7 +261,11 @@ class MatchScene(Scene):
             self.app.clock.resume("menu")
         if self.world.chest.menu_open:
             self.app.clock.resume("chest")
+        if self.world.power.menu_open:
+            self.app.clock.resume("power")
+            self.app.clock.task_active = False
         self.chest_menu.close()
+        self.power_menu.close()
         self.pause_menu.close()
         self.messages.close()
         self.hud.close()
@@ -404,16 +424,30 @@ class MatchScene(Scene):
             _due, _n, line = self.timers.pop(0)          # `after`: a command at a game time (scenarios)
             ok, out = self.app.run_command(line, source="after")
             if self.app.dev is not None:
+                if ok and len(out) > balance.DEV_TIMER_ECHO_MAX:     # a long timed line: one summary (log: all)
+                    out = [f"after: {len(out)} commands ran (the log has each)"]
+                for text in out:
+                    self.app.dev.message(text, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
+
+    def _run_frame_timers(self) -> None:
+        while self.frame_timers and self.frame_no >= self.frame_timers[0][0]:
+            _due, _n, line = self.frame_timers.pop(0)    # `afterframes`: menus pause the game clock, not frames
+            ok, out = self.app.run_command(line, source="afterframes")
+            if self.app.dev is not None and not ok:          # the log has everything; the screen only failures
                 for text in out:
                     self.app.dev.message(text, balance.COLOR_DEV_OK if ok else balance.COLOR_DEV_ERROR)
 
     def update_view(self, dt: float) -> None:
         """Every frame on real (capped) time, also while frozen: camera, menus, fades, flow budget."""
         self.world.begin_frame()
+        self.frame_no += 1
+        self._run_frame_timers()
         if self.fade_in > 0:
             self.fade_in = max(0.0, self.fade_in - dt)
         self.pause_menu.update(dt)
+        power_sys.update(self.world)                 # a running power task: its timers on the task clock
         self.chest_menu.update(dt)
+        self.power_menu.update(dt)
         if self.ending is not None and not self.ending["manual"]:
             self.ending["elapsed"] += dt
             if self.ending["outcome"] == "death" and self.ending["elapsed"] >= balance.DEATH_SLOWMO_TIME:
@@ -449,7 +483,8 @@ class MatchScene(Scene):
             self._draw_ending(target)
             return
 
-        menu_open = self.pause_menu.is_open() or self.app.input.modal_open() is not None
+        menu_open = (self.pause_menu.is_open() or self.app.input.modal_open() is not None
+                     or self.world.power.menu_open)
         full_open = not menu_open and self.minimap.fullmap_open()
         if not menu_open:
             self.prompts.draw(target, self.world)
@@ -462,6 +497,7 @@ class MatchScene(Scene):
         if self.fade_in > 0 and balance.MATCH_FADE_IN_TIME > 0:
             widgets.draw_dim(target, round(255 * (self.fade_in / balance.MATCH_FADE_IN_TIME)))
         self.chest_menu.draw(target)
+        self.power_menu.draw(target)
         self.pause_menu.draw(target)
 
     def _draw_ending(self, target: pygame.Surface) -> None:
@@ -565,6 +601,30 @@ def register_commands(reg) -> None:
     def secs_ok(v):
         return None if v >= 0 else "must be 0 or more seconds"
 
+    def afterframes(ctx, n, line):
+        scene = ctx.require_match()
+        due = scene.frame_no + n
+        scene.frame_seq += 1
+        scene.frame_timers.append((due, scene.frame_seq, line.strip()))
+        scene.frame_timers.sort()
+        return f"'{line.strip()}' runs in {n} frame(s) (also while a menu pauses the game)."
+
+    def frames_ok(v):
+        return None if v >= 1 else "must be 1 or more frames"
+
+    def pause_cmd(ctx, state=None):
+        scene = ctx.require_match()
+        pm = scene.pause_menu
+        on = (not pm.is_open()) if state is None else state == "on"
+        pm.show() if on else pm.hide()
+        return "Pause menu open (a running power task's clock stops)." if on else "Pause menu closed."
+
+    reg.add("afterframes", afterframes, args=[Arg("n", INT, check=frames_ok, help="rendered frames from now"),
+                                              Arg("line", REST, check=line_ok, help="one command line")],
+            help="test tool: run a command n frames later, also while a menu pauses the game (menu automation)",
+            example="afterframes 10 power close")
+    reg.add("pause", pause_cmd, args=[Arg("state", ONOFF, optional=True)],
+            help="test tool: open / close the pause menu (what Esc does)", example="pause on")
     reg.add("after", after, args=[Arg("seconds", FLOAT, check=secs_ok, help="game seconds from now"),
                                   Arg("line", REST, check=line_ok, help="one command line")],
             help="test tool: run a command later (game time; scenarios use it for timed steps)",

@@ -185,6 +185,125 @@ def check_chests(report: Report) -> None:
                          + f"; pool {len(chest.pool_all())} built weapons ({', '.join(chest.pool_all())})")
 
 
+def check_power(report: Report) -> None:
+    """Slice 18 (doc 07 §1, doc 08): one switch spot in each of POWER_ROOMS (and none elsewhere), every built task
+    has its balance rows, and TASK_VALIDATE_INSTANCES instances of each task per difficulty generate and play
+    within the rules (Quick Math: whole answers within TASK_ANSWER_LIMIT, operands in their ranges, a > b on Easy
+    subtraction; Timing Bar: every zone inside the bar, each jump at least TIMING_BAR_MIN_JUMP zone widths)."""
+    from mortui.mapdata import MapData
+    from mortui.tasks import base as tasks_base
+    errors = []
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        data = None
+    if data is not None:
+        rooms: dict[str, list[int]] = {}
+        for o in sorted(data.objects, key=lambda o: o.id):
+            if o.type == "power_switch":
+                r = data.object_room(o)
+                rooms.setdefault(data.room_name(r) if r else "-", []).append(o.id)
+        for name in balance.POWER_ROOMS:
+            if len(rooms.get(name, [])) != 1:
+                errors.append(f"power: {name} needs exactly 1 power_switch spot (has {len(rooms.get(name, []))})")
+        extra = [f"{n} {ids}" for n, ids in rooms.items() if n not in balance.POWER_ROOMS]
+        if extra:
+            errors.append(f"power: switch spots outside POWER_ROOMS: {', '.join(extra)}")
+    built = tasks_base.built()
+    if not built:
+        errors.append("power: no task is built (the power menu would offer nothing)")
+    counts = []
+    for key in built:
+        if key not in balance.TASKS:
+            errors.append(f"tasks: {key} is built but has no balance.TASKS row")
+            continue
+        for diff in tasks_base.DIFFICULTIES:
+            bad = task_instance_problems(key, diff)
+            errors += [f"tasks: {key} {diff}: {b}" for b in bad[:3]]
+            counts.append(f"{key} {diff}")
+    if errors:
+        report.errors += errors
+    else:
+        report.ok.append(f"power: switch spots in {', '.join(balance.POWER_ROOMS)}; tasks built {', '.join(built)} "
+                         f"({len(balance.TASK_ORDER) - len(built)} not built: not offered); "
+                         f"{balance.TASK_VALIDATE_INSTANCES} instances each of {', '.join(counts)} OK")
+
+
+def task_instance_problems(key: str, diff: str, n: int | None = None) -> list[str]:
+    """Generate and play n (TASK_VALIDATE_INSTANCES) instances; returns the problems found."""
+    from mortui.tasks import base as tasks_base
+    bad = []
+    v = balance.TASKS[key][diff]
+    ranges = [r for r in v.values() if isinstance(r, tuple)]
+    for seed in range(balance.TASK_VALIDATE_INSTANCES if n is None else n):
+        task = tasks_base.make(key, diff, tasks_base.LocalDraw(seed))
+        text = task.instruction()
+        if not text or "{" in text:
+            bad.append(f"seed {seed}: instruction text not filled: {text!r}")
+        task.start(0.0)
+        t = 0.0
+        if key == "quick_math":
+            for _q in range(task.questions):
+                a = task.q_answer
+                if not isinstance(a, int) or abs(a) > balance.TASK_ANSWER_LIMIT:
+                    bad.append(f"seed {seed}: {task.q_text} = {a} (not whole or over +-{balance.TASK_ANSWER_LIMIT})")
+                if len(str(a)) > balance.TASK_INPUT_MAX_CHARS:
+                    bad.append(f"seed {seed}: {a} doesn't fit TASK_INPUT_MAX_CHARS")
+                if diff == "easy" and task.q_type == "sub" and a <= 0:
+                    bad.append(f"seed {seed}: easy subtraction {task.q_text} must have a > b")
+                if eval_question(task.q_text) != a:
+                    bad.append(f"seed {seed}: {task.q_text} != {a}")
+                nums = [int(x) for x in task.q_text.replace("×", " ").replace("+", " ").replace("-", " ").split()]
+                lo, hi = min(r[0] for r in ranges), max(r[1] for r in ranges)
+                if any(x < lo or x > hi for x in nums):
+                    bad.append(f"seed {seed}: {task.q_text} has an operand outside {lo}..{hi}")
+                t += 1.0
+                task.answer(a, t)
+            if task.result != "win":
+                bad.append(f"seed {seed}: right answers didn't win ({task.result}, {task.why})")
+        elif key == "timing_bar":
+            old = None
+            step = 1 / 240
+            while task.running and t < task.time_limit:
+                if not (0.0 <= task.zone and task.zone + task.width <= 1.0 + 1e-9):
+                    bad.append(f"seed {seed}: zone {task.zone:.3f}+{task.width} outside the bar")
+                    break
+                if old is not None and abs(task.zone - old) < task.width * balance.TIMING_BAR_MIN_JUMP - 1e-9:
+                    bad.append(f"seed {seed}: the zone only moved {abs(task.zone - old):.3f}")
+                old = task.zone
+                while t < task.time_limit and abs(task.marker(t) - (task.zone + task.width / 2)) > task.width / 4:
+                    t += step                  # wait until the marker is well inside the zone, then press
+                task.press(t)
+                task.release()
+                t += step
+            if task.result != "win":
+                bad.append(f"seed {seed}: pressing in the zone didn't win in time ({task.result}, {task.why})")
+        task.update(task.time_limit + t + 1)
+        if task.result is None:
+            bad.append(f"seed {seed}: the task never ended")
+    return bad
+
+
+def eval_question(text: str) -> int:
+    """'12 + 3 × 4' -> 24 (normal order of operations), for the generator check."""
+    tokens = text.replace("×", " * ").replace("+", " + ").replace("-", " - ").split()
+    terms, sign, cur = [], 1, 0
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("+", "-"):
+            terms.append(sign * cur)
+            sign = 1 if tok == "+" else -1
+        elif tok == "*":
+            i += 1
+            cur *= int(tokens[i])
+        else:
+            cur = int(tok)
+        i += 1
+    terms.append(sign * cur)
+    return sum(terms)
+
+
 def check_barricades(report: Report) -> None:
     """Slice 6 (doc 02 §4): every barricade is 2-4 wide, faces one room with floor front tiles, its closet and
     plank row are where the map state put them, and its closet fits the biggest opening a creature needs."""
@@ -277,6 +396,7 @@ def required_looks() -> list[str]:
     looks.extend(("plank_intact", "plank_cracking", "plank_fallen"))
     looks.extend(("door_half", "gate_half", "armor_stand"))
     looks.extend(("lucky_chest", "lucky_chest_open", "lucky_chest_chains"))
+    looks.extend(("power_switch", "power_switch_on"))
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks
 
@@ -468,6 +588,22 @@ def check_texts(report: Report) -> None:
             errors.append(f"texts.REFUSALS missing {key!r}")
     if "{weapon}" not in texts.PROMPTS.get("chest_take", "") or "{room}" not in texts.REFUSALS.get("chest_locked", ""):
         errors.append("texts: chest_take needs {weapon}, the chest_locked refusal needs {room}")
+    # Slice 18: the power menu and the built tasks.
+    from mortui.tasks import base as tasks_base
+    for key in balance.TASK_ORDER:
+        if not texts.TASK_NAMES.get(key) or not texts.TASK_DESCRIPTIONS.get(key):
+            errors.append(f"texts.TASK_NAMES / TASK_DESCRIPTIONS missing {key!r}")
+    for key in tasks_base.built():
+        if not texts.TASK_INSTRUCTIONS.get(key):
+            errors.append(f"texts.TASK_INSTRUCTIONS missing built task {key!r}")
+    if not texts.PROMPTS.get("power"):
+        errors.append("texts.PROMPTS missing 'power'")
+    for key in ("power_on", "power_retry"):
+        if not texts.ANNOUNCEMENTS.get(key):
+            errors.append(f"texts.ANNOUNCEMENTS missing {key!r}")
+    for name in ("POWER_ATTEMPT", "POWER_FAILED"):
+        if "{n}" not in getattr(texts, name, "") or "{max}" not in getattr(texts, name, ""):
+            errors.append(f"texts.{name} needs a {{n}} and a {{max}} slot")
     if errors:
         report.errors += [f"texts: {e}" for e in errors]
     else:
@@ -482,6 +618,7 @@ def check_sounds(report: Report) -> None:
     import mortui.scenes.match  # noqa: F401
     import mortui.ui.menus.pause  # noqa: F401
     import mortui.ui.menus.chest  # noqa: F401
+    import mortui.ui.menus.power  # noqa: F401
     import mortui.ui.widgets  # noqa: F401
     missing = audio.missing_known()
     known = audio.known()
@@ -504,6 +641,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_creatures(report)
     check_barricades(report)
     check_doors(report)
+    check_power(report)
     check_rounds_report(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
     return report

@@ -408,9 +408,9 @@ SCENARIOS = {
             "god on",
             "tp #5",
             "cam zoom 0.7",
-            "after 2 power on",
+            "after 2 power on dining",
             "after 6 power off",
-            "after 7 power on",
+            "after 7 power on dining",
         ],
     },
     "lineup": {
@@ -995,6 +995,80 @@ SCENARIOS = {
             "after 33 press",
         ],
         "overlays": ["chest"],
+    },
+    "power_flow": {
+        "name": "Power flow",
+        "about": "Slice 18: next to the Library's power switch (#50, chosen with 'power room library') with 875 coins. "
+                 "E: the power menu (paused), 'Restore Power' with the offer. Close it (Esc / E) and open it again: the "
+                 "same offer. Pick a task, Start (875 paid), read the rules, Ready; fail 3 times ('Failed - attempt "
+                 "1/3', the answer, Try again) -> the menu closes with 'Try again.'. E again: Start refused (red price, "
+                 "grayed). 'coins +875', pay again, win: the lever goes up, sparks, the lights flicker on room by room "
+                 "from the Library, 'The lights return.'. During a task Esc = the pause menu (the task clock stops: "
+                 "'panel clock').",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel power on",
+            "coins 875",
+            "power room library",
+            "tp 124.3 91",
+            "aim 121.5 91",
+        ],
+        "overlays": ["power"],
+    },
+    "power_auto": {
+        "name": "Power flow (automation)",
+        "about": "Slice 18: the power_flow checks on a timer (headless; the menu pauses the game, so the steps inside "
+                 "a quoted 'after' line count frames). 1 s: E opens the menu, close, E (same offer), Start Quick Math "
+                 "(875 paid), Ready, a wrong answer (attempt 1), 2 more fails (the 3rd under the pause menu first: "
+                 "the task clock stops) -> closed with 'Try again.'. 2 s: E, Start refused (0 coins), 'coins +875', "
+                 "Start, Ready, 5 right answers -> power on from the Library. Shots: dev/screens/power_*.png.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panels off",
+            "coins 875",
+            "power room library",
+            "tp 124.3 91",
+            "aim 121.5 91",
+            'after 1 "press; afterframes 12 shot power_1_offer; afterframes 15 power close; afterframes 21 press; '
+            'afterframes 27 power start quick_math; afterframes 33 shot power_2_instructions; '
+            'afterframes 39 power ready; afterframes 120 task type 0; afterframes 123 shot power_3_running; '
+            'afterframes 132 task enter; afterframes 138 shot power_4_failed; '
+            'afterframes 144 power again; afterframes 150 power ready; afterframes 156 task fail; '
+            'afterframes 162 power again; afterframes 168 power ready; afterframes 174 pause on; '
+            'afterframes 180 shot power_5_paused_task; afterframes 270 pause off; afterframes 276 task fail; '
+            'afterframes 282 shot power_6_failed3; afterframes 288 power close"',
+            'after 2 "press; afterframes 9 power start quick_math; afterframes 15 shot power_7_refused; afterframes 21 coins +875; '
+            'afterframes 27 power start quick_math; afterframes 33 power ready; afterframes 39 task solve; '
+            'afterframes 42 task solve; afterframes 45 task solve; afterframes 48 task solve; '
+            'afterframes 51 task solve"',
+        ],
+        "overlays": ["power"],
+    },
+    "task_screens": {
+        "name": "Task screens",
+        "about": "Slice 18: practice Timing Bar Hard (seed 3; no cost, the power stays off): its instruction screen, "
+                 "then running with the striped zone, the marker and 2 hearts; then Quick Math Hard. Try "
+                 "'task quick_math hard', 'task timing_bar', 'task answer on', 'task win|fail'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panels off",
+            "power room library",
+            "tp 124.3 91",
+            'after 0.5 "task timing_bar hard seed=3; afterframes 9 shot task_1_timing_instructions; '
+            'afterframes 15 power ready; afterframes 90 task space; afterframes 150 shot task_2_timing_running; '
+            'afterframes 156 task fail; afterframes 162 power close"',
+            'after 1 "task quick_math hard seed=5; afterframes 9 power ready; afterframes 60 task type -4; '
+            'afterframes 66 shot task_3_math_running; afterframes 72 task answer on; '
+            'afterframes 78 shot task_4_math_answer; afterframes 84 task type 0; afterframes 87 task enter; '
+            'afterframes 93 shot task_5_math_failed; afterframes 99 power close"',
+        ],
     },
     "hud_extremes": {
         "name": "HUD extremes",

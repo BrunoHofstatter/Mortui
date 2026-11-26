@@ -111,6 +111,12 @@ def _match_panel(app) -> dict:
     sc = getattr(scene, "scenario_info", None)
     info = {"scenario": sc.id if sc else "-", "seed": world.seed, "difficulty": world.difficulty,
             "commands since load": len(app.commands_since_load)}
+    ps = world.power
+    if ps.switch is not None:
+        from mortui.systems import power as power_sys
+        info["power"] = (f"{'on' if ps.on else 'off'} · {power_sys.switch_room_name(world)} #{ps.switch} · offer "
+                         f"{', '.join(ps.offer or ()) or '-'} · attempts {ps.attempts}/{balance.POWER_ATTEMPTS}"
+                         + (" (paid)" if ps.paid else ""))
     ch = world.chest
     if ch.active is not None:
         from mortui.systems import chest
@@ -294,7 +300,18 @@ def _power_panel(app) -> dict | list:
     from mortui.systems import power as power_sys
     ps = world.power
     name = world.map.data.room_name
-    info = {"power": ("on" if ps.on else "off") + " (look only until slice 18)"}
+    info = {"power": ("on" if ps.on else "off") + f" · switch #{ps.switch} {power_sys.switch_room_name(world)}",
+            "menu": ("open (paused) · " if ps.menu_open else "closed · ") + ps.phase,
+            "offer": ", ".join(ps.offer or ()) or "- (drawn on the next E)",
+            "last offer": ", ".join(ps.last_offer or ()) or "-",
+            "payment": (f"paid · attempt {power_sys.attempt_number(ps)}/{balance.POWER_ATTEMPTS}" if ps.paid else
+                        "not paid") + f" · {ps.payments} payment(s), {ps.offers} offer(s)"}
+    if ps.task is not None:
+        t = world.clock.task_time
+        info.update({f"task {k}": v for k, v in ps.task.debug_info(t).items()})
+        info["task clock"] = f"{t:.2f} s" + ("" if world.clock.task_running else " (stopped)")
+    if ps.history:
+        info["history"] = "; ".join(ps.history[-4:])
     if ps.since is not None:
         info["wave"] = (f"from {name(ps.origin)} at {ps.since:.2f} s, "
                         + ("done" if power_sys.wave_done(ps, world.time) else "running"))

@@ -15,7 +15,7 @@ key's shared state (systems/interact.py: closest target, press-only doors / armo
 visibility (world/visibility.py: visible / tease / dark rooms and their fading light, "seen" map icons),
 updated every step after the E key (a door bought this step shows at once).
 Slice 12: the light sources (world/lights.py, from the map's `light` objects) and the power state
-(systems/power.py: the look only until slice 18). The renderer reads both; nothing in the world changes with them.
+(systems/power.py). The renderer reads both.
 Slice 14: the FLYING field (world/flowfield.py on FLYER_WALKABLE: `+` walkable), built only while something that
 flies (Bats) is alive; it shares the per-frame budget with the ground field (half each while both build).
 Bomber blasts go through systems/explosions.py.
@@ -24,7 +24,9 @@ Slice 13: cobwebs and the player's slows (systems/status.py, before the player m
 Slice 17: the lucky chest (systems/chest.py): the active chest, its roll (rolling -> waiting -> taken / disposed /
 expired) and its moves; E / F reach it through systems/interact.py. While its menu is open the game is paused
 (owner "chest"), so a step that starts with the menu open does nothing.
-Later slices add perks, the real power...
+Slice 18: the real power (systems/power.py): one switch spot chosen per match (`setup` stream), the power menu
+(pause owner "power") with its tasks on the task clock (tasks/), power on from the switch room. E reaches the
+switch through systems/interact.py. Later slices add the clue note, perks, machines...
 """
 
 from __future__ import annotations
@@ -80,9 +82,10 @@ class World:
         self.armor_stations = armor.stations(mapstate)
         self.chests = chest.chests(mapstate)     # lucky chest objects by id (slice 17)
         self.chest = chest.create(self)          # the active one (`setup` stream), its roll and menu
-        self.visibility = Visibility(mapstate)
-        self.lights = lights.build(mapstate)     # light sources (doc 12 A6), sorted by id
         self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
+        power.choose_switch(self)                # the switch spot (`setup` stream, after the chest)
+        self.visibility = Visibility(mapstate, power_switch=self.power.switch)
+        self.lights = lights.build(mapstate)     # light sources (doc 12 A6), sorted by id
         self.rounds = rounds.Director(difficulty)     # off until `round <n>` (test mode) or normal play starts it
         self.spawn_env = spawner.WorldEnv(self)
         self.autokill = False                   # test tool: creatures that leave their closet die at once
@@ -108,7 +111,7 @@ class World:
         before the step; it can't walk into creatures), its weapons act from the new position, the flow
         field works on its budget, the creatures act, then the hits on the player resolve (one per step)."""
         p = self.player
-        if self.chest.menu_open:                 # the menu opened inside this frame: later sub-steps wait
+        if self.chest.menu_open or self.power.menu_open:   # a menu opened inside this frame: later sub-steps wait
             return
         self.spatial.rebuild([c for c in self.creatures if not c.dead])
         status.update(self, dt)
@@ -176,6 +179,7 @@ class World:
                 "map revision": self.map.revision, "creatures": len(self.creatures),
                 "enemy shots": len(self.projectiles), "webs": len(self.webs), "pickups": len(self.pickups),
                 "chest": f"#{self.chest.active} {self.chest.phase} uses {self.chest.uses}",
+                "power": f"{'on' if self.power.on else 'off'} · switch #{self.power.switch} · {self.power.phase}",
                 "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
                 "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}

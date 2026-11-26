@@ -231,8 +231,16 @@ class PausingMenu:
     def world(self):
         return getattr(self.scene(), "world", None)
 
-    def is_open(self) -> bool:
+    def covered(self) -> bool:
+        """Another menu is on top (the pause menu over a running power task): this one is still SHOWN, but the
+        input goes past it."""
+        return False
+
+    def shown(self) -> bool:
         return self.world() is not None and self.world_open()
+
+    def is_open(self) -> bool:
+        return self.shown() and not self.covered()
 
     def close(self) -> None:
         """The scene is going away: stop being an input layer."""
@@ -244,7 +252,7 @@ class PausingMenu:
 
     def update(self, dt: float) -> None:
         """Every frame (real time, also while paused): open / close transitions, the fade, hover."""
-        now_open = self.is_open()
+        now_open = self.shown()
         if now_open and not self.was_open:
             self.elapsed = 0.0
             self.on_open()
@@ -256,6 +264,8 @@ class PausingMenu:
         if not now_open:
             return
         self.elapsed += dt
+        if self.covered():
+            return
         _w, mouse = self.app.screen.mouse()
         self.on_hover(mouse)
         for btn in self.buttons:
@@ -286,7 +296,7 @@ class PausingMenu:
         return True
 
     def draw(self, target: pygame.Surface) -> None:
-        if not self.is_open():
+        if not self.shown():
             return
         if not self.was_open:
             self.update(0.0)

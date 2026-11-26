@@ -146,6 +146,14 @@ class Inspector:
                 info["next rooms"] = f"{rule}: " + ", ".join(chest.room_name(world, c) for c in cands)
             else:
                 info["chest"] = f"locked (active: #{st.active} {chest.room_name(world, st.active)})"
+        ps = getattr(world, "power", None)
+        if ps is not None and obj.id in ps.switches:           # slice 18: the power switch (doc 13 §13.8)
+            if obj.id == ps.switch:
+                info.update(ps.debug_info())
+                if ps.task is not None:
+                    info.update({f"task {k}": v for k, v in ps.task.debug_info(world.clock.task_time).items()})
+            else:
+                info["power switch"] = f"not chosen: empty floor (the switch is #{ps.switch})"
         li = next((x for x in getattr(world, "lights", ()) if x.id == obj.id), None)
         if li is not None:                              # slice 12: a light's room (tile -> rooms) and how lit it is
             from mortui.systems import power

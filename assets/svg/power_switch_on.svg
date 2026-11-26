@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <!-- Power switch, top view (2 x 2 tiles): the same breaker box with the red lever UP and the 3 bulbs lit amber
+       (power on). Bulbs at x 25 / 50 / 75, y 22 (balance.POWER_BULBS). -->
+  <defs>
+    <linearGradient id="iron" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#5a5a62"/>
+      <stop offset="1" stop-color="#2e2e34"/>
+    </linearGradient>
+    <linearGradient id="lever" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0" stop-color="#e0483e"/>
+      <stop offset="1" stop-color="#8a1e1a"/>
+    </linearGradient>
+    <radialGradient id="bulb" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff2c0"/>
+      <stop offset="0.6" stop-color="#ffb038"/>
+      <stop offset="1" stop-color="#c06a10"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="5" width="92" height="92" rx="7" fill="#151418"/>
+  <rect x="6" y="6" width="88" height="88" rx="6" fill="url(#iron)" stroke="#1b1216" stroke-width="3"/>
+  <rect x="12" y="12" width="76" height="20" rx="4" fill="#232228" stroke="#141318" stroke-width="2"/>
+  <g fill="url(#bulb)" stroke="#5a3a10" stroke-width="2">
+    <circle cx="25" cy="22" r="6.5"/><circle cx="50" cy="22" r="6.5"/><circle cx="75" cy="22" r="6.5"/>
+  </g>
+  <rect x="40" y="40" width="20" height="48" rx="4" fill="#141318" stroke="#0c0b0e" stroke-width="2"/>
+  <rect x="44" y="42" width="12" height="26" rx="3" fill="url(#lever)" stroke="#3a0e0c" stroke-width="2"/>
+  <rect x="36" y="38" width="28" height="10" rx="4" fill="url(#lever)" stroke="#3a0e0c" stroke-width="2"/>
+  <g fill="#8a8a94"><circle cx="12" cy="40" r="2.2"/><circle cx="88" cy="40" r="2.2"/><circle cx="12" cy="88" r="2.2"/><circle cx="88" cy="88" r="2.2"/></g>
+  <g stroke="#ffd070" stroke-width="2" fill="none"><path d="M18 70 l5 -8 l-3 0 l5 -8"/></g>
+</svg>

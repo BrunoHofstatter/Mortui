@@ -632,6 +632,29 @@ def _chest_sounds() -> dict[str, list[float]]:
     return out
 
 
+def _power_sounds() -> dict[str, list[float]]:
+    """Power menu & tasks (slice 18): menu open / close, the lever, Ready, a good / bad input, win, fail."""
+    out: dict[str, list[float]] = {}
+    out["power_menu_open"] = _mix(_clicks("power_menu_open", (520, 780), (0.05,)),
+                                  _shift(_hum("power_menu_hum", 120, 0.3, 0.2), 0.04))
+    out["power_menu_close"] = _clicks("power_menu_close", (780, 460), (0.05,))
+    out["power_lever"] = _mix(_thud("power_lever", 160, 0.18, 0.5),
+                              _shift(_zap("power_lever_spark", 2600, 900, 0.22, 0.6), 0.08))
+    out["task_ready"] = _mix(*[_shift(_render(0.12, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.3
+                                              * _env(t, d, 0.003, 1.4)), i * 0.09)
+                               for i, f in enumerate((659.25, 987.77))])
+    out["task_good"] = _render(0.1, lambda t, d: math.sin(2 * math.pi * 1318.5 * t) * 0.28 * _env(t, d, 0.002, 1.8))
+    out["task_bad"] = _render(0.22, lambda t, d: (math.sin(2 * math.pi * 140 * t) * 0.4
+                                                  + math.sin(2 * math.pi * 147 * t) * 0.3) * _env(t, d, 0.004, 1.2))
+    out["task_win"] = _mix(*[_shift(_render(0.35, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.28
+                                            * _env(t, d, 0.004, 1.3)), i * 0.1)
+                             for i, f in enumerate((523.25, 659.25, 783.99, 1046.5))])
+    out["task_fail"] = _mix(*[_shift(_render(0.3, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.3
+                                             * _env(t, d, 0.004, 1.2)), i * 0.16)
+                              for i, f in enumerate((392.0, 311.13, 233.08))])
+    return out
+
+
 def _weapon_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     out["shotgun_shot"] = _gun_shot("shotgun", 0.24, 150, 0.22, 0.95, boom=0.8)
@@ -717,6 +740,7 @@ def build_all() -> list[str]:
     bank.update(_enemy_sounds())
     bank.update(_weapon_sounds())
     bank.update(_chest_sounds())
+    bank.update(_power_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

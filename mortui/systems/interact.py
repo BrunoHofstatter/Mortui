@@ -12,15 +12,16 @@ door, gate, armor, then id). Doors and armor are press-only (E going down); a re
 E is held. Refusals ("Not enough coins", "Already wearing better", "Can't repair now") show in red where the
 prompt is for REFUSAL_TIME. Slice 17: the lucky chests. The active chest: E opens the menu (idle), takes the waiting weapon (waiting); F
 disposes it (in range only, `press_f`); nothing while it rolls. A locked chest: "Press E – Where is the chest?",
-E shows "The lucky chest is in the [Room]." Later slices add power, perks, machines.
+E shows "The lucky chest is in the [Room]." Slice 18: the power switch (power off only): E opens the power menu.
+Later slices add perks, machines.
 """
 
 from __future__ import annotations
 
 import balance
-from mortui.systems import armor, barricades, chest, doors, economy
+from mortui.systems import armor, barricades, chest, doors, economy, power
 
-_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5}
+_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5, "power": 6}
 
 
 class State:
@@ -74,6 +75,11 @@ def candidates(world, p) -> list[tuple]:
             out.append((d, _ORDER["chest_locked"], "chest_locked", cid))
         elif cst.phase != "rolling":                 # nothing to do while the icons cycle
             out.append((d, _ORDER["chest"], "chest", cid))
+    sw = power.switch_obj(world)
+    if sw is not None and not world.power.on:
+        d = power.distance(sw, p.x, p.y)
+        if d <= reach:
+            out.append((d, _ORDER["power"], "power", sw.id))
     out.sort()
     return out
 
@@ -117,6 +123,8 @@ def update(world, p) -> None:
             chest.open_menu(world, p)
     elif kind == "chest_locked":
         refuse(world, "chest_locked", room=chest.room_name(world, world.chest.active))
+    elif kind == "power":
+        power.open_menu(world, p)
 
 
 def press_f(world, p) -> bool:
@@ -149,6 +157,8 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
         return "chest", "prompt", {}
     if kind == "chest_locked":
         return "chest_locked", "prompt", {}
+    if kind == "power":
+        return "power", "prompt", {}
     obj = world.armor_stations[oid]
     piece, tier = obj.props["piece"], obj.props["tier"]
     if armor.owns_better(p, piece, tier):
@@ -181,5 +191,5 @@ def register_commands(reg) -> None:
         return f"E pressed for one step (target now: {what})."
 
     reg.add("press", press, args=[Arg("key", CHOICE, optional=True, default="e", choices=["e", "f"])],
-            help="test tool: press E once (doors, armor, chest; hold-E repair needs 'use on'), or F (dispose)",
+            help="test tool: press E once (doors, armor, chest, power switch; hold-E repair needs 'use on'), or F",
             example="press f")

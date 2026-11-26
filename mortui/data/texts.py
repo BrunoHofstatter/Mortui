@@ -111,6 +111,7 @@ PROMPTS = {
     "chest": "Press E – Lucky Chest",
     "chest_take": "Press E – Take {weapon} · F – Dispose",
     "chest_locked": "Press E – Where is the chest?",
+    "power": "Press E – Restore power",
 }
 
 # Refusals (doc 12b §7): short red text where the prompt is, REFUSAL_TIME s.
@@ -136,6 +137,64 @@ ANNOUNCEMENTS = {
                 "Someone left a note about it somewhere near the start.",
     "rumor_r8": "Some say you can gamble all your coins in the lab...",
 }
+
+# Power menu & tasks (doc 07 §5, doc 08 §1-§3, §6). Words only; the real numbers are filled in.
+POWER_TITLE = "Restore Power"
+POWER_PRACTICE_TITLE = "Practice"
+POWER_PICK = "Pick a task"
+POWER_START = "Start"
+POWER_READY = "Ready"
+POWER_TRY_AGAIN = "Try again"
+POWER_CLOSE = "Close"
+POWER_CLOSE_HINT = "Esc or E closes"
+POWER_PAUSE_HINT = "Esc – pause"
+POWER_ATTEMPT = "Attempt {n}/{max}"
+POWER_FAILED = "Failed – attempt {n}/{max}"
+POWER_PRACTICE_FAILED = "Failed"
+POWER_PRACTICE_WON = "Done!"
+POWER_PRACTICE_NOTE = "Practice: no cost, the power stays as it is."
+POWER_ANSWER = "Answer: {a}"
+POWER_TIME_UP = "Time's up."
+TASK_NAMES = {
+    "quick_math": "Quick Math",
+    "aim_test": "Aim Test",
+    "integral": "Integral",
+    "timing_bar": "Timing Bar",
+    "box_count": "Box Count",
+    "color_sequence": "Color Sequence",
+    "code_lock": "Code Lock",
+    "typing": "Typing",
+    "signal_conflict": "Signal Conflict",
+    "relay_logic": "Relay Logic",
+}
+TASK_DESCRIPTIONS = {                  # the offer's one-liners (doc 08 §2)
+    "quick_math": "Mental math against the clock.",
+    "aim_test": "Click the targets before they fade.",
+    "integral": "Solve one integral. Whole-number answer.",
+    "timing_bar": "Hit Space while the marker is in the green.",
+    "box_count": "Watch the cubes fall. Count one box.",
+    "color_sequence": "Watch the lights. Repeat the sequence.",
+    "code_lock": "Crack the code in 7 guesses.",
+    "typing": "Type three strange sentences. Fast and clean.",
+    "signal_conflict": "Arrow or word? Follow the rule.",
+    "relay_logic": "Flip the switches to light the right lamps.",
+}
+TASK_INSTRUCTIONS = {                  # filled with the task's real values (doc 08)
+    "quick_math": "Answer {questions} questions in {time} seconds. One wrong answer and it's over.",
+    "timing_bar": "Press SPACE when the marker is in the green zone. {hits} hits needed. Missing costs a heart.",
+}
+TASK_MATH_FORMS = {                    # the question shapes (ASCII minus: the font has no U+2212)
+    "add": "{0} + {1}",
+    "sub": "{0} - {1}",
+    "mul": "{0} × {1}",
+    "add_mul": "{0} + {1} × {2}",
+    "sub_mul": "{0} - {1} × {2}",
+}
+TASK_MATH_SOLUTION = "{q} = {a}"
+TASK_MATH_PROGRESS = "Question {n}/{total}"
+TASK_MATH_TYPE_HINT = "Type the answer, Enter submits"
+TASK_TIMING_PROGRESS = "Hits {n}/{total}"
+TASK_TIMING_HINT = "SPACE"
 
 # HUD / map labels.
 HUD_NO_ROOM = "-"

@@ -410,7 +410,7 @@ class Lighting:
 
     def debug_info(self) -> dict:
         ps = self.world.power
-        return {"power": ("on" if ps.on else "off") + " (look only)", "lights": len(self.lights),
+        return {"power": ("on" if ps.on else "off"), "lights": len(self.lights),
                 "drawn": ", ".join(f"{k} {v}" for k, v in self.drawn.items()), "image rebuilds": self.rebuilds,
                 "parts": ", ".join(f"{n} {'on' if on else 'off'}" for n, on in
                                    (("lights", self.lights_on), ("vignette", self.vignette_on), ("mood", self.mood_on)))}

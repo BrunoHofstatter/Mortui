@@ -10,6 +10,9 @@
   rolling / waiting = lid open (lucky_chest_open) with weapon icons cycling above it, then the rolled weapon
   floating with a shrinking timer ring, flickering over the last CHEST_EXPIRE_FLICKER s. When it moves, chains
   drop onto the old chest and fall off the new one (CHEST_CHAIN_TIME).
+- Power switch (slice 18): only the chosen spot (the others are empty floor): an iron breaker box, lever down
+  (power_switch) or up with amber bulbs (power_switch_on); pulling it crossfades over POWER_LEVER_TIME, sparks fly
+  and the bulbs glow (after the lighting, draw_bright).
 - Gold glow (doc 12 A5) on what E would use right now (a door, a stand or the active chest in range), pulsing.
 Every image is rasterized and rotated at load (5-degree steps), never during play.
 """
@@ -45,11 +48,23 @@ def _outlined(img: pygame.Surface) -> pygame.Surface:
     return out.convert_alpha()
 
 
+def _additive_glow(radius_px: float, alpha: int, color) -> pygame.Surface:
+    """A soft round glow for BLEND_RGB_ADD (black adds nothing), made once at load."""
+    gr = max(2, round(radius_px))
+    glow = pygame.Surface((gr * 2, gr * 2))
+    glow.fill((0, 0, 0))
+    for i in range(gr, 0, -1):
+        k = alpha / 255 * (1 - i / gr) ** 0.8
+        pygame.draw.circle(glow, tuple(round(c * k) for c in color), (gr, gr), i)
+    return glow.convert()
+
+
 class ObjectLook:
     NAMES = ("TILE_PX", "SVG_SCALE", "DOOR_THICKNESS", "GATE_THICKNESS", "ARMOR_STAND_SIZE", "ARMOR_PIECE_SIZE",
              "COLOR_INTERACT_GLOW", "INTERACT_GLOW_PX", "CHEST_ICON_SIZE", "CHEST_LOCKED_TINT", "CHEST_GLOW_RADIUS",
              "COLOR_CHEST_GLOW", "WEAPONS", "CHEST_NEVER", "CHEST_ICON_OUTLINE_PX",
-             "COLOR_CHEST_ICON_OUTLINE", "CHEST_GLOW_ALPHA")
+             "COLOR_CHEST_ICON_OUTLINE", "CHEST_GLOW_ALPHA", "POWER_SWITCH_SIZE", "POWER_BULB_GLOW_RADIUS",
+             "POWER_BULB_GLOW_ALPHA", "COLOR_POWER_BULB")
 
     def __init__(self, world, assets):
         self.world = world
@@ -62,6 +77,8 @@ class ObjectLook:
         self.chest_imgs: dict[int, dict[str, pygame.Surface]] = {}   # chest id -> closed / open / locked / chains
         self.chest_icons: dict[str, pygame.Surface] = {}
         self.chest_glow: pygame.Surface | None = None
+        self.switch_imgs: dict[str, pygame.Surface] = {}
+        self.bulb_glow: pygame.Surface | None = None
         self.load()
 
     # ---- loading ------------------------------------------------------------------------------------
@@ -92,6 +109,7 @@ class ObjectLook:
             self.stands[sid] = (self.assets.image("armor_stand", (stand, stand)),
                                 self.assets.image(f"armor_{obj.props['piece']}_{obj.props['tier']}", (piece, piece)))
         self._load_chests()
+        self._load_switch()
         self.glows = {}
         for did, obj in state.doors.items():
             if obj.type == "door":
@@ -100,6 +118,16 @@ class ObjectLook:
             self._glow_ring()
         for obj in self.world.chests.values():
             self._glow_rect(obj)
+        for obj in self.world.power.switches.values():
+            self._glow_rect(obj)
+
+    def _load_switch(self) -> None:
+        px = balance.TILE_PX
+        size = max(1, round(balance.POWER_SWITCH_SIZE * px))
+        self.switch_imgs = {"off": self.assets.image("power_switch", (size, size)),
+                            "on": self.assets.image("power_switch_on", (size, size))}
+        self.bulb_glow = _additive_glow(balance.POWER_BULB_GLOW_RADIUS * px, balance.POWER_BULB_GLOW_ALPHA,
+                                        balance.COLOR_POWER_BULB)
 
     def _load_chests(self) -> None:
         from mortui.systems import chest as chest_sys
@@ -121,13 +149,8 @@ class ObjectLook:
         iw, ih = balance.CHEST_ICON_SIZE
         self.chest_icons = {k: _outlined(self.assets.image(f"{k}_icon", (round(iw * px), round(ih * px))))
                             for k in chest_sys.pool_all()}
-        gr = max(2, round(balance.CHEST_GLOW_RADIUS * px))
-        glow = pygame.Surface((gr * 2, gr * 2))       # additive (BLEND_RGB_ADD): black adds nothing
-        glow.fill((0, 0, 0))
-        for i in range(gr, 0, -1):
-            k = balance.CHEST_GLOW_ALPHA / 255 * (1 - i / gr) ** 0.8
-            pygame.draw.circle(glow, tuple(round(c * k) for c in balance.COLOR_CHEST_GLOW), (gr, gr), i)
-        self.chest_glow = glow.convert()
+        self.chest_glow = _additive_glow(balance.CHEST_GLOW_RADIUS * px, balance.CHEST_GLOW_ALPHA,
+                                         balance.COLOR_CHEST_GLOW)
 
     def refresh(self, changed: list[str]) -> None:
         if any(n in changed for n in self.NAMES):
@@ -167,6 +190,7 @@ class ObjectLook:
             target.blit(stand, stand.get_rect(center=c))
             target.blit(piece, piece.get_rect(center=c))
         self._draw_chests(target, view, now)
+        self._draw_switch(target, view, now)
         if focus is not None:
             self._draw_glow(target, view, focus, now)
 
@@ -230,6 +254,74 @@ class ObjectLook:
                 r.left = foot.left + (half_px if mirrored else 0) + off
             target.blit(img, r)
         target.set_clip(clip)
+
+    # ---- the power switch ---------------------------------------------------------------------------
+    def _switch_k(self, now: float) -> float:
+        """0 = lever down (off) .. 1 = up (on); the pull crossfades over POWER_LEVER_TIME."""
+        ps = self.world.power
+        if not ps.on:
+            return 0.0
+        if ps.pulled_at is None or balance.POWER_LEVER_TIME <= 0:
+            return 1.0
+        return min(1.0, max(0.0, (now - ps.pulled_at) / balance.POWER_LEVER_TIME))
+
+    def _draw_switch(self, target, view, now: float) -> None:
+        from mortui.systems import power as power_sys
+        obj = power_sys.switch_obj(self.world)
+        if obj is None or not self.switch_imgs:
+            return
+        px = balance.TILE_PX
+        cx, cy = obj.center
+        c = (round(cx * px) - view.x, round(cy * px) - view.y)
+        off, on = self.switch_imgs["off"], self.switch_imgs["on"]
+        r = off.get_rect(center=c)
+        if not r.colliderect(target.get_rect()):
+            return
+        k = self._switch_k(now)
+        if k <= 0:
+            target.blit(off, r)
+        elif k >= 1:
+            target.blit(on, r)
+        else:
+            target.blit(off, r)
+            on.set_alpha(round(255 * k))
+            target.blit(on, r)
+            on.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
+
+    def draw_switch_bright(self, target: pygame.Surface, cam, now: float) -> None:
+        """After the lighting: the lit bulbs glow and the sparks of the pull fly (only while its room shows)."""
+        from mortui.systems import power as power_sys
+        ps = self.world.power
+        obj = power_sys.switch_obj(self.world)
+        k = self._switch_k(now)
+        if obj is None or k <= 0 or self.bulb_glow is None:
+            return
+        vis = self.world.visibility
+        if not (vis.reveal or vis.object_visible(obj.id)):
+            return
+        px = balance.TILE_PX
+        cx, cy = obj.center
+        w, h = target.get_size()
+        sx, sy = cx * px - cam.x, cy * px - cam.y
+        if not (-4 * px < sx < w + 4 * px and -4 * px < sy < h + 4 * px):
+            return
+        for bx, by in balance.POWER_BULBS:
+            target.blit(self.bulb_glow, self.bulb_glow.get_rect(center=(round(sx + bx * px), round(sy + by * px))),
+                        special_flags=pygame.BLEND_RGB_ADD)
+        if ps.pulled_at is None:
+            return
+        age = now - ps.pulled_at
+        if not 0 <= age < balance.POWER_SPARK_TIME:
+            return
+        f = age / balance.POWER_SPARK_TIME
+        n = balance.POWER_SPARK_COUNT
+        reach = balance.POWER_SPARK_SPEED * age * px
+        length = balance.SPARK_LENGTH * px * (1 - f)
+        for i in range(n):
+            a = 2 * math.pi * i / n + 0.37 * math.sin(i * 2.4)      # fixed fan, no random
+            x0, y0 = sx + math.cos(a) * reach, sy + math.sin(a) * reach
+            pygame.draw.line(target, balance.COLOR_POWER_SPARK, (x0, y0),
+                             (x0 + math.cos(a) * length, y0 + math.sin(a) * length), 2)
 
     # ---- the lucky chest ----------------------------------------------------------------------------
     def _draw_chests(self, target, view, now: float) -> None:
@@ -355,6 +447,9 @@ class ObjectLook:
             surf = self._glow_rect(obj) if obj is not None else None
         elif kind == "chest":
             obj = self.world.chests.get(oid)
+            surf = self._glow_rect(obj) if obj is not None else None
+        elif kind == "power":
+            obj = self.world.power.switches.get(oid)
             surf = self._glow_rect(obj) if obj is not None else None
         elif kind == "armor":
             from mortui.systems import armor

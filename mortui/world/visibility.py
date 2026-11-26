@@ -28,9 +28,10 @@ import math
 
 import balance
 
-# Map objects that get a minimap / Tab icon once seen (doc 02 §8). The power switch joins with slice 18
-# (only the chosen one; the unchosen spots are empty floor).
-SEEN_TYPES = ("lucky_chest", "perk_station", "armor_station", "upgrade_machine", "specialis_machine", "rota_fortunae")
+# Map objects that get a minimap / Tab icon once seen (doc 02 §8). Power switch: only the chosen one (slice 18;
+# the unchosen spots are empty floor).
+SEEN_TYPES = ("lucky_chest", "perk_station", "armor_station", "upgrade_machine", "specialis_machine", "rota_fortunae",
+              "power_switch")
 
 
 def sight(state, door_rooms: dict, here) -> tuple[frozenset, frozenset]:
@@ -46,7 +47,7 @@ def sight(state, door_rooms: dict, here) -> tuple[frozenset, frozenset]:
 
 
 class Visibility:
-    def __init__(self, state):
+    def __init__(self, state, power_switch: int | None = None):
         self.state = state
         data = state.data
         self.letters = tuple(sorted(data.rooms))
@@ -60,9 +61,23 @@ class Visibility:
         self.announced: set[int] = set()  # map icons announced in unseen rooms (moving chest, slice 17)
         self._key = None
         self._snap = True                 # the first update jumps to the targets (no fade-in at match start)
-        self.seen_objects = [o for o in data.objects if o.type in SEEN_TYPES]
+        self.power_switch = power_switch
+        self.seen_objects = [o for o in data.objects if o.type in SEEN_TYPES
+                             and (o.type != "power_switch" or o.id == power_switch)]
         self._object_by_id = {o.id: o for o in self.seen_objects}
         self._object_rooms = {o.id: data.object_room(o) for o in self.seen_objects}
+
+    def set_power_switch(self, world, sid: int, old: int | None = None) -> None:
+        """`power room`: the chosen switch moved. The old spot is empty floor again (no icon)."""
+        data = self.state.data
+        self.power_switch = sid
+        self.seen_objects = [o for o in data.objects if o.type in SEEN_TYPES
+                             and (o.type != "power_switch" or o.id == sid)]
+        self._object_by_id = {o.id: o for o in self.seen_objects}
+        self._object_rooms = {o.id: data.object_room(o) for o in self.seen_objects}
+        if old is not None:
+            self.seen.discard(old)
+            self.announced.discard(old)
 
     # ---- rules ------------------------------------------------------------------------------------
     def target(self, room: str) -> float:

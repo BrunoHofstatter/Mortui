@@ -13,7 +13,9 @@
 - the exe's copy of the rounds file (dist/Mortui/rounds_list.py) equals design/04-rounds-list.py.
 - the round report (slice 7): every round expanded into waves per difficulty, shield / Max Ammo candidates,
   kill coins against doc 11 §2. `py -m dev.validate --rounds` also prints every wave.
-Later slices add: clue ids (slice 19), task generators (slices 18+).
+- power (slice 18): one switch spot per candidate room, the built tasks' balance rows, 1,000 instances of every
+  built task per difficulty (Quick Math answers whole and within limits, Timing Bar zones inside the bar).
+Later slices add: clue ids (slice 19), more task generators (slices 19, 37-40).
 
 Exit code 0 = no error (warnings are listed but don't fail).
 """
@@ -57,6 +59,7 @@ def main() -> int:
     checks.check_barricades(report)
     checks.check_doors(report)
     checks.check_chests(report)
+    checks.check_power(report)
     round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])
     checks.check_scenarios(report, build_registry(), None)
     _check_rounds_copy(report, paths)

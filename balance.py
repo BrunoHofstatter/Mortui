@@ -270,6 +270,11 @@ OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility
     "unreachable": (90, 90, 120),       #   not reachable (locked room)
 }
 OVERLAY_CHEST_COLORS = {"active": (255, 210, 80), "next": (140, 220, 140), "locked": (150, 150, 150)}   # `chest`
+OVERLAY_POWER_COLORS = {                # `power` overlay
+    "chosen": (255, 184, 48),
+    "empty": (150, 150, 150),
+    "wave": (255, 220, 140),
+}
 INSPECT_PICK_SLACK = 0.5                # tiles: middle click picks a creature this far outside its hitbox
 COLOR_INSPECT = (255, 230, 120)         # inspector box border and the line to its target
 INSPECT_OFFSET = (24, -12)              # px from the target's screen position to the inspector box
@@ -757,6 +762,51 @@ COLOR_CHEST_SELECTED = (0xE8, 0xC0, 0x5A)   # gold outline + fill tint of a sele
 COLOR_CHEST_CARD = (0x30, 0x26, 0x28)
 COLOR_CHEST_ELIMINATED = (0xC8, 0x50, 0x46)   # Eliminate marks its picks red (they are removed)
 
+# Power switch (doc 12 B5): an iron breaker box with 3 bulbs and a red lever (SVG power_switch = off, lever down;
+# power_switch_on = lever up, amber bulbs). Only the chosen spot is drawn (the others are empty floor). Pulling it:
+# the lever swings up over POWER_LEVER_TIME, sparks fly, the bulbs glow (additive, after the lighting).
+POWER_SWITCH_SIZE = 2.0                 # tiles (the map object is 2 x 2)
+POWER_LEVER_TIME = 0.25                 # s the lever takes to go up (crossfade of the two drawings)
+POWER_BULBS = ((-0.5, -0.55), (0.0, -0.55), (0.5, -0.55))    # tiles from the box center: the 3 bulbs
+POWER_BULB_GLOW_RADIUS = 0.55           # tiles
+POWER_BULB_GLOW_ALPHA = 170             # 0-255 at a bulb's center
+COLOR_POWER_BULB = (0xFF, 0xB0, 0x38)   # amber (doc 12 A5: amber = power)
+POWER_SPARK_TIME = 0.5                  # s the sparks fly when the lever is pulled
+POWER_SPARK_COUNT = 14
+POWER_SPARK_SPEED = 3.0                 # tiles / s
+COLOR_POWER_SPARK = (0xFF, 0xE0, 0x90)
+
+# Power menu & task screens (doc 07 §5, doc 08 §1, doc 12 C4): centered, pausing (pause owner "power").
+POWER_PANEL_SIZE = (780, 470)           # px
+POWER_CARD_SIZE = (220, 150)            # px per offered task card
+POWER_CARD_GAP = 18                     # px
+FONT_SIZE_POWER_CARD = 22
+FONT_SIZE_POWER_DESC = 15
+FONT_SIZE_POWER_TEXT = 20               # instruction text, results
+FONT_SIZE_TASK_BIG = 44                 # the math question, the typed answer
+COLOR_POWER_CARD = (0x30, 0x26, 0x28)
+COLOR_POWER_SELECTED = (0xE8, 0xC0, 0x5A)
+COLOR_TASK_GOOD = (0x6C, 0xC8, 0x6A)    # success / the timing zone (with stripes: never color alone)
+COLOR_TASK_BAD = (0xD0, 0x4A, 0x40)
+COLOR_TASK_TIME_BAR = (0xE8, 0xC0, 0x5A)
+COLOR_TASK_TIME_BAR_LOW = (0xD0, 0x4A, 0x40)
+COLOR_TASK_TIME_BG = (0x3A, 0x32, 0x2E)
+COLOR_TASK_INPUT_BG = (0x1A, 0x15, 0x17)
+TASK_TIME_BAR_SIZE = (600, 12)          # px, under the title
+TASK_TIME_LOW = 0.25                    # fraction of the time left where the bar turns red
+TASK_HEART_PX = 26                      # task hearts (drawn shapes, doc 08 §1)
+TASK_HEART_GAP = 8
+TIMING_BAR_SIZE = (640, 44)             # px
+TIMING_STRIPE_PX = 10                   # zone stripes (diagonal, every n px)
+TIMING_MARKER_PX = (6, 64)              # marker width, height
+COLOR_TIMING_BAR = (0x1A, 0x15, 0x17)
+COLOR_TIMING_STRIPE = (0x3E, 0x8A, 0x3C)
+COLOR_TIMING_MARKER = (0xEF, 0xE4, 0xCC)
+TASK_INPUT_BOX_W = 220                  # px: the typed answer's box
+TASK_MARK_PX = 22                       # px: the drawn check / cross after an input
+TASK_FLASH_TIME = 0.35                  # s a hit / miss / correct flash shows on the task screen (task clock)
+TASK_CARET_PERIOD = 1.0                 # s: the typed answer's caret blinks (real time)
+
 # Firing-lane dummy (doc 13 §13.5): a round target, no rotation
 DUMMY_LOOK = "dummy"
 COLOR_DUMMY_DEAD_TINT = (90, 80, 70)    # multiplied in while it waits to stand up again
@@ -1186,6 +1236,39 @@ CHEST_FIRST_MOVE_MAX_LOCKED_DOORS = 1   # first move: at most this many closed d
 CHEST_START_ROOMS = ("Music Room", "Dining Room", "Trophy Room")    # the active chest at match start
 
 # ==================================================================================================
+# POWER  (doc 07 §1, §5, §7) — the switch, the power menu and its payment. Clue values arrive in slice 19.
+# ==================================================================================================
+POWER_ROOMS = ("Library", "Taxidermy Room", "Master Bedroom")   # candidate rooms; one switch spot is chosen
+POWER_PRICE = 875               # fixed, paid on Start, covers POWER_ATTEMPTS attempts
+POWER_TASK_OPTIONS = 3          # tasks offered per payment
+POWER_ATTEMPTS = 3              # attempts per payment
+
+# ==================================================================================================
+# TASKS  (doc 08) — each task's Easy / Hard values. Timers are guesses until playtesting.
+# Ranges are (low, high), both included. Only BUILT tasks are offered (plan §2.6).
+# ==================================================================================================
+TASK_ORDER = ("quick_math", "aim_test", "integral", "timing_bar", "box_count", "color_sequence", "code_lock",
+              "typing", "signal_conflict", "relay_logic")    # doc 08 §2 order (offer cards are shown in it)
+TASKS = {
+    "quick_math": {
+        "easy": {"questions": 5, "time": 30.0, "add": (10, 99), "sub": (10, 99), "mul": (2, 9)},
+        "hard": {"questions": 6, "time": 35.0, "mul_a": (12, 99), "mul_b": (3, 9), "mixed_a": (10, 99),
+                 "mixed_bc": (2, 9), "sub": (10, 99)},
+    },
+    "timing_bar": {
+        "easy": {"hits": 5, "zone_width": 0.15, "marker_speed": 1.0, "speed_gain_per_hit": 0.0, "hearts": 3,
+                 "time": 20.0},
+        "hard": {"hits": 6, "zone_width": 0.09, "marker_speed": 1.4, "speed_gain_per_hit": 0.10, "hearts": 2,
+                 "time": 20.0},
+    },
+}
+TASK_INPUT_MAX_CHARS = 6        # typed answers: digits and a leading minus, at most this many characters
+TASK_OFFER_TRIES = 20           # draws before the offer rule swaps a task by hand (never the same 3)
+TIMING_BAR_MIN_JUMP = 1.0       # zone widths: after a hit the zone lands at least this far from the old one
+TASK_VALIDATE_INSTANCES = 1000  # dev/validate.py: instances generated per task and difficulty
+TASK_ANSWER_LIMIT = 999         # dev/validate.py: every typed answer must stay within +- this
+
+# ==================================================================================================
 # BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
 # ==================================================================================================
 BARRICADE_PLANKS_PER_TILE = 2   # planks per tile of width (2-wide = 4 planks, 4-wide = 8)
@@ -1313,6 +1396,7 @@ DEV_BUG_HASH_CHARS = 12         # length of the file hashes written in a bug rec
 DEV_MESSAGE_TIME = 6.0          # s a dev message (e.g. the F5 result) stays on screen
 DEV_FPS_SMOOTHING = 0.1         # FPS counter: weight of the newest frame
 DEV_RELOAD_SHOW_NAMES = 6       # changed names listed in the F5 message
+DEV_TIMER_ECHO_MAX = 3          # `after` lines with more results show one summary line on screen (the log has all)
 DEV_TOUR_EVERY = 1.5            # `tour`: game seconds per room
 DEV_DEFAULT_SEED = 1042         # match seed in test mode when no --seed / scenario seed is given
 DEV_LOG_FILES_KEEP = 40         # older dev/logs/*.log files are deleted
@@ -1953,6 +2037,25 @@ def load_checks():
          "CHEST_LOCKED_TINT must be (r, g, b)")
     if not weapon_errors and isinstance(CHEST_NEVER, tuple):
         need(all(k in WEAPONS for k in CHEST_NEVER), "CHEST_NEVER names a weapon that isn't in WEAPONS")
+    # Power & tasks (doc 07 §7, doc 08).
+    need(is_int(POWER_PRICE) and POWER_PRICE >= 0, "POWER_PRICE must be a whole number >= 0")
+    for name in ("POWER_TASK_OPTIONS", "POWER_ATTEMPTS", "TASK_INPUT_MAX_CHARS", "TASK_OFFER_TRIES",
+                 "TASK_VALIDATE_INSTANCES", "TASK_ANSWER_LIMIT", "POWER_SPARK_COUNT", "DEV_TIMER_ECHO_MAX"):
+        need(is_int(g.get(name)) and g[name] >= 1, f"{name} must be a whole number >= 1")
+    need(isinstance(POWER_ROOMS, tuple) and len(POWER_ROOMS) >= 1 and all(isinstance(r, str) for r in POWER_ROOMS),
+         "POWER_ROOMS must be a tuple of room names")
+    need(isinstance(TASK_ORDER, tuple) and len(set(TASK_ORDER)) == len(TASK_ORDER), "TASK_ORDER must be a tuple, no repeats")
+    errors.extend(check_tasks(TASKS))
+    for name in ("POWER_LEVER_TIME", "POWER_BULB_GLOW_RADIUS", "POWER_SPARK_TIME", "POWER_SPARK_SPEED",
+                 "POWER_SWITCH_SIZE", "TASK_FLASH_TIME", "TASK_MARK_PX", "TASK_INPUT_BOX_W", "TASK_CARET_PERIOD", "TIMING_STRIPE_PX", "TASK_HEART_PX"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(TIMING_BAR_MIN_JUMP) and TIMING_BAR_MIN_JUMP >= 0, "TIMING_BAR_MIN_JUMP must be a number >= 0")
+    need(is_num(TASK_TIME_LOW) and 0 <= TASK_TIME_LOW <= 1, "TASK_TIME_LOW must be 0..1")
+    for name in ("POWER_PANEL_SIZE", "POWER_CARD_SIZE", "TASK_TIME_BAR_SIZE", "TIMING_BAR_SIZE", "TIMING_MARKER_PX"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v), f"{name} must be (w, h) > 0")
+    need(isinstance(POWER_BULBS, tuple) and all(isinstance(b, tuple) and len(b) == 2 and all(is_num(c) for c in b)
+                                                for b in POWER_BULBS), "POWER_BULBS must be ((dx, dy), ...) in tiles")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
@@ -1963,6 +2066,56 @@ def load_checks():
 ENEMY_KEYS = ("zombie", "poison_zombie", "carrier_zombie", "baby_zombie", "spider", "web_spider",
               "translucent_spider", "tank", "skeleton", "splasher", "bomb_skeleton", "volatile_bomber", "bat",
               "zigzag_bat", "hound")     # doc 03 §1: the 14 spawnable creatures + the Baby Zombie
+
+
+def check_tasks(table):
+    """TASKS rows (doc 08): every task has easy + hard with a time limit; the built tasks' values. Returns errors."""
+    errors = []
+
+    def num(v, low=0.0, strict=False):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return ok and (v > low if strict else v >= low)
+
+    def whole(v, low=1):
+        return isinstance(v, int) and not isinstance(v, bool) and v >= low
+
+    def rng(v, low=None):
+        ok = isinstance(v, tuple) and len(v) == 2 and all(whole(x, -10 ** 6) for x in v) and v[0] <= v[1]
+        return ok and (low is None or v[0] >= low)
+
+    if not isinstance(table, dict):
+        return ["TASKS must be a dict of task key -> {'easy': {...}, 'hard': {...}}"]
+    for key, row in table.items():
+        if key not in TASK_ORDER:
+            errors.append(f"TASKS[{key!r}] isn't in TASK_ORDER")
+        if not isinstance(row, dict) or set(row) != {"easy", "hard"}:
+            errors.append(f"TASKS[{key!r}] must have exactly 'easy' and 'hard'")
+            continue
+        for diff, v in row.items():
+            where = f"TASKS[{key!r}][{diff!r}]"
+            if not isinstance(v, dict) or not num(v.get("time"), strict=True):
+                errors.append(f"{where} needs a 'time' > 0")
+                continue
+            if key == "quick_math":
+                if not whole(v.get("questions")):
+                    errors.append(f"{where}['questions'] must be a whole number >= 1")
+                names = ("add", "sub", "mul") if diff == "easy" else ("mul_a", "mul_b", "mixed_a", "mixed_bc", "sub")
+                for n in names:
+                    if not rng(v.get(n), 0):
+                        errors.append(f"{where}[{n!r}] must be (low, high) whole numbers >= 0, low <= high")
+                if diff == "easy" and rng(v.get("sub"), 0) and v["sub"][1] <= v["sub"][0]:
+                    errors.append(f"{where}['sub'] needs high > low (a > b)")
+            elif key == "timing_bar":
+                for n in ("hits", "hearts"):
+                    if not whole(v.get(n)):
+                        errors.append(f"{where}[{n!r}] must be a whole number >= 1")
+                if not (num(v.get("zone_width"), strict=True) and v["zone_width"] < 1):
+                    errors.append(f"{where}['zone_width'] must be a fraction of the bar, 0 < w < 1")
+                if not num(v.get("marker_speed"), strict=True):
+                    errors.append(f"{where}['marker_speed'] must be > 0 (bar widths / s)")
+                if not num(v.get("speed_gain_per_hit")):
+                    errors.append(f"{where}['speed_gain_per_hit'] must be >= 0")
+    return errors
 
 
 def check_enemies(table):

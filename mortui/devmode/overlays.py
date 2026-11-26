@@ -56,6 +56,8 @@ OVERLAYS = {
     "lights": "every light: pool radius, #id, kind, room, how lit; the Alchemy Lab's channels; room ambient light",
     "chest": "every lucky chest: active (gold, phase, uses) / where the next move may go (green) / locked (gray), "
              "locked doors away, interact range",
+    "power": "the 3 power switch spots: chosen (amber, power state, menu phase, interact range) / empty floor (gray); "
+             "the room-by-room order of the power-on light wave",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -160,6 +162,8 @@ class Overlays:
             self._draw_lights(target, cam, getattr(scene, "world", None), getattr(scene, "renderer", None))
         if "chest" in self.on:
             self._draw_chest(target, cam, getattr(scene, "world", None))
+        if "power" in self.on:
+            self._draw_power(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -584,6 +588,45 @@ class Overlays:
                 pygame.draw.rect(target, color, r.inflate(2 * reach, 2 * reach), 1, border_radius=round(reach))
             surf = self._label_text(text, color)
             target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
+
+    def _draw_power(self, target, cam, world) -> None:
+        ps = getattr(world, "power", None)
+        if ps is None or not ps.switches:
+            return
+        from mortui.world import lights as lights_mod
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_POWER_COLORS
+        lw = balance.OVERLAY_LINE_PX
+        reach = balance.INTERACT_RADIUS * px
+        data = world.map.data
+        for sid, obj in ps.switches.items():
+            x, y, w, h = obj.rect
+            r = pygame.Rect(x * px, y * px, w * px, h * px)
+            r.topleft = cam.world_to_screen(r.x, r.y)
+            room = data.room_name(data.object_room(obj))
+            if sid == ps.switch:
+                kind = "chosen"
+                text = (f"#{sid} SWITCH {room} · power {'on' if ps.on else 'off'} · {ps.phase}"
+                        f" · attempts {ps.attempts}/{balance.POWER_ATTEMPTS}")
+            else:
+                kind, text = "empty", f"#{sid} empty floor ({room})"
+            color = colors[kind]
+            pygame.draw.rect(target, color, r, lw * 2)
+            if sid == ps.switch and not ps.on:
+                pygame.draw.rect(target, color, r.inflate(2 * reach, 2 * reach), 1, border_radius=round(reach))
+            surf = self._label_text(text, color)
+            target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
+        # the wave order: each room's hop count from the switch room, at its label point
+        origin = data.object_room(ps.switches[ps.switch]) if ps.switch in ps.switches else None
+        hops = ps.hops if ps.on and ps.hops else lights_mod.room_hops(data, origin)
+        if not hasattr(self, "_room_points") or self._room_points[0] is not data:
+            self._room_points = (data, data.room_label_points())
+        for letter, (x, y) in sorted(self._room_points[1].items()):
+            if letter not in hops:
+                continue
+            sx, sy = cam.world_to_screen(x * px, y * px)
+            surf = self._label_text(f"wave {hops[letter]}", colors["wave"])
+            target.blit(surf, surf.get_rect(midtop=(sx, sy + 2 * px)))
 
     def _draw_rooms(self, target, cam, world) -> None:
         vis = getattr(world, "visibility", None)
