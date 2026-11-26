@@ -1234,10 +1234,10 @@ MAX_DAMAGE_REDUCTION = 0.60     # safety cap (applied after armor pierce)
 # ==================================================================================================
 # WEAPONS  (doc 05 §2, §5, §7; doc 01 §6-§7) — damage in HP, times in s, distances in tiles
 # ==================================================================================================
-GUN_MAX_RANGE = 30.0            # default range of instant-hit shots (about the screen edge)
-RELOAD_TIME_DEFAULT = 1.2       # shared reload time; a gun's "reload_time" overrides it
+GUN_MAX_RANGE = 35.0            # default range of instant-hit shots (about the screen edge)
+RELOAD_TIME_DEFAULT = 1.0       # shared reload time; a gun's "reload_time" overrides it
 CLICK_BUFFER = 0.1              # a click this early before the weapon is ready is remembered
-WEAPON_SWITCH_TIME = 0.1        # (FAST_HANDS_SWITCH_TIME with Fast Hands)
+WEAPON_SWITCH_TIME = 0.15        # (FAST_HANDS_SWITCH_TIME with Fast Hands)
 WEAPON_SLOTS = 2                # gun slots (3 with +1 Weapon Slot, slice 20)
 STARTING_GUNS = ("pistol",)     # slot 1, slot 2 ... (doc 01 §1)
 STARTING_MELEE = "knife"
@@ -1268,78 +1268,78 @@ INF = float("inf")
 LASER_OVERHEAT_LOCK = 4.7       # s locked after an overheat (doc 05 §7)
 SABER_BATTERY = 100             # kJ = swings before the hilt bash (doc 05 §7)
 DOT_TICK = 0.5                  # s between damage-over-time ticks (bleed, burn; doc 05 §2)
-PISTOL_DOUBLE_GAP = 0.05        # s from the 1st to the 2nd bullet of a Pistol U2 / U3 pair (doc 05 §6.3)
+PISTOL_DOUBLE_GAP = 0.15        # s from the 1st to the 2nd bullet of a Pistol U2 / U3 pair (doc 05 §6.3)
 PISTOL_DOUBLE_DAMAGE = (0.5, 1.0)   # the 2nd bullet's damage share: U2 half, U3 full
-KNIFE_SPEED_BONUS = (0.10, 0.07)    # Knife U2 "light feet": + walk, + sprint while holding the knife
+KNIFE_SPEED_BONUS = (0.15, 0.07)    # Knife U2 "light feet": + walk, + sprint while holding the knife
 KNIFE_STAB_MULT = 4.0           # Knife U3 stab: x knife damage, one creature, no knockback
 KNIFE_STAB_COOLDOWN = 12.0      # s (separate from the swing)
 KNIFE_BLEED_DPS = 30            # the stab's bleed: damage / s until the creature dies (ticks every DOT_TICK)
 WEAPONS = {
-    "pistol": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 25, "fire_interval": 0.20,
-               "magazine": 10, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
+    "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
+               "magazine": 13, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
                "knockback": 0.0,
                "upgrades": (
                    {"damage": 34, "total": 400},
                    {"damage": 42, "magazine": 16, "unique": "double_barrel", "double": PISTOL_DOUBLE_DAMAGE[0]},
                    {"damage": 50, "total": 500, "unique": "full_second", "double": PISTOL_DOUBLE_DAMAGE[1]})},
     "shotgun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 20, "fire_interval": 0.70,
-                "magazine": 6, "reserve": 42, "reload_time": None, "range": 8.0, "pierce": 0,
-                "knockback": 0.15, "pellets": 8, "spread_angle": 60,
+                "magazine": 6, "reserve": 42, "reload_time": None, "range": 10.0, "pierce": 0,
+                "knockback": 0.15, "pellets": 8, "spread_angle": 30,
                 "upgrades": (
                     {"damage": 27, "total": 60},
                     {"damage": 34, "magazine": 8, "unique": "more_pellets"},
                     {"damage": 40, "total": 72, "unique": "glancing_stun"})},
-    "sniper": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 150, "fire_interval": 1.00,
+    "sniper": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 150, "fire_interval": 1.10,
                "magazine": 5, "reserve": 35, "reload_time": None, "range": None, "pierce": 1,
                "knockback": 0.0,
                "upgrades": (
                    {"damage": 201, "total": 50},
                    {"damage": 251, "magazine": 7, "unique": "pierce_more"},
                    {"damage": 300, "total": 60, "unique": "headshot"})},
-    "rifle": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 20, "fire_interval": 0.10,
-              "magazine": 30, "reserve": 170, "reload_time": None, "range": None, "pierce": 0,
+    "rifle": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 20, "fire_interval": 0.15,
+              "magazine": 30, "reserve": 220, "reload_time": None, "range": None, "pierce": 0,
               "knockback": 0.0,
               "upgrades": (
-                  {"damage": 27, "total": 300},
+                  {"damage": 27, "total": 350},
                   {"damage": 34, "magazine": 40, "unique": "faster_fire"},
-                  {"damage": 40, "total": 400, "unique": "lone_target"})},
-    "rainbow": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 17, "fire_interval": 0.36,
-                "magazine": 60, "reserve": 300, "reload_time": 1.8, "range": None, "pierce": 0,
-                "knockback": 0.0, "burst": 3, "burst_interval": 0.06,
+                  {"damage": 40, "total": 450, "unique": "lone_target"})},
+    "rainbow": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 17, "fire_interval": 0.45,
+                "magazine": 60, "reserve": 300, "reload_time": 1.5, "range": None, "pierce": 0,
+                "knockback": 0.0, "burst": 3, "burst_interval": 0.07,
                 "upgrades": (
                     {"damage": 23, "total": 450},
                     {"damage": 29, "magazine": 75, "unique": "slow_trail"},
                     {"damage": 34, "total": 540, "unique": "speed_trail"})},
-    "ray_gun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 50, "fire_interval": 0.50,
+    "ray_gun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 50, "fire_interval": 0.75,
                 "magazine": 12, "reserve": 48, "reload_time": None, "range": INF, "pierce": INF,
                 "knockback": 0.0,
                 "upgrades": (
                     {"damage": 67, "total": 80},
                     {"damage": 84, "magazine": 16, "unique": "rear_shot"},
                     {"damage": 100, "total": 100, "unique": "rear_full"})},
-    "laser": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 34, "fire_interval": 0.18,
+    "laser": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 34, "fire_interval": 0.35,
               "magazine": None, "reserve": None, "reload_time": None, "range": None, "pierce": 0,
-              "knockback": 0.0, "ammo": "heat", "heat_shots": 7, "cool_delay": 0.4, "cool_rate": 0.5,
+              "knockback": 0.0, "ammo": "heat", "heat_shots": 8, "cool_delay": 0.4, "cool_rate": 0.5,
               "overheat_lock": LASER_OVERHEAT_LOCK,
               "upgrades": (
-                  {"damage": 46, "heat_shots": 8},
-                  {"damage": 57, "heat_shots": 9, "unique": "heat_damage"},
-                  {"damage": 68, "heat_shots": 10, "unique": "heat_speed"})},
-    "knife": {"type": "melee", "damage": 15, "knockback": 3.0, "arc": 90, "reach": 1.6, "cooldown": 2.0,
+                  {"damage": 46, "heat_shots": 9},
+                  {"damage": 57, "heat_shots": 10, "unique": "heat_damage"},
+                  {"damage": 68, "heat_shots": 12, "unique": "heat_speed"})},
+    "knife": {"type": "melee", "damage": 15, "knockback": 8.0, "arc": 90, "reach": 2.0, "cooldown": 2.0,
               "hit_delay": 0.10, "interrupts": True,
               "upgrades": (
-                  {"damage": 20, "knockback": 3.3},
-                  {"damage": 25, "knockback": 3.6, "unique": "light_feet", "speed_bonus": KNIFE_SPEED_BONUS},
-                  {"damage": 30, "knockback": 3.9, "unique": "stab", "stab": True})},
-    "hammer": {"type": "melee", "damage": 15, "knockback": 5.0, "arc": 120, "reach": 2.2, "cooldown": 3.0,
+                  {"damage": 20, "knockback": 8.8},
+                  {"damage": 25, "knockback": 9.8, "unique": "light_feet", "speed_bonus": KNIFE_SPEED_BONUS},
+                  {"damage": 30, "knockback": 11.2, "unique": "stab", "stab": True})},
+    "hammer": {"type": "melee", "damage": 15, "knockback": 15.0, "arc": 120, "reach": 3.0, "cooldown": 3.0,
                "hit_delay": 0.15, "interrupts": True,
                "upgrades": (
-                   {"damage": 20, "knockback": 5.4},
-                   {"damage": 25, "knockback": 5.8, "unique": "full_swing"},
-                   {"damage": 30, "knockback": 6.2, "unique": "stun"})},
-    "saber": {"type": "melee", "damage": 60, "knockback": 0.75, "arc": 90, "reach": 1.6, "cooldown": 0.6,
+                   {"damage": 20, "knockback": 16.5},
+                   {"damage": 25, "knockback": 17.5, "unique": "full_swing"},
+                   {"damage": 30, "knockback": 20.0, "unique": "stun"})},
+    "saber": {"type": "melee", "damage": 60, "knockback": 0.75, "arc": 90, "reach": 2.5, "cooldown": 0.4,
               "hit_delay": 0.05, "interrupts": False, "battery": SABER_BATTERY, "hilt_damage": 15,
-              "hilt_cooldown": 2.0,
+              "hilt_cooldown": 0.8,
               "upgrades": (
                   {"damage": 81, "battery": 130},
                   {"damage": 101, "battery": 160, "unique": "block"},
@@ -1349,7 +1349,7 @@ WEAPONS = {
 # ==================================================================================================
 # CREATURES  (doc 03 §4, §7; doc 05 §2 knockback)
 # ==================================================================================================
-CREATURE_KNOCKBACK_DECAY = 8.0  # 1/s: a push of D tiles starts at D x this tiles / s and slows by e^(-decay t)
+CREATURE_KNOCKBACK_DECAY = 5.0  # 1/s: a push of D tiles starts at D x this tiles / s and slows by e^(-decay t)
 CREATURE_KNOCKBACK_STOP = 0.05  # pushes slower than this (tiles / s) stop
 
 # Base stats per creature, round 1, before hidden scaling (doc 03 §7). Every key exists from slice 5: a
@@ -1742,11 +1742,17 @@ BOSSES = {
 }
 
 # ==================================================================================================
-# AUDIO  (doc 00 §16, doc 12 D4, plan Slice 10)
+# AUDIO  (doc 00 §16, doc 12 D4, plan Slice 10 + Slice 24 music setup)
 # ==================================================================================================
+AUDIO_MUSIC_ENABLED = False             # Slice 24 flips True once Settings volume sliders exist (`music on` in --test)
 AUDIO_MASTER_VOLUME = 0.80              # 0..1 master volume
 AUDIO_SFX_VOLUME = 0.85                 # 0..1 sound effects volume
-AUDIO_MUSIC_VOLUME = 0.60               # 0..1 music volume (tracks arrive in phase 7)
+AUDIO_MUSIC_VOLUME = 0.60               # 0..1 music volume (live via audio.set_volumes / F5)
+AUDIO_MIXER_FREQ = 44100                # Hz (44100 keeps MP3 music crisp; WAV SFX resample cleanly)
+AUDIO_MIXER_BUFFER = 1024               # samples (smooth MP3 streaming without crackles)
+AUDIO_MUSIC_GAP = 8.0                   # s quiet breather between match tracks (Minecraft-style)
+AUDIO_MUSIC_FADE_IN_MS = 1200           # ms soft fade-in when starting a track
+AUDIO_MUSIC_FADE_OUT_MS = 800           # ms soft fade-out when switching scenes / stopping
 AUDIO_CHANNELS = 32                     # concurrent mixer channels
 AUDIO_COOLDOWN = 0.03                   # s minimum gap between identical sound keys (prevents crowd clipping)
 AUDIO_KEY_COOLDOWNS = {
@@ -1819,7 +1825,8 @@ SAVE_DEFAULTS = {
 # Reload rules (F5, doc 13 §9)
 # ==================================================================================================
 # F5 keeps the OLD value of these until the game is restarted (window and map geometry).
-RESTART_ONLY = ("SCREEN_W", "SCREEN_H", "WINDOW_SCALING", "WINDOW_SCALE_FILTER", "TILE_PX", "CHUNK_TILES")
+RESTART_ONLY = ("SCREEN_W", "SCREEN_H", "WINDOW_SCALING", "WINDOW_SCALE_FILTER", "TILE_PX", "CHUNK_TILES",
+                "AUDIO_MIXER_FREQ", "AUDIO_MIXER_BUFFER")
 # F5 takes these, but they are baked into the map chunks: they show after `reload map` (slice 1) or a restart.
 NEEDS_MAP_RELOAD = ("MAP_NAME", "COLOR_BACKGROUND", "COLOR_FLOOR", "COLOR_WALL", "COLOR_OUTLINE",
                     "COLOR_CLOSET", "FLOOR_CHECKER", "OBSTACLE_TALL_DARKEN", "OBSTACLE_LOW_LIGHTEN",
@@ -2377,13 +2384,15 @@ def load_checks():
                  "DECAL_EXPLOSION_RADIUS", "LOW_HP_THRESHOLD", "LOW_HP_BLINK_PERIOD", "LOW_HP_HEARTBEAT_INTERVAL"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
     for name in ("CREATURE_HIT_POP", "SHAKE_HIT_PX", "SHAKE_EXPLOSION_PX", "SHAKE_BOSS_SLAM_PX", "SHAKE_MAX_PX",
-                 "AUDIO_COOLDOWN"):
+                 "AUDIO_COOLDOWN", "AUDIO_MUSIC_GAP"):
         need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
     for name in ("PARTICLES_MAX", "HIT_PARTICLE_SIZE", "WALL_DUST_RADIUS", "DECAL_MAX", "LABEL_FONT_SIZE",
-                 "AUDIO_CHANNELS"):
+                 "AUDIO_CHANNELS", "AUDIO_MIXER_FREQ", "AUDIO_MIXER_BUFFER"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
-    for name in ("HIT_PARTICLE_COUNT", "KILL_PARTICLE_COUNT", "WALL_DUST_COUNT"):
+    for name in ("HIT_PARTICLE_COUNT", "KILL_PARTICLE_COUNT", "WALL_DUST_COUNT",
+                 "AUDIO_MUSIC_FADE_IN_MS", "AUDIO_MUSIC_FADE_OUT_MS"):
         need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    need(isinstance(g.get("AUDIO_MUSIC_ENABLED"), bool), "AUDIO_MUSIC_ENABLED must be True or False")
     for name in ("DECAL_ALPHA", "LOW_HP_BLINK_MIN_ALPHA", "LABEL_BG_ALPHA"):
         need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
     for name in ("AUDIO_MASTER_VOLUME", "AUDIO_SFX_VOLUME", "AUDIO_MUSIC_VOLUME"):

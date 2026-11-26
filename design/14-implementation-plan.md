@@ -503,13 +503,17 @@ Each slice lists:
 
 ### Slice 24 ★ — Main menu & settings
 - **Read:** doc 12 D1, D4, D5; doc 00 §14 (menus).
-- **Adds:** main menu replacing the start screen (title, Play → Easy / Hard, Settings, Controls, Quit (slice 25 adds Presentation); background: the dim Music Room view with a slow drift, using the normal renderer); settings (3 volumes, window / fullscreen, hints, shake, FPS) applied at once and saved; controls page; pause menu gets Settings; "New best!" on the stats screen; `save.json` grows (settings, hints seen).
-- **Files:** `scenes/main_menu.py`, `ui/menus/{settings,main}.py`, `core/save.py`.
-- **Balance:** `VISUALS` (menu values).
-- **Test mode:** `save show|set|reset`, `screen menu`.
+- **Adds:** main menu replacing the start screen (title, Play → Easy / Hard, Settings, Controls, Quit (slice 25 adds Presentation); background: the dim Music Room view with a slow drift, using the normal renderer); settings (3 volumes, window / fullscreen, hints, shake, FPS) applied at once and saved; controls page; pause menu gets Settings; "New best!" on the stats screen; `save.json` grows (settings, hints seen); **enables the pre-staged background music**.
+- **Music setup (already in place):**
+  - 11 tracks live in `assets/music/`: `menu-map.mp3` (menu loop) and `track1-*.mp3` … `track10-*.mp3` (shuffled match playlist).
+  - `mortui/audio.py` already has `MusicPlayer` (shuffled no-repeat bag, `AUDIO_MUSIC_GAP = 8.0` s quiet gap between match tracks, soft fade-in/fade-out, full volume while paused, silent fade-out on Death / Victory / Stats), wired into `App` (`open_start_menu`, `start_match`, `open_stats`, `frame`), `MatchScene.begin_ending`, `audio.refresh`, and `music` console commands.
+  - **What Slice 24 finishes:** flip `AUDIO_MUSIC_ENABLED = True` in `balance.py` (and tune `AUDIO_MUSIC_VOLUME` default if needed); wire the Settings volume sliders (Master / Music / Effects) to `audio.set_volumes(master=..., sfx=..., music=...)` at startup and on every change; have the new `MainMenuScene` / `App.open_start_menu()` keep calling `audio.set_music_mode("menu")`; rebuild the exe (`py tools/build_exe.py`) so `assets/music/` is bundled and verify playback in the exe.
+- **Files:** `scenes/main_menu.py`, `ui/menus/{settings,main}.py`, `core/save.py`, `balance.py`.
+- **Balance:** `VISUALS` (menu values), `AUDIO_MUSIC_ENABLED = True`.
+- **Test mode:** `save show|set|reset`, `screen menu`, `music [on|off|next|play|stop|vol|list]`.
 - **pytest:** save round-trip with settings; older saves gain the new fields.
-- **Done when:** settings survive a restart; fullscreen toggles cleanly.
-- **How to check:** change the volume and fullscreen, quit, start again; beat your best round and see "New best!".
+- **Done when:** settings survive a restart; fullscreen toggles cleanly; menu music loops on the main menu, match tracks rotate with an 8 s gap, and the Master / Music / Effects sliders update live volume.
+- **How to check:** change the volume and fullscreen, quit, start again; listen on the main menu and in a match (`music next` to test rotation); beat your best round and see "New best!".
 
 ### Slice 25 ★ — Presentation mode (discuss first, then build)
 - **Start with a talk, not code.** This is the last slice before the class presentation. The thread first asks the user what they want to show, in what form, and how they want to move between parts, using doc 00 §17 and doc 13 §15 as **ideas only**, plus the scenarios that exist by now (`dev/scenarios.py`). It writes the agreed design into this slice's section, the user confirms, and only then it builds.
@@ -548,7 +552,7 @@ Short rows. The first commit of each expands its row into the full template (§1
 | 42 | Round 20 blob B | 41 | doc 04 §9.2 | Split 1 at 75% (HP lock), split 2 at 25% (no HP lock, 10 s rule, skipping it allowed), 16 mini-blobs (3 kinds), crawl + fuse, kill-only fused HP, projected HP bar, event-started waves, **real victory** (everything dies with the blob, queued waves cleared). Switches round 20 to the real boss | `r20_split`: kill in the 10 s window, kill all 16 minis; win the game |
 | 43 | Menus & hints polish | 24 | doc 12 C6, D1; doc 12b §5 | Living main-menu background (zombie shambling past), first-time hints (once per save, setting) + `hints on|off`, `hud_extremes` complete, `text browse` | `hud_extremes`, fresh save |
 | 44 ◆ | Feature freeze & final submission build | 29, 30, 41, 42 (+ whatever else is done) | doc 11 §3; doc 13 §14 | `r18_build`, balance pass on both difficulties (round report vs doc 11 §2), final presentation parts, final exe on another PC or a clean VM, won by killing the blob on Easy and Hard | full Easy and Hard runs |
-| 45 | Final art & sound | 26 | doc 00 §15–§16 | Model comparison on the 3 test assets in game, style lock, art pipeline script, PNG swaps in batches, sounds and music (`15-audio.md`) | `art png` vs `art svg`, `lineup`, `crowd` |
+| 45 | Final art & sound | 26 | doc 00 §15–§16 | Model comparison on the 3 test assets in game, style lock, art pipeline script, PNG swaps in batches, final SFX (`15-audio.md`; music tracks already staged in `assets/music/` and enabled in slice 24) | `art png` vs `art svg`, `lineup`, `crowd` |
 
 If the deadline is close, a good order toward the full game (slice 44) is: **30 → 29 → 41 → 42 → 37 → 38 → 27 → 28 → 31 → 32 → 33 → 34 → 35 → 36 → 39 → 40 → 43**. The presentation needs none of them.
 

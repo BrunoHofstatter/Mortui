@@ -987,6 +987,21 @@ def check_sounds(report: Report) -> None:
         report.ok.append(f"sounds: {len(known)} registered sound keys found in assets/sounds/")
 
 
+def check_music(report: Report) -> None:
+    """Background music tracks in assets/music/ (pre-staged for Slice 24)."""
+    from mortui import audio
+    menu, match = audio.scan_music_dir()
+    if not menu and not match:
+        report.warnings.append("music: no menu* or track* audio files found in assets/music/")
+        return
+    if not menu:
+        report.warnings.append("music: no menu* track found in assets/music/")
+    if not match:
+        report.warnings.append("music: no track* match files found in assets/music/")
+    state = "enabled" if balance.AUDIO_MUSIC_ENABLED else "disabled until Slice 24"
+    report.ok.append(f"music: {len(menu)} menu + {len(match)} match track(s) in assets/music/ ({state})")
+
+
 def run_all(registry, ctx, scenarios=None) -> Report:
     """In the game: the scenarios were just read by the app (its problems are already shown)."""
     report = Report()
@@ -994,6 +1009,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_map(report)
     check_art(report)
     check_sounds(report)
+    check_music(report)
     check_texts(report)
     check_props(report)
     check_creatures(report)

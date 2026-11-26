@@ -57,6 +57,7 @@ def main() -> int:
     checks.check_map(report)
     checks.check_art(report)
     checks.check_sounds(report)
+    checks.check_music(report)
     checks.check_texts(report)
     checks.check_props(report)
     checks.check_lights(report)

@@ -117,6 +117,7 @@ def build_registry() -> Registry:
     minimap.register_commands(reg)
     inspector.register_commands(reg)
     perf.register_commands(reg)
+    audio.register_commands(reg)
     register_app_commands(reg)
     return reg
 
@@ -126,6 +127,7 @@ class App:
                  difficulty: str | None = None, auto: AutoOptions | None = None):
         pygame.init()
         audio.init()
+        loader.add_refresh_hook(audio.refresh)
         self.test_mode = test_mode
         self.seed_override = seed
         self.difficulty_override = difficulty
@@ -268,6 +270,7 @@ class App:
         if self.dev is not None:
             self.dev.on_match_start()
         self.start_log(sc)
+        audio.set_music_mode("match")
 
     def open_start_menu(self) -> None:
         """Start screen (Play Easy / Play Hard / Quit)."""
@@ -277,6 +280,7 @@ class App:
         self.clock.reset_match()
         self.push(StartScene(self))
         self.events.emit("dev", "opened start screen")
+        audio.set_music_mode("menu")
 
     def open_stats(self, summary, timers=None) -> None:
         """End-of-match stats screen (after Death or Victory, or `screen stats`)."""
@@ -286,6 +290,7 @@ class App:
         self.clock.resume("menu")
         self.clock.resume("pause")
         self.push(StatsScene(self, summary, timers=timers))
+        audio.set_music_mode("none")
         self.events.emit("dev", f"stats screen ({summary.outcome}): round {summary.round_reached}, "
                                 f"kills {summary.kills}, earned {summary.coins_earned}, spent {summary.coins_spent}")
 
@@ -448,6 +453,7 @@ class App:
                 self.dev.perf.stop_profile()           # a `profile` still running is saved on exit
             if self.log_file is not None:
                 self.log_file.close()
+            audio.stop_music(fade=False)
             pygame.quit()                      # also on a crash, so the error box isn't hidden behind the window
         return self.exit_code
 
@@ -457,6 +463,7 @@ class App:
             self._crash_next = False
             raise RuntimeError("Forced crash (the 'crash' command): testing the bug record.")
         t0 = time.perf_counter()
+        audio.update_music(real_dt)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False

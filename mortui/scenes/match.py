@@ -358,6 +358,7 @@ class MatchScene(Scene):
             return
         if self.pause_menu.is_open():
             self.pause_menu.hide()
+        audio.set_music_mode("none")
         summary = self.build_summary(outcome, record_save=not instant)
         self.ending = {
             "outcome": outcome,
