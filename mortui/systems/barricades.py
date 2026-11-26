@@ -458,13 +458,15 @@ class RepairState:
         self.held_before = False           # E held last step (press = not held before)
         self.planks = 0                    # planks repaired since the lock
         self.coins = 0.0
+        self.windup = balance.BARRICADE_REPAIR_WINDUP      # this lock's timings (Barricadman: shorter, slice 20),
+        self.interval = balance.BARRICADE_REPAIR_INTERVAL  # read from systems/perks.py every step
 
     def progress(self, now: float) -> float:
         """0..1 of the wind-up, or of the current plank once repairing."""
         if self.state == "windup":
-            return min(1.0, max(0.0, (now - self.since) / balance.BARRICADE_REPAIR_WINDUP))
+            return min(1.0, max(0.0, (now - self.since) / self.windup)) if self.windup > 0 else 1.0
         if self.state == "repairing":
-            return min(1.0, max(0.0, 1 - (self.next - now) / balance.BARRICADE_REPAIR_INTERVAL))
+            return min(1.0, max(0.0, 1 - (self.next - now) / self.interval)) if self.interval > 0 else 1.0
         return 0.0
 
     def debug_info(self, now: float) -> str:
@@ -501,9 +503,13 @@ def _stop(world, r: RepairState, why: str) -> None:
 
 
 def update_repair(world, p, held: bool) -> None:
-    """Every game step: E held or not (the input, `use on`, automation). See the module doc."""
+    """Every game step: E held or not (the input, `use on`, automation). See the module doc. The wind-up and the
+    plank interval come from systems/perks.py (Barricadman), read live."""
+    from mortui.systems import perks
     r = world.repair
     now = world.time
+    if p is not None:
+        r.windup, r.interval = perks.repair_windup(p), perks.repair_interval(p)
     pressed = held and not r.held_before
     r.held_before = held
     if p is None or p.dead:
@@ -523,7 +529,7 @@ def update_repair(world, p, held: bool) -> None:
                 refuse(world, "cant_repair")
             return
         r.bid, r.state, r.since, r.planks, r.coins = b.id, "windup", now, 0, 0.0
-        _emit(world, b, "repair_start", f"repair locked on, wind-up {balance.BARRICADE_REPAIR_WINDUP:g} s")
+        _emit(world, b, "repair_start", f"repair locked on, wind-up {r.windup:g} s, {r.interval:g} s per plank")
         return
     b = world.barricades.get(r.bid)
     if b is None:
@@ -548,13 +554,13 @@ def update_repair(world, p, held: bool) -> None:
         _emit(world, b, "repair_start", "closet empty again: wind-up starts over")
         return
     if r.state == "windup":
-        if now < r.since + balance.BARRICADE_REPAIR_WINDUP - balance.TIME_EPSILON:
+        if now < r.since + r.windup - balance.TIME_EPSILON:
             return
         r.state = "repairing"
-        r.next = r.since + balance.BARRICADE_REPAIR_WINDUP + balance.BARRICADE_REPAIR_INTERVAL
+        r.next = r.since + r.windup + r.interval
     while r.state == "repairing" and now >= r.next - balance.TIME_EPSILON:
         repair_one(world, b, p, r)
-        r.next += balance.BARRICADE_REPAIR_INTERVAL
+        r.next += r.interval
         if not b.damaged(world.map):
             _emit(world, b, "repair_done", f"fully repaired ({r.planks} plank(s), +{r.coins:g} coins)")
             r.bid, r.state, r.planks, r.coins = None, "idle", 0, 0.0
@@ -562,8 +568,9 @@ def update_repair(world, p, held: bool) -> None:
 
 
 def repair_one(world, b: Barricade, p, r: RepairState | None = None) -> bool:
-    """One plank comes back (the most broken tile first) and pays BARRICADE_REPAIR_COINS."""
-    from mortui.systems import economy
+    """One plank comes back (the most broken tile first) and pays BARRICADE_REPAIR_COINS (Barricadman: x
+    BARRICADMAN_COIN_MULT)."""
+    from mortui.systems import economy, perks
     state = world.map
     planks = b.planks(state)
     slot = repair_slot(planks, b.along(p.x, p.y) if p is not None else b.width / 2)
@@ -572,7 +579,7 @@ def repair_one(world, b: Barricade, p, r: RepairState | None = None) -> bool:
     tx, ty = b.tiles[slot]
     state.set_planks(tx, ty, planks[slot] + 1)
     b.repaired += 1
-    coins = balance.BARRICADE_REPAIR_COINS
+    coins = perks.repair_coins(p) if p is not None else balance.BARRICADE_REPAIR_COINS
     economy.add(world, coins, "repair", f"barricade #{b.id}")
     if r is not None:
         r.planks += 1

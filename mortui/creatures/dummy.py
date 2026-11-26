@@ -37,6 +37,8 @@ class Dummy:
         self.respawn = respawn
         self.pinned = pinned
         self.in_closet = False                  # barricades arrive in slice 6
+        self.slows: dict = {}                   # Slow Bullets lands on dummies too (they never move: lane checks)
+        self.slow_now = 0.0
         self.kbx = self.kby = 0.0
         self.facing = 0.0
         self.state = "idle"

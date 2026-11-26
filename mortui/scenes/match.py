@@ -8,6 +8,8 @@ announcements, rumors, hints), Esc pause menu (Resume / Quit match + confirm), m
 fade + "Mortuus es" -> Stats screen, victory fade + gold "Vicisti" -> Stats screen, match stats tracking.
 Slice 19: the clue panel (right, under the minimap; C toggles it; next to the Tab map), `clue browse` flipping with
 <- / ->, and the round-1 power rumor (its save counter; E / a click dismisses it, that input is eaten).
+Slice 20: the perk station side panel (ui/menus/perk.py: non-pausing, left side; an input layer above the pause menu,
+so its Esc closes it first), the perk sounds.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from mortui.ui.clue_panel import CluePanel
 from mortui.ui.hud import Hud
 from mortui.ui.menus.chest import ChestMenu
 from mortui.ui.menus.pause import PauseMenu
+from mortui.ui.menus.perk import PerkPanel
 from mortui.ui.menus.power import PowerMenu
 from mortui.ui.messages import Messages
 from mortui.ui.minimap import Minimap
@@ -69,6 +72,8 @@ SOUNDS += ("bomb_fuse", "bomb_explosion")
 SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_expire", "chest_move")
 SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
+SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
+_PERK_SOUNDS = {"gain": "perk_drink", "golden": "perk_golden", "lose": "perk_lose"}
 _CLUE_SOUNDS = {"reveal": "clue_reveal", "pickup": "clue_pickup", "panel": "clue_panel"}
 _POWER_SOUNDS = {"ready": "task_ready", "win": "task_win", "fail": "task_fail"}
 _CHEST_SOUNDS = {"roll": "chest_roll", "ready": "chest_ready", "take": "chest_take", "dispose": "chest_dispose",
@@ -119,6 +124,8 @@ class MatchScene(Scene):
         app.input.add_layer(self.chest_menu, app.input.layers.index(self.pause_menu))
         self.power_menu = PowerMenu(app, self)           # above the pause menu too; a running task's Esc opens it
         app.input.add_layer(self.power_menu, app.input.layers.index(self.pause_menu))
+        self.perk_panel = PerkPanel(app, self)           # non-pausing side panel: its Esc first, then the pause menu
+        app.input.add_layer(self.perk_panel, app.input.layers.index(self.pause_menu))
         self.fade_in = 0.0 if (app.test_mode or view is not None) else float(balance.MATCH_FADE_IN_TIME)
         self.ending: dict | None = None              # death / victory transition -> StatsScene
         self._recorded_best = False
@@ -132,13 +139,14 @@ class MatchScene(Scene):
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
                                                     "pickup", "status", "explosion", "chest", "clue",
-                                                    "announce"))
+                                                    "announce", "perk"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
         app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
         app.events.subscribe(self.renderer.hazards.on_event, kinds=("creature", "projectile"))
+        app.events.subscribe(self.renderer.perks.on_event, kinds=("perk",))
 
     def sync_fx(self) -> None:
         """Apply App-level fx / label flags to renderer, effects and barricades."""
@@ -160,6 +168,7 @@ class MatchScene(Scene):
         self.pause_menu.refresh(changed)
         self.chest_menu.refresh(changed)
         self.power_menu.refresh(changed)
+        self.perk_panel.refresh(changed)
         audio.refresh(changed)
         if "WEAPONS" in changed and self.world.player is not None:
             weapons.refresh(self.world.player)
@@ -214,6 +223,10 @@ class MatchScene(Scene):
                     audio.play(sound)
         elif ev.kind == "clue":
             sound = _CLUE_SOUNDS.get(ev.data.get("what"))
+            if sound:
+                audio.play(sound)
+        elif ev.kind == "perk":
+            sound = _PERK_SOUNDS.get(ev.data.get("what"))
             if sound:
                 audio.play(sound)
         elif ev.kind == "announce" and ev.data.get("msg_kind") == "rumor":
@@ -275,6 +288,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self.renderer.barricades.on_event)
         self.app.events.unsubscribe(self.renderer.objects.on_event)
         self.app.events.unsubscribe(self.renderer.hazards.on_event)
+        self.app.events.unsubscribe(self.renderer.perks.on_event)
         self.app.clock.set_slowmo(1.0)
         if self.ending is not None and self.ending.get("manual"):
             self.app.clock.resume("menu")
@@ -285,6 +299,7 @@ class MatchScene(Scene):
             self.app.clock.task_active = False
         self.chest_menu.close()
         self.power_menu.close()
+        self.perk_panel.close()
         self.pause_menu.close()
         self.messages.close()
         self.hud.close()
@@ -489,6 +504,7 @@ class MatchScene(Scene):
         power_sys.update(self.world)                 # a running power task: its timers on the task clock
         self.chest_menu.update(dt)
         self.power_menu.update(dt)
+        self.perk_panel.update(dt)
         if self.ending is not None and not self.ending["manual"]:
             self.ending["elapsed"] += dt
             if self.ending["outcome"] == "death" and self.ending["elapsed"] >= balance.DEATH_SLOWMO_TIME:
@@ -529,7 +545,7 @@ class MatchScene(Scene):
         full_open = not menu_open and self.minimap.fullmap_open()
         if not menu_open:
             self.prompts.draw(target, self.world)
-        self.hud.draw(target, self.world, menu_open)
+        self.hud.draw(target, self.world, menu_open or self.world.panel.open)   # a side panel takes the mouse
         self.right_column_bottom = None
         if not full_open:
             mm = self.minimap.draw_corner(target)
@@ -538,6 +554,8 @@ class MatchScene(Scene):
                                          mm.bottom + balance.CLUE_PANEL_GAP, balance.CLUE_PANEL_W)
                 self.right_column_bottom = r.bottom if r is not None else None
         self.messages.draw(target, self.world.time)
+        if not full_open:
+            self.perk_panel.draw(target)                  # left side, middle (doc 12 C1); the game keeps running
         if full_open:
             r = self.minimap.draw_full(target)
             self.right_column_bottom = r.bottom if r is not None else None

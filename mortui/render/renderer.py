@@ -38,6 +38,7 @@ from mortui.render.hazards import HazardLook
 from mortui.render.lighting import Lighting
 from mortui.render.mapbake import MapChunks
 from mortui.render.objects import ObjectLook
+from mortui.render.perks import PerkLook
 from mortui.render.rigs import PlayerRig, make_rig
 from mortui.systems import interact
 from mortui.world.world import World
@@ -57,6 +58,7 @@ class Renderer:
         self.objects = ObjectLook(world, assets)
         self.lighting = Lighting(world)
         self.hazards = HazardLook(world, assets)
+        self.perks = PerkLook(world, assets)           # perk stations, Golden Bullets flash, tonic pulse (slice 20)
         self._held: list = []                          # this frame's held-bone glow points
         self._focus = None                            # what E would use this frame (the glows read it)
         self.creatures_hidden = 0
@@ -140,6 +142,7 @@ class Renderer:
             self.barricades.load()
             self.objects.load()
             self.hazards.load()
+            self.perks.load()
             self.chunks.bake()                          # props use the art (slice 11)
             self._label_cache.clear()
         else:
@@ -153,6 +156,7 @@ class Renderer:
         self.objects.refresh(changed)
         self.lighting.refresh(changed)
         self.hazards.refresh(changed)
+        self.perks.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -197,11 +201,13 @@ class Renderer:
         self.objects.draw_bright(target, cam, now)
         self.objects.draw_switch_bright(target, cam, now)
         self.objects.draw_clue_bright(target, cam, now, self._focus)
+        self.perks.draw_bright(target, cam)
         p = self.world.player
         if p is not None:
             self.player_rig.draw(target, cam, p, self.world.time)
             self.hazards.draw_player_status(target, cam, now)
         self.effects.draw(target, cam, self.world.time)
+        self.perks.draw_fx(target, cam, now)
         self.lighting.draw_vignette(target)
         if self.show_labels:
             self._draw_labels(target, cam)
@@ -388,4 +394,5 @@ class Renderer:
         p = self.world.player
         focus = interact.target(self.world, p) if p is not None and not p.dead else None
         self._focus = focus
+        self.perks.draw_stations(target, cam)
         self.objects.draw(target, cam, self.world.time, focus)

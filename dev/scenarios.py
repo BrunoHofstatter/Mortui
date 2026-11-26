@@ -1218,6 +1218,127 @@ SCENARIOS = {
             "seen announce #52",
         ],
     },
+    "perk_shop": {
+        "name": "Perk shop",
+        "about": "Slice 20: power on, 20,000 coins, next to the Music Room's Quick Fire station (#30). E opens its side "
+                 "panel on the left (the game keeps running: walk, but no shooting; 1 / 2 / 3 / Q select inside); E "
+                 "buys (the tonic drink + a glow pulse, the icon bottom-left). The 8 built perks: Quick Fire #30 "
+                 "(Music), Speed #38 (Trophy), Barricadman #31 (Dining), Golden #45 + Slow #117 (Reception), More HP "
+                 "#58 (Garden), +1 Perk Slot #49 (Library), Fast Hands #65 (Master Bedroom): 'tp #45'. With 3 perks "
+                 "the 4th opens 'Your perk slots are full' (1 / 2 / 3 choose, E gives it up); +1 Perk Slot never needs "
+                 "it and never shows there. Walk away (1 tile past E's range) or Esc: it closes without buying. The "
+                 "others say 'Coming soon' (e.g. 'tp #66'). 'power off' -> 'Needs power'. The dev log is off so it "
+                 "doesn't cover the panel ('log on').",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player on",
+            "panel weapons on",
+            "log off",
+            "coins 20000",
+            "power on",
+            "tp 264 121.6",
+            "aim 264 118",
+        ],
+        "overlays": ["perks"],
+    },
+    "perk_auto": {
+        "name": "Perk shop (automation)",
+        "about": "Slice 20: the perk_shop checks on a timer (headless). Buys Quick Fire, Speed, More HP (3/3), then "
+                 "Golden Bullets opens the replace screen: 2 gives up Speed. +1 Perk Slot (4 slots, no replace screen), "
+                 "Slow Bullets: the replace screen lists 3 (never +1 Perk Slot), Esc. Fast Hands: open, walk away -> "
+                 "closed, nothing bought. 'Coming soon' at Sacrifice of Arms. Shots: dev/screens/perk_*.png.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panels off",
+            "panel player on",
+            "log off",
+            "coins 20000",
+            "power on",
+            "tp 264 121.6",
+            "aim 264 118",
+            "after 0.3 press",
+            "after 0.5 shot perk_1_panel",
+            "after 0.6 press",
+            "after 0.75 shot perk_2_drink",
+            "after 1.5 tp #38",
+            "after 1.6 press",
+            "after 1.7 press",
+            "after 2 tp #58",
+            "after 2.1 press",
+            "after 2.2 press",
+            "after 2.5 tp #45",
+            "after 2.6 press",
+            "after 2.7 press",
+            "after 2.8 perk select 2",
+            "after 2.9 shot perk_3_replace",
+            "after 3 press",
+            "after 3.1 shot perk_4_replaced",
+            "after 3.3 tp #49",
+            "after 3.4 press",
+            "after 3.5 press",
+            "after 3.8 tp #117",
+            "after 3.9 press",
+            "after 4 press",
+            "after 4.1 shot perk_5_replace_no_perk_slot",
+            "after 4.2 perk close",
+            "after 4.5 tp #65",
+            "after 4.6 press",
+            "after 4.7 walk 0 1",
+            "after 5.4 walk stop",
+            "after 5.5 shot perk_6_walked_away",
+            "after 5.6 perks",
+            "after 5.8 tp #66",
+            "after 5.9 press",
+            "after 6 shot perk_7_coming_soon",
+        ],
+        "overlays": [],
+    },
+    "perk_golden": {
+        "name": "Golden Bullets",
+        "about": "Slice 20: Golden Bullets owned, a 20-HP dummy east (one Pistol bullet kills it, it stands up again) "
+                 "and the trigger held: exactly 1 kill in every 10 is lucky: gold flash + '+100' (match panel: the "
+                 "bag). 'golden next' makes the next one lucky. 'aim angle 180': the Bat-like dummy west (coin=0.4) "
+                 "pays +40.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel match on",
+            "power on",
+            "perk golden_bullets",
+            "infammo on",
+            "dummy hp=20 dist=3 angle=0",
+            "dummy hp=20 dist=3 angle=180 coin=0.4",
+            "aim angle 0",
+            "trigger on",
+        ],
+        "overlays": [],
+    },
+    "perk_slow": {
+        "name": "Slow Bullets",
+        "about": "Slice 20: Slow Bullets owned, 4 Zombies coming from the east, god on. Every hit slows its creature 30% "
+                 "for 1.5 s (frost wisps at its feet; 'inspect' shows 'slow 30% (slow_bullets)'); hit again and the "
+                 "timer restarts. Compare: 'perk remove slow_bullets'.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel weapons on",
+            "power on",
+            "perk slow_bullets",
+            "infammo on",
+            "tp 262 98",
+            "spawn zombie 4 at=275,98",
+            "aim angle 0",
+        ],
+        "overlays": [],
+    },
     "map_check": {
         "name": "Map check",
         "about": "Tile kinds and map objects with their #id, zoomed out over the Music Room.",

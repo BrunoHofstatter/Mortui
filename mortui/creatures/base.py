@@ -44,6 +44,7 @@ import math
 import balance
 from mortui.systems import barricades as bar
 from mortui.systems import roundplan as rp
+from mortui.systems import status
 from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.world import flowfield, physics
@@ -110,6 +111,8 @@ class Creature:
         self.shield_broken_at: float | None = None
         self.shield_blast: tuple | None = None    # (weapon, shot) of the Shotgun blast that broke it
         self.max_ammo = False                # carries the round's Max Ammo (drops it where it dies)
+        self.slows: dict[str, tuple[float, float]] = {}    # source -> (amount, until): systems/status.py (slice 20)
+        self.slow_now = 0.0                  # the strongest slow this step (its speed x (1 - slow_now))
         self._fresh = False                  # the state was set during this step
         self._dt = 0.0
 
@@ -144,7 +147,8 @@ class Creature:
 
     @property
     def speed(self) -> float:
-        return self.stats["speed"] * balance.PLAYER_SPEED
+        """Top walking speed (tiles / s), slowed by the strongest slow on it (doc 05 §2: slows don't stack)."""
+        return self.stats["speed"] * balance.PLAYER_SPEED * (1.0 - self.slow_now)
 
     @property
     def reach(self) -> float:
@@ -201,7 +205,8 @@ class Creature:
                               f"{'-' if self.window is None else ','.join(str(i + 1) for i in self.window)}, "
                               f"hitting {'-' if self.break_slot is None else self.break_slot + 1}, "
                               f"{self.planks_broken} broken"),
-                "statuses · shield": f"- · {self.shield_text(now)}",
+                "statuses · shield": f"{status.describe(self, now) if now is not None else '-'} · "
+                                     f"{self.shield_text(now)}",
                 "carrier": "Max Ammo" if self.max_ammo else "-"}
         if now is not None:
             info["windup left"] = f"{self.windup_left(now):.2f} s"
@@ -277,6 +282,9 @@ class Creature:
             return
         self._knockback_decay(dt)
         self._dt = dt
+        self.slow_now = status.slow_of(self, now)[0] if self.slows else 0.0
+        if self.slows and self.slow_now <= 0.0:
+            self.slows.clear()                   # every slow ran out
         self._exit_goal = None
         b = None
         if self.barricade is not None:

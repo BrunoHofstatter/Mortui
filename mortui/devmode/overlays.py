@@ -60,6 +60,8 @@ OVERLAYS = {
              "the room-by-room order of the power-on light wave",
     "clue": "the clue spots (gray), this match's note(s) with state + alpha, the reveal radius, the line-of-sight "
             "test from you (green clear / red blocked), a gone / taken note (red)",
+    "perks": "every perk station: #id, perk, price, state (buy / red: can't afford / owned / needs power / coming "
+             "soon), E's range; the open side panel's close range (E range + MENU_CLOSE_MARGIN, blue)",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -168,6 +170,8 @@ class Overlays:
             self._draw_power(target, cam, getattr(scene, "world", None))
         if "clue" in self.on:
             self._draw_clue(target, cam, getattr(scene, "world", None))
+        if "perks" in self.on:
+            self._draw_perks(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -590,6 +594,34 @@ class Overlays:
             pygame.draw.rect(target, color, r, lw * 2)
             if cid == st.active:
                 pygame.draw.rect(target, color, r.inflate(2 * reach, 2 * reach), 1, border_radius=round(reach))
+            surf = self._label_text(text, color)
+            target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
+
+    def _draw_perks(self, target, cam, world) -> None:
+        if world is None or not getattr(world, "perk_stations", None):
+            return
+        from mortui.systems import perks, sidepanel
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_PERK_COLORS
+        lw = balance.OVERLAY_LINE_PX
+        reach = balance.INTERACT_RADIUS * px
+        far = sidepanel.close_range() * px
+        p = world.player
+        sp = world.panel
+        for sid, obj in world.perk_stations.items():
+            x, y, w, h = obj.rect
+            r = pygame.Rect(x * px, y * px, w * px, h * px)
+            r.topleft = cam.world_to_screen(r.x, r.y)
+            if not r.inflate(far * 2 + 300, far * 2).colliderect(target.get_rect()):
+                continue
+            key = obj.props.get("perk", "")
+            state = perks.station_state(world, p, sid)
+            color = colors.get(state, colors["buy"])
+            pygame.draw.rect(target, color, r, lw * 2)
+            pygame.draw.rect(target, color, r.inflate(2 * reach, 2 * reach), 1, border_radius=round(reach))
+            if sp.open and sp.kind == "perk" and sp.station == sid:
+                pygame.draw.rect(target, colors["open"], r.inflate(2 * far, 2 * far), lw, border_radius=round(far))
+            text = f"#{sid} {key} {perks.price(key):,} · {state}" + (f" · {sp.view}" if sp.open and sp.station == sid else "")
             surf = self._label_text(text, color)
             target.blit(surf, surf.get_rect(midleft=(r.right + 6, r.centery)))
 

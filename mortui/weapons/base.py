@@ -35,6 +35,7 @@ import math
 
 import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
+from mortui.systems import perks, sidepanel
 from mortui.weapons import hitscan, laser, melee as melee_mod
 
 MELEE = "melee"                 # `held` value while the melee weapon is out
@@ -244,9 +245,10 @@ def select(world, p, which: int | str) -> bool:
     if lo.held != MELEE and 0 <= lo.held < len(lo.slots):
         lo.last_gun = lo.held
     lo.held = which
-    lo.switch_end = now + balance.WEAPON_SWITCH_TIME
+    switch = perks.switch_time(p)               # WEAPON_SWITCH_TIME, Fast Hands: FAST_HANDS_SWITCH_TIME
+    lo.switch_end = now + switch
     lo.press_time = None                         # a click meant for the old weapon is not carried over
-    _emit(world, f"switch {before} -> {lo.held_key()} ({balance.WEAPON_SWITCH_TIME:g} s)", what="switch",
+    _emit(world, f"switch {before} -> {lo.held_key()} ({switch:g} s)", what="switch",
           weapon=lo.held_key())
     return True
 
@@ -289,9 +291,10 @@ def start_reload(world, p, gun: Gun) -> str | None:
     if gun.reserve <= 0 and not lo.infammo:
         return "no reserve ammo"
     now = world.time
+    took = perks.reload_time(p, reload_time(gun.key))     # Fast Hands: x FAST_HANDS_RELOAD_MULT
     gun.reload_start = now
-    gun.reload_end = now + reload_time(gun.key)
-    _emit(world, f"{gun.key} reload {reload_time(gun.key):g} s (mag {gun.mag}, reserve {gun.reserve})", what="reload",
+    gun.reload_end = now + took
+    _emit(world, f"{gun.key} reload {took:g} s (mag {gun.mag}, reserve {gun.reserve})", what="reload",
           weapon=gun.key)
     return None
 
@@ -376,6 +379,12 @@ def update(world, p, dt: float) -> None:
     if p.dead:
         lo.press_time = None
         return
+    if sidepanel.blocks_weapons(world):          # a side panel is open: no shooting or swinging (doc 10 §1)
+        lo.press_time = None
+        w = lo.held_weapon()
+        if isinstance(w, Gun) and w.burst_left:
+            _stop_burst(world, w, "side panel")
+        return
     if lo.forced_trigger == "spam" and lo.press_time is None:
         lo.press_time = now
     held = lo.trigger or lo.forced_trigger is not None
@@ -428,7 +437,7 @@ def _anchor(ready: float, now: float, dt: float) -> float:
 def _fire(world, p, gun: Gun, anchor: float) -> None:
     """A trigger pull: the schedule, then the first bullet (a burst gun queues the rest)."""
     s = stats(gun.key)
-    gun.next_fire = anchor + s["fire_interval"]
+    gun.next_fire = anchor + perks.fire_interval(p, s["fire_interval"])    # Quick Fire: / QUICK_FIRE_RATE
     if s.get("burst"):
         gun.burst_left = s["burst"] - 1
         gun.burst_next = anchor + s["burst_interval"]
@@ -598,6 +607,8 @@ def describe(world, p) -> list[str]:
             parts.append(f"burst {gun.burst_left} left")
         if gun.reloading:
             parts.append(f"reload {gun.reload_end - now:.2f} s")
+        parts.append(f"every {perks.fire_interval(p, s['fire_interval']):.3f} s"
+                     + (f", reload {perks.reload_time(p, reload_time(gun.key)):g} s" if gun.heat is None else ""))
         fire_in = gun.next_fire - now
         parts.append(f"fire in {fire_in:.2f} s" if fire_in > 0 else "ready")
         rows.append("  ·  ".join(parts))

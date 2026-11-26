@@ -158,11 +158,33 @@ class HazardLook:
             blits.append((img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2)))
         if blits:
             target.fblits(blits)
+        self._draw_creature_slows(target, cam, now, px, w, h)
         for hx, hy in held:
             g = self.held_glow
             target.blit(g, (round(hx * px - cam.x) - g.get_width() // 2, round(hy * px - cam.y) - g.get_height() // 2),
                         special_flags=pygame.BLEND_RGB_ADD)
         self._draw_pops(target, cam, now, px)
+
+    def _draw_creature_slows(self, target, cam, now: float, px: int, w: int, h: int) -> None:
+        """Frost-white wisps at the feet of slowed creatures (Slow Bullets), like the player's."""
+        if not self.particles_enabled:
+            return
+        vis = self.world.visibility
+        n = balance.CREATURE_SLOW_WISPS
+        period = balance.SLOW_WISP_PERIOD
+        for c in self.world.creatures:
+            if c.dead or getattr(c, "slow_now", 0.0) <= 0:
+                continue
+            cx, cy = c.x * px - cam.x, c.y * px - cam.y
+            if not (-40 < cx < w + 40 and -40 < cy < h + 40) or c.in_closet or not vis.shows(c.x, c.y):
+                continue
+            for i in range(n):
+                f = ((now / period) + i / n + c.id * 0.13) % 1.0
+                a = i * _GOLDEN + c.id
+                r = c.hitbox * px * (0.5 + 0.6 * f)
+                pygame.draw.circle(target, balance.COLOR_SLOW_WISP,
+                                   (cx + math.cos(a) * r, cy + math.sin(a) * r * 0.6 - f * px * 0.5),
+                                   max(1, round(3 * (1 - f))))
 
     def _draw_pops(self, target, cam, now: float, px: int) -> None:
         life = balance.SHIELD_POP_TIME

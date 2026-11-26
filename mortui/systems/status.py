@@ -8,7 +8,9 @@ Slice 13: the player's SLOW status and the Web Spider's cobwebs.
   tiles behind it. A patch lives WEB_DURATION; while the player's center is inside one (WEB_RADIUS) the player
   is slowed by WEB_SLOW_FACTOR (source "web", held WEB_SLOW_LINGER after stepping off). Webs affect only the
   player, never creatures. At most WEB_MAX patches (the oldest goes first).
-Later slices add poison and Hound drain (29-30), the Slow Bullets perk / Rainbow trail (creature slows).
+Slice 20: CREATURE slows (the Slow Bullets perk, systems/perks.py): the same set_slow / slow_of on the creature's own
+`slows`; each step it moves at speed x (1 - strongest slow). Later slices add stun and damage over time (21), poison
+and Hound drain (29-30), the Rainbow trail.
 
 Plain functions: set_slow, clear_slows, slow_of, drop_web, update (once per step, before the player moves),
 clear_webs. Commands: `webs [clear]`, `slow <amount> [s]` (test tool: a "dev" slow).

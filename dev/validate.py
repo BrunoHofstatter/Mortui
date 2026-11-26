@@ -18,6 +18,7 @@
 - clues (slice 19): data/clues.py up to date with design/07-power-clues.md, 93 clues (31 per room, the style
   counts), clue spots in the start and branch rooms only, every clue fits its panel (corner and Tab map); Aim Test
   and Signal Conflict x 1,000 per difficulty.
+- perks (slice 20): one station per perk (13), each in a room and naming a PERK_ORDER key, whole-coin prices.
 Later slices add: more task generators (slices 37-40).
 
 Exit code 0 = no error (warnings are listed but don't fail).
@@ -62,6 +63,7 @@ def main() -> int:
     checks.check_barricades(report)
     checks.check_doors(report)
     checks.check_chests(report)
+    checks.check_perks(report)
     checks.check_power(report)
     checks.check_clues(report)
     round_lines = checks.check_rounds_report(report, full="--rounds" in sys.argv[1:])

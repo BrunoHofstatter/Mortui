@@ -270,6 +270,8 @@ OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility
     "unreachable": (90, 90, 120),       #   not reachable (locked room)
 }
 OVERLAY_CHEST_COLORS = {"active": (255, 210, 80), "next": (140, 220, 140), "locked": (150, 150, 150)}   # `chest`
+OVERLAY_PERK_COLORS = {"buy": (255, 210, 80), "owned": (140, 220, 140), "poor": (230, 110, 90),   # `perks` overlay
+                       "no_power": (150, 150, 150), "soon": (110, 110, 130), "open": (120, 200, 255)}
 OVERLAY_POWER_COLORS = {                # `power` overlay
     "chosen": (255, 184, 48),
     "empty": (150, 150, 150),
@@ -828,6 +830,77 @@ COLOR_SIGNAL_ARROW_RULE = (0x3A, 0x6E, 0xB8)    # FOLLOW THE ARROW banner (blue 
 COLOR_SIGNAL_WORD_RULE = (0xB0, 0x6A, 0x2A)     # READ THE WORD banner (orange + "Aa")
 COLOR_SIGNAL_ARROW = (0xEF, 0xE4, 0xCC)
 COLOR_SIGNAL_WORD = (0x1A, 0x15, 0x17)
+
+# Side panels (doc 10 §1, doc 12 C1, C4): non-pausing, left side, middle. Perk station + replace screen (slice 20),
+# later the Upgrade / Specialis / Rota menus. The game keeps running; no dim.
+SIDE_PANEL_W = 340                      # px
+SIDE_PANEL_LEFT = 18                    # px from the left edge
+SIDE_PANEL_PAD = 18                     # px inside
+SIDE_PANEL_ROW_H = 46                   # px per choice row (replace screen)
+SIDE_PANEL_ROW_GAP = 8
+SIDE_PANEL_BUTTON_H = 40                # px: the Buy button
+SIDE_PANEL_FADE_OUT = 0.15              # s fade-out when it closes (walking away, doc 12 C4)
+FONT_SIZE_SIDE_TITLE = 30               # title font (gold)
+FONT_SIZE_SIDE_TEXT = 17                # description lines (UI font)
+FONT_SIZE_SIDE_PRICE = 22
+FONT_SIZE_SIDE_HINT = 14
+COLOR_SIDE_ROW = (0x30, 0x26, 0x28)
+COLOR_SIDE_SELECTED = (0xE8, 0xC0, 0x5A)
+COLOR_SIDE_PRICE = (0xE6, 0xBE, 0x5A)   # gold price; red when you can't afford it (COLOR_PROMPT_REFUSAL)
+COLOR_SIDE_WARN = (0xD0, 0x4A, 0x40)
+SIDE_PANEL_ICON_PX = 64                 # the perk badge in the station panel
+SIDE_PANEL_ROW_ICON_PX = 34             # the badges on the replace screen rows
+
+# Perks (doc 09, doc 12 B5 / B7 / C3). Each perk: one color + one symbol (SVG perk_<key>: a white symbol on a round
+# badge in its color), used for the station bottle, the station's brass plaque and the HUD icon.
+PERK_COLORS = {
+    "quick_fire": (0xE8, 0x74, 0x2A),
+    "speed": (0x50, 0x70, 0x9A),
+    "more_hp": (0xC8, 0x32, 0x3C),
+    "weapon_slot": (0x2F, 0xA8, 0x60),
+    "golden_bullets": (0xD4, 0xA4, 0x30),
+    "slow_bullets": (0x8F, 0xB8, 0xD4),
+    "perk_slot": (0xE0, 0x6A, 0xA8),
+    "energy_shield": (0x22, 0xC4, 0xD4),
+    "heavens_tp": (0x9A, 0x80, 0xE0),
+    "fast_hands": (0x3A, 0x5E, 0xD8),
+    "sacrifice_of_arms": (0x7A, 0x1A, 0x3C),
+    "barricadman": (0x8A, 0x5A, 0x2C),
+    "bob_the_builder": (0x9A, 0xAE, 0x3A),
+}
+# HUD perk icons (doc 12 C1 bottom-left above the shields, C3): bought order left to right, empty slots dashed.
+HUD_PERK_SIZE = 30                      # px
+HUD_PERK_GAP = 6                        # px
+HUD_PERK_DASH = 4                       # px dash length of an empty slot's outline
+COLOR_HUD_PERK_EMPTY = (0x9A, 0x92, 0x88)
+HUD_PERK_EMPTY_ALPHA = 120              # 0-255
+# Perk station (doc 12 B5): a wooden cabinet (SVG perk_station, no bottle) with a glass dome; the tonic bottle is
+# drawn on top in its perk's color: dark without power, glowing with it (additive glow after the lighting).
+PERK_STATION_SIZE = 2.0                 # tiles (the map object is 2 x 2)
+PERK_BOTTLE_SIZE = (0.42, 0.62)         # tiles (w, h) of the bottle under the dome
+PERK_BOTTLE_OFFSET = (0.0, -0.28)       # tiles from the station center
+PERK_PLAQUE_SIZE = 0.42                 # tiles: the perk badge on the brass plaque
+PERK_PLAQUE_OFFSET = (0.0, 0.55)        # tiles from the station center
+PERK_BOTTLE_DARK = 0.35                 # bottle color multiplier without power
+PERK_GLOW_RADIUS = 1.1                  # tiles: the bottle's glow with power
+PERK_GLOW_ALPHA = 120                   # 0-255 at its center
+PERK_COMING_SOON_TINT = (120, 115, 110) # multiplied into the station of a perk that isn't built yet
+# Buying a perk (doc 12 B7): the player drinks the tonic (arms to the head, bottle in the perk's color), then a glow
+# pulse in that color.
+TONIC_DRINK_TIME = 0.8                  # s (look only: the player keeps moving and the perk works at once)
+TONIC_ARM_LIFT = 0.55                   # how far (0..1) the right hand travels from its pose to the mouth
+TONIC_BOTTLE_PX = (7, 12)               # px: the bottle in the hand
+TONIC_PULSE_TIME = 0.45                 # s the glow pulse takes after drinking
+TONIC_PULSE_RADIUS = 2.2                # tiles at its widest
+# Golden Bullets lucky kill (doc 09 §3.5, doc 12 B7): gold flash + the real bonus "+100".
+GOLDEN_FLASH_TIME = 0.35                # s
+GOLDEN_FLASH_RADIUS = 1.4               # tiles
+COLOR_GOLDEN_FLASH = (0xFF, 0xD0, 0x50)
+GOLDEN_POPUP_TIME = 1.1                 # s the "+100" pop-up rises and fades
+GOLDEN_POPUP_RISE = 1.2                 # tiles it rises
+FONT_SIZE_GOLDEN_POPUP = 22
+# Slowed creatures (Slow Bullets): frost-white wisps at their feet, like the player's (COLOR_SLOW_WISP).
+CREATURE_SLOW_WISPS = 4
 SIGNAL_FLASH_HZ = 8.0                   # banner flashes per second during the rule-switch grace
 
 # The clue note (doc 07 §3, doc 12 B5): a folded yellowed sheet on the floor, fading in when revealed
@@ -1059,7 +1132,7 @@ MAX_DAMAGE_REDUCTION = 0.60     # safety cap (applied after armor pierce)
 GUN_MAX_RANGE = 30.0            # default range of instant-hit shots (about the screen edge)
 RELOAD_TIME_DEFAULT = 1.2       # shared reload time; a gun's "reload_time" overrides it
 CLICK_BUFFER = 0.1              # a click this early before the weapon is ready is remembered
-WEAPON_SWITCH_TIME = 0.1        # (0.01 with Fast Hands, slice 20)
+WEAPON_SWITCH_TIME = 0.1        # (FAST_HANDS_SWITCH_TIME with Fast Hands)
 WEAPON_SLOTS = 2                # gun slots (3 with +1 Weapon Slot, slice 20)
 STARTING_GUNS = ("pistol",)     # slot 1, slot 2 ... (doc 01 §1)
 STARTING_MELEE = "knife"
@@ -1333,6 +1406,44 @@ AIM_MIN_JUMP = 2.5              # target radii: a new target appears at least th
 AIM_SPOT_TRIES = 12             # draws for a spot that far away before taking the last one
 TASK_VALIDATE_INSTANCES = 1000  # dev/validate.py: instances generated per task and difficulty
 TASK_ANSWER_LIMIT = 999         # dev/validate.py: every typed answer must stay within +- this
+
+# ==================================================================================================
+# PERKS  (doc 09 §1-§3, §6; doc 10 §1; doc 05 §2 slows / speed bonuses) — prices are PERK_PRICES x PERK_PRICE_UNIT
+# ==================================================================================================
+PERK_ORDER = ("quick_fire", "speed", "more_hp", "weapon_slot", "golden_bullets", "slow_bullets", "perk_slot",
+              "energy_shield", "heavens_tp", "fast_hands", "sacrifice_of_arms", "barricadman", "bob_the_builder")
+PERK_SLOTS = 3                  # base perk slots
+PERK_PRICE_UNIT = 1000          # real price of 1x (Quick Fire, doc 11 §4.6)
+PERK_PRICES = {                 # price multiplier per perk (doc 09 §2)
+    "quick_fire": 1.0, "speed": 1.0, "more_hp": 1.5, "weapon_slot": 1.75, "golden_bullets": 1.3,
+    "slow_bullets": 0.75, "perk_slot": 0.4, "energy_shield": 2.0, "heavens_tp": 0.75, "fast_hands": 1.0,
+    "sacrifice_of_arms": 2.0, "barricadman": 0.8, "bob_the_builder": 1.5,
+}
+MENU_CLOSE_MARGIN = 1.0         # tiles past INTERACT_RADIUS before a side panel closes (doc 10 §1: no flicker)
+QUICK_FIRE_RATE = 1.2           # every gun's fire_interval is divided by this (bursts: burst to burst only)
+SPEED_PERK_WALK = 0.15          # added to the walk multiplier
+SPEED_PERK_SPRINT = 0.10        # added to the sprint multiplier
+MORE_HP_BONUS = 8               # HP (+2 hearts: 20 -> 28)
+GOLDEN_BAG_SIZE = 10            # kills per shuffle bag
+GOLDEN_LUCKY_PER_BAG = 1        # lucky kills per bag
+GOLDEN_BONUS = 100              # coins per lucky kill (x the creature's coin_mult)
+SLOW_BULLETS_AMOUNT = 0.30      # slow strength (30% of the speed removed)
+SLOW_BULLETS_TIME = 1.5         # s, restarted by each hit
+PLAYER_SHIELD_RECHARGE = 20.0   # s (Energy Shield perk, slice 35)
+HEAVENS_TP_INVULN = 1.0         # s (Heaven's TP, slice 35)
+FAST_HANDS_RELOAD_MULT = 0.25   # reload time multiplier
+FAST_HANDS_SWITCH_TIME = 0.01   # s weapon switch with the perk
+SACRIFICE_DAMAGE_MULT = 1.5     # (Sacrifice of Arms, slice 35)
+SACRIFICE_SLOTS_REMOVED = 1
+BARRICADMAN_WINDUP = 0.5        # s repair wind-up
+BARRICADMAN_INTERVAL = 0.4      # s per repaired plank
+BARRICADMAN_COIN_MULT = 2.0     # coins per plank multiplier
+BOB_WALL_LENGTH = 9             # tiles (Bob the Builder?, slice 36)
+BOB_WALL_DISTANCE = 2           # tiles from the player to the wall's center line
+BOB_PLANKS_PER_TILE = 2
+BOB_WALL_TIME = 20.0            # s
+BOB_COOLDOWN = 45.0             # s, counted from building
+BOB_WALL_PATH_COST = 20         # extra flow-field tiles per wall plank tile
 
 # ==================================================================================================
 # BARRICADES  (doc 00 §4, doc 02 §4 + §10, doc 03 §5)
@@ -2147,6 +2258,52 @@ def load_checks():
          "OVERLAY_CLUE_COLORS needs an (r, g, b) for active, spot, gone, clear and blocked")
     need(isinstance(POWER_BULBS, tuple) and all(isinstance(b, tuple) and len(b) == 2 and all(is_num(c) for c in b)
                                                 for b in POWER_BULBS), "POWER_BULBS must be ((dx, dy), ...) in tiles")
+    # Perks & side panels (doc 09 §6, doc 10 §1, doc 12 C3).
+    need(isinstance(PERK_ORDER, tuple) and len(set(PERK_ORDER)) == len(PERK_ORDER) == 13,
+         "PERK_ORDER must be the 13 perk keys of doc 09 §2, no repeats")
+    if isinstance(PERK_ORDER, tuple):
+        need(isinstance(PERK_PRICES, dict) and set(PERK_PRICES) == set(PERK_ORDER)
+             and all(is_num(v) and v > 0 for v in PERK_PRICES.values()),
+             "PERK_PRICES needs a multiplier > 0 for every key of PERK_ORDER")
+        need(isinstance(PERK_COLORS, dict) and set(PERK_COLORS) == set(PERK_ORDER)
+             and all(is_rgb(c) for c in PERK_COLORS.values()), "PERK_COLORS needs an (r, g, b) for every perk")
+    for name in ("PERK_SLOTS", "PERK_PRICE_UNIT", "GOLDEN_BAG_SIZE", "GOLDEN_LUCKY_PER_BAG", "MORE_HP_BONUS",
+                 "BOB_WALL_LENGTH", "BOB_PLANKS_PER_TILE", "SACRIFICE_SLOTS_REMOVED", "CREATURE_SLOW_WISPS",
+                 "FONT_SIZE_SIDE_TITLE", "FONT_SIZE_SIDE_TEXT", "FONT_SIZE_SIDE_PRICE", "FONT_SIZE_SIDE_HINT",
+                 "FONT_SIZE_GOLDEN_POPUP", "HUD_PERK_SIZE", "HUD_PERK_DASH"):
+        need(is_int(g.get(name)) and g[name] >= 1, f"{name} must be a whole number >= 1")
+    if is_int(GOLDEN_BAG_SIZE) and is_int(GOLDEN_LUCKY_PER_BAG):
+        need(GOLDEN_LUCKY_PER_BAG <= GOLDEN_BAG_SIZE, "GOLDEN_LUCKY_PER_BAG can't be more than GOLDEN_BAG_SIZE")
+    for name in ("QUICK_FIRE_RATE", "SLOW_BULLETS_TIME", "PLAYER_SHIELD_RECHARGE", "HEAVENS_TP_INVULN",
+                 "FAST_HANDS_RELOAD_MULT", "FAST_HANDS_SWITCH_TIME", "SACRIFICE_DAMAGE_MULT", "BARRICADMAN_WINDUP",
+                 "BARRICADMAN_INTERVAL", "BARRICADMAN_COIN_MULT", "BOB_WALL_TIME", "BOB_COOLDOWN",
+                 "TONIC_DRINK_TIME", "TONIC_PULSE_TIME", "TONIC_PULSE_RADIUS", "GOLDEN_FLASH_TIME",
+                 "GOLDEN_FLASH_RADIUS", "GOLDEN_POPUP_TIME", "PERK_STATION_SIZE", "PERK_PLAQUE_SIZE",
+                 "PERK_GLOW_RADIUS", "SIDE_PANEL_W", "SIDE_PANEL_ROW_H", "SIDE_PANEL_BUTTON_H",
+                 "SIDE_PANEL_ICON_PX", "SIDE_PANEL_ROW_ICON_PX"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("SPEED_PERK_WALK", "SPEED_PERK_SPRINT", "GOLDEN_BONUS", "MENU_CLOSE_MARGIN", "BOB_WALL_DISTANCE",
+                 "BOB_WALL_PATH_COST", "SIDE_PANEL_LEFT", "SIDE_PANEL_PAD", "SIDE_PANEL_ROW_GAP", "SIDE_PANEL_FADE_OUT",
+                 "HUD_PERK_GAP", "GOLDEN_POPUP_RISE", "TONIC_ARM_LIFT"):
+        need(is_num(g.get(name)) and g[name] >= 0, f"{name} must be a number >= 0")
+    need(is_num(SLOW_BULLETS_AMOUNT) and 0 <= SLOW_BULLETS_AMOUNT < 1, "SLOW_BULLETS_AMOUNT must be 0..0.99")
+    need(is_num(PERK_BOTTLE_DARK) and 0 <= PERK_BOTTLE_DARK <= 1, "PERK_BOTTLE_DARK must be 0..1")
+    for name in ("PERK_GLOW_ALPHA", "HUD_PERK_EMPTY_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be 0..255")
+    for name in ("COLOR_SIDE_ROW", "COLOR_SIDE_SELECTED", "COLOR_SIDE_PRICE", "COLOR_SIDE_WARN", "COLOR_HUD_PERK_EMPTY",
+                 "COLOR_GOLDEN_FLASH", "PERK_COMING_SOON_TINT"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    for name in ("PERK_BOTTLE_SIZE", "TONIC_BOTTLE_PX"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v), f"{name} must be (w, h) > 0")
+    for name in ("PERK_BOTTLE_OFFSET", "PERK_PLAQUE_OFFSET"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) for c in v), f"{name} must be (dx, dy) in tiles")
+    need(isinstance(OVERLAY_PERK_COLORS, dict) and set(OVERLAY_PERK_COLORS) == {"buy", "owned", "poor", "no_power", "soon", "open"}
+         and all(is_rgb(c) for c in OVERLAY_PERK_COLORS.values()),
+         "OVERLAY_PERK_COLORS needs an (r, g, b) for buy, owned, poor, no_power, soon and open")
+    need(is_num(FAST_HANDS_SWITCH_TIME) and is_num(WEAPON_SWITCH_TIME) and FAST_HANDS_SWITCH_TIME <= WEAPON_SWITCH_TIME,
+         "FAST_HANDS_SWITCH_TIME must be <= WEAPON_SWITCH_TIME")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,

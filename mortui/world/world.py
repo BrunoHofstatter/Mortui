@@ -28,8 +28,10 @@ Slice 18: the real power (systems/power.py): one switch spot chosen per match (`
 (pause owner "power") with its tasks on the task clock (tasks/), power on from the switch room. E reaches the
 switch through systems/interact.py.
 Slice 19: the clue note (systems/clue.py): branch, spot(s) and clue text from `setup` after the switch; every step
-its reveal (range + line of sight) and fade; E picks it up through systems/interact.py. Later slices add perks,
-machines...
+its reveal (range + line of sight) and fade; E picks it up through systems/interact.py.
+Slice 20: perk stations (systems/perks.py: `perk_stations`, the Golden Bullets bag in `perks`) and the non-pausing
+side panel (systems/sidepanel.py, `panel`): E at a station opens it; every step, before the E key, it closes when
+the player is out of range. Later slices add machines...
 """
 
 from __future__ import annotations
@@ -41,7 +43,8 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import armor, barricades, chest, clue, doors, economy, interact, pickups, power, rounds, spawner, status
+from mortui.systems import (armor, barricades, chest, clue, doors, economy, interact, perks, pickups, power, rounds,
+                            sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.weapons import projectiles
@@ -83,6 +86,9 @@ class World:
         self.interact = interact.State()
         self.unlocked: set[str] = doors.start_rooms(mapstate)    # rooms reached through bought doors
         self.armor_stations = armor.stations(mapstate)
+        self.perk_stations = perks.stations(mapstate)    # perk station objects by id (slice 20)
+        self.perks = perks.PerkState()             # the Golden Bullets bag (the player's perks: player.perks)
+        self.panel = sidepanel.SidePanel()          # the open non-pausing side panel (closed: kind None)
         self.chests = chest.chests(mapstate)     # lucky chest objects by id (slice 17)
         self.chest = chest.create(self)          # the active one (`setup` stream), its roll and menu
         self.power = power.PowerState()         # matches start with the power off (doc 02 §9)
@@ -122,6 +128,7 @@ class World:
         player_sys.update(self, p, dt)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
+        sidepanel.update(self, p)              # out of range (+ margin) closes it, before E is read
         interact.update(self, p)
         self.visibility.update(self, dt)
         clue.update(self, dt)
@@ -187,6 +194,8 @@ class World:
                 "power": f"{'on' if self.power.on else 'off'} · switch #{self.power.switch} · {self.power.phase}",
                 "clue": f"{self.clue.clue_id or '-'} · {self.clue.branch or '-'} · "
                         f"{'taken' if self.clue.taken else ', '.join(n.state for n in self.clue.notes.values()) or '-'}",
+                "perks": perks.describe(self, self.player) if self.player is not None else "-",
+                "side panel": self.panel.debug_info(self.time),
                 "unlocked": "".join(sorted(self.unlocked)), "ai": self.ai_on,
                 "round": self.rounds.round, "phase": self.rounds.phase,
                 "coins": round(self.wallet.coins, 3)}

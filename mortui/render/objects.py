@@ -131,6 +131,8 @@ class ObjectLook:
             self._glow_rect(obj)
         for obj in self.world.power.switches.values():
             self._glow_rect(obj)
+        for obj in self.world.perk_stations.values():
+            self._glow_rect(obj)
 
     def _load_switch(self) -> None:
         px = balance.TILE_PX
@@ -496,6 +498,9 @@ class ObjectLook:
             surf = self._glow_rect(obj) if obj is not None else None
         elif kind == "power":
             obj = self.world.power.switches.get(oid)
+            surf = self._glow_rect(obj) if obj is not None else None
+        elif kind == "perk":
+            obj = self.world.perk_stations.get(oid)
             surf = self._glow_rect(obj) if obj is not None else None
         elif kind == "armor":
             from mortui.systems import armor

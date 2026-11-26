@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import balance
 from mortui.core.commands import AMOUNT, CHOICE, FLOAT, ONOFF, REST, Arg, CommandError, did_you_mean
-from mortui.systems import combat, status
+from mortui.systems import combat, perks, status
 from mortui.systems.combat import Hit
 from mortui.world import physics
 
@@ -73,6 +73,8 @@ class Player:
         self.tour: dict | None = None           # `tour`: teleport through rooms (perf_fullmap)
         self.slows: dict[str, tuple[float, float]] = {}     # source -> (amount, until): systems/status.py
         self.on_web = False                     # standing on a cobweb this step (slice 13)
+        self.perks: list[str] = []              # owned perks in bought order (systems/perks.py, slice 20)
+        self.drink: tuple[str, float] | None = None   # (perk, game time): the tonic drink animation (look only)
 
     # ---- what other systems read -----------------------------------------------------------------
     @property
@@ -89,7 +91,7 @@ class Player:
 
     @property
     def max_hp(self) -> float:
-        return float(balance.PLAYER_MAX_HP)       # + More HP hearts (slice 20)
+        return float(balance.PLAYER_MAX_HP) + perks.hp_bonus(self)     # More HP: +2 hearts
 
     @property
     def speed(self) -> float:
@@ -103,7 +105,7 @@ class Player:
                 "pos": (round(self.x, 3), round(self.y, 3)), "facing_deg": round(math.degrees(self.facing), 1),
                 "hp": round(self.hp, 3), "max_hp": self.max_hp, "defense": defense(self), "armor": dict(self.armor),
                 "velocity": (round(self.vx, 3), round(self.vy, 3)), "knockback": (round(self.kbx, 3), round(self.kby, 3)),
-                "flags": flags(self) or "-", "dead": self.dead}
+                "flags": flags(self) or "-", "perks": ", ".join(self.perks) or "-", "dead": self.dead}
 
 
 # ---- small pure helpers (pytest) -----------------------------------------------------------------
@@ -142,9 +144,13 @@ def approach(vx: float, vy: float, tx: float, ty: float, max_delta: float) -> tu
 
 
 def speed_multipliers(p: Player) -> dict:
-    """Walk / sprint multipliers with every bonus, capped (doc 05 §2). Bonuses arrive with perks and
-    upgrades; each is (source, walk, sprint)."""
-    bonuses: list[tuple[str, float, float]] = []
+    """Walk / sprint multipliers with every bonus, capped (doc 05 §2). Each bonus is (source, walk, sprint): the
+    Speed perk (slice 20); Knife U2 / Laser U3 / the Rainbow trail join with their upgrades."""
+    return combine_speed(perks.speed_bonuses(p))
+
+
+def combine_speed(bonuses: list[tuple[str, float, float]]) -> dict:
+    """Bonuses ADD to the base multipliers, then the caps (SPEED_CAP_WALK / SPEED_CAP_SPRINT) apply."""
     walk = balance.WALK_MULTIPLIER + sum(b[1] for b in bonuses)
     sprint = balance.SPRINT_MULTIPLIER + sum(b[2] for b in bonuses)
     return {"walk": min(walk, balance.SPEED_CAP_WALK), "sprint": min(sprint, balance.SPEED_CAP_SPRINT),

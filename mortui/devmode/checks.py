@@ -185,6 +185,45 @@ def check_chests(report: Report) -> None:
                          + f"; pool {len(chest.pool_all())} built weapons ({', '.join(chest.pool_all())})")
 
 
+def check_perks(report: Report) -> None:
+    """Slice 20 (doc 09 §2, §5, doc 13 §2): every perk station names a perk of PERK_ORDER, one station per perk (13),
+    each in a room; prices are whole coins; every built perk is a PERK_ORDER key."""
+    from mortui.mapdata import MapData
+    from mortui.systems import perks
+    try:
+        data = MapData.load(paths.map_base(balance.MAP_NAME))
+    except Exception:  # noqa: BLE001 - check_map reports a broken map
+        return
+    errors = []
+    by_perk: dict[str, list[int]] = {}
+    for obj in sorted(data.objects, key=lambda o: o.id):
+        if obj.type != "perk_station":
+            continue
+        key = obj.props.get("perk", "")
+        if key not in balance.PERK_ORDER:
+            errors.append(f"station #{obj.id} names unknown perk {key!r}")
+            continue
+        by_perk.setdefault(key, []).append(obj.id)
+        if not data.object_room(obj):
+            errors.append(f"station #{obj.id} ({key}) isn't in a room")
+    for key in balance.PERK_ORDER:
+        ids = by_perk.get(key, [])
+        if len(ids) != 1:
+            errors.append(f"{key}: {len(ids)} stations (want 1)" + (f": {', '.join(f'#{i}' for i in ids)}" if ids else ""))
+    for key in perks.BUILT:
+        if key not in balance.PERK_ORDER:
+            errors.append(f"built perk {key!r} isn't in PERK_ORDER")
+    prices = {k: balance.PERK_PRICE_UNIT * balance.PERK_PRICES[k] for k in balance.PERK_ORDER}
+    for k, v in prices.items():
+        if abs(v - round(v)) > 1e-9:
+            errors.append(f"{k}: price {v:g} isn't whole coins")
+    report.errors += [f"perks: {e}" for e in errors]
+    if not errors:
+        report.ok.append(f"perks: {sum(len(v) for v in by_perk.values())} stations, one per perk, all in rooms; "
+                         f"{len(perks.BUILT)} built ({', '.join(perks.BUILT)}); prices "
+                         + ", ".join(f"{k} {perks.price(k):,}" for k in balance.PERK_ORDER))
+
+
 def check_power(report: Report) -> None:
     """Slice 18 (doc 07 §1, doc 08): one switch spot in each of POWER_ROOMS (and none elsewhere), every built task
     has its balance rows, and TASK_VALIDATE_INSTANCES instances of each task per difficulty generate and play
@@ -554,6 +593,8 @@ def required_looks() -> list[str]:
     looks.extend(("lucky_chest", "lucky_chest_open", "lucky_chest_chains"))
     looks.extend(("power_switch", "power_switch_on"))
     looks.append("clue_note")
+    looks.append("perk_station")
+    looks.extend(f"perk_{key}" for key in balance.PERK_ORDER)
     looks.extend(f"armor_{piece}_{tier}" for piece in balance.ARMOR_PIECES for tier in ("weak", "strong"))
     return looks
 
@@ -761,6 +802,18 @@ def check_texts(report: Report) -> None:
     for name in ("POWER_ATTEMPT", "POWER_FAILED"):
         if "{n}" not in getattr(texts, name, "") or "{max}" not in getattr(texts, name, ""):
             errors.append(f"texts.{name} needs a {{n}} and a {{max}} slot")
+    # Slice 20: perks (names + 12b station descriptions for all 13, prompts, refusals).
+    for key in balance.PERK_ORDER:
+        if not texts.PERK_NAMES.get(key) or not texts.PERK_DESCRIPTIONS.get(key):
+            errors.append(f"texts.PERK_NAMES / PERK_DESCRIPTIONS missing {key!r}")
+    for key in ("perk", "perk_owned", "perk_soon", "perk_no_power"):
+        if not texts.PROMPTS.get(key):
+            errors.append(f"texts.PROMPTS missing {key!r}")
+    for key in ("needs_power", "perk_owned", "perk_soon"):
+        if not texts.REFUSALS.get(key):
+            errors.append(f"texts.REFUSALS missing {key!r}")
+    if "{perk}" not in texts.PROMPTS.get("perk", "") or "{price}" not in texts.PROMPTS.get("perk", ""):
+        errors.append("texts.PROMPTS['perk'] needs {perk} and {price}")
     if errors:
         report.errors += [f"texts: {e}" for e in errors]
     else:
@@ -776,6 +829,8 @@ def check_sounds(report: Report) -> None:
     import mortui.ui.menus.pause  # noqa: F401
     import mortui.ui.menus.chest  # noqa: F401
     import mortui.ui.menus.power  # noqa: F401
+    import mortui.ui.menus.perk  # noqa: F401
+    import mortui.ui.panels  # noqa: F401
     import mortui.ui.widgets  # noqa: F401
     missing = audio.missing_known()
     known = audio.known()
@@ -798,6 +853,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_creatures(report)
     check_barricades(report)
     check_doors(report)
+    check_perks(report)
     check_power(report)
     check_rounds_report(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)

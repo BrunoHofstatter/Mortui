@@ -65,7 +65,8 @@ def hit_line(hit: Hit, defense: float, hp_before: float, hp_after: float, note: 
 #     shield counts toward its pierce cap: hitscan.trace already counts it);
 #   - the Shotgun rule: a hit marked `blast` (one trigger pull's pellets share the shot id) that breaks a shield
 #     makes the creature absorb every other pellet of that same blast too (the hook; the Shotgun is slice 15).
-# (Stuns / slows join with their upgrades.)
+# Slice 20: the perks hook in here too: Slow Bullets slows every player hit that lands (perks.on_hit), Golden
+# Bullets counts every kill by the player (perks.on_kill). (Stuns / damage over time join in slice 21.)
 # ==================================================================================================
 @dataclass
 class CreatureHit:
@@ -79,6 +80,7 @@ class CreatureHit:
     shot: int = 0                               # which shot / swing it came from (lane, `shots` overlay)
     blast: bool = False                         # Shotgun pellets: a shield breaking on one absorbs the whole blast
     pays: bool = True                           # False: an enemy's blast (doc 11 §1: only the player's damage pays)
+    dot: bool = False                           # a damage-over-time tick (slice 21): Slow Bullets doesn't apply
 
 
 @dataclass
@@ -130,6 +132,9 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     if killed:
         creature.hp = 0.0
     creature.on_hit(world, hit, removed)
+    if not killed and hit.pays:
+        from mortui.systems import perks
+        perks.on_hit(world, creature, hit)       # Slow Bullets
     if hit.direction is not None and hit.knockback > 0:
         creature.push(hit.direction, knockback_speed(hit.knockback, creature.kb_resist))
     if hit.interrupts:
@@ -148,6 +153,9 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
         creature.die(world, hit.source)
         world.emit("kill", f"{name} killed by {hit.source}", target=creature.id, weapon=hit.source,
                    look=creature.look, family=creature.family, x=creature.x, y=creature.y)
+        if hit.pays:
+            from mortui.systems import perks
+            perks.on_kill(world, creature, hit)  # Golden Bullets: the shuffle bag
     return HitResult(creature.id, hit.damage, removed, coins, before, creature.hp, killed)
 
 

@@ -113,6 +113,10 @@ PROMPTS = {
     "chest_locked": "Press E – Where is the chest?",
     "power": "Press E – Restore power",
     "clue": "Press E – Pick up the note",
+    "perk": "Press E – {perk}: {price}",
+    "perk_owned": "Press E – {perk}: Owned",
+    "perk_soon": "Press E – {perk}: Coming soon",
+    "perk_no_power": "Needs power",
 }
 
 # Refusals (doc 12b §7): short red text where the prompt is, REFUSAL_TIME s.
@@ -122,6 +126,9 @@ REFUSALS = {
     "armor_better": "Already wearing better",
     "chest_locked": "The lucky chest is in the {room}.",
     "hold_gun": "Hold a gun to replace it.",
+    "needs_power": "Needs power",
+    "perk_owned": "Already owned",
+    "perk_soon": "Coming soon",
 }
 
 # Announcements & rumors (doc 12b §6, doc 12 C6).
@@ -228,6 +235,50 @@ CLUE_STYLE_NAMES = {                   # `clue browse` only (test mode)
 }
 RUMOR_DISMISS = "E or click"
 
+# Perks (doc 09 §2, doc 12b §3): names and station descriptions (words only, the joke perk sounds honest).
+PERK_NAMES = {
+    "quick_fire": "Quick Fire",
+    "speed": "Speed",
+    "more_hp": "More HP",
+    "weapon_slot": "+1 Weapon Slot",
+    "golden_bullets": "Golden Bullets",
+    "slow_bullets": "Slow Bullets",
+    "perk_slot": "+1 Perk Slot",
+    "energy_shield": "Energy Shield",
+    "heavens_tp": "Heaven's TP",
+    "fast_hands": "Fast Hands",
+    "sacrifice_of_arms": "Sacrifice of Arms",
+    "barricadman": "Barricadman",
+    "bob_the_builder": "Bob the Builder?",
+}
+PERK_DESCRIPTIONS = {
+    "quick_fire": "They just fire faster",
+    "speed": "You can run around faster (pretty cool)",
+    "more_hp": "More HP",
+    "weapon_slot": "You can carry 3 guns!! 3! 3! (one more)",
+    "golden_bullets": "Every once in a while, killing something gives COINS",
+    "slow_bullets": "They get slow a little when hit",
+    "perk_slot": "Gives you an extra perk slot",
+    "energy_shield": "A little bubble that blocks one hit, then recharges",
+    "heavens_tp": "Press T to tp to HEAVEN (Music room) - consumable",
+    "fast_hands": "You reload faster, and swap weapons faster",
+    "sacrifice_of_arms": "-1 weapon slot, but you deal more damage (insane)",
+    "barricadman": "You become a man that repairs barricades faster and gets more coins",
+    "bob_the_builder": "What does he even do? builds walls I guess?",
+}
+PERK_STATES = {                        # the station panel's status line (doc 12b §3)
+    "owned": "Owned",
+    "no_power": "Needs power",
+    "soon": "Coming soon",
+}
+PERK_BUY = "Buy"
+PERK_REPLACE = "Replace"
+PERK_REPLACE_TITLE = "Your perk slots are full"
+PERK_REPLACE_LINE = "Choose a perk to give up."
+SIDE_PANEL_HINT = "E buys · Esc closes"
+SIDE_PANEL_REPLACE_HINT = "1 / 2 / 3 choose · E gives it up · Esc closes"
+GOLDEN_POPUP = "+{n}"                  # Golden Bullets lucky kill: the real bonus (doc 09 §3.5)
+
 # HUD / map labels.
 HUD_NO_ROOM = "-"
 HUD_MELEE_KEY = "Q"
@@ -271,6 +322,8 @@ def fill(template: str, args: dict) -> str:
         values["item"] = ARMOR_NAMES.get((args["piece"], args["tier"]), f"{args['tier']} {args['piece']}")
     if "weapon" in args:                       # a weapon key -> its name ("ray_gun" -> "Ray Gun")
         values["weapon"] = WEAPON_NAMES.get(args["weapon"], args["weapon"])
+    if "perk" in args:                         # a perk key -> its name ("perk_slot" -> "+1 Perk Slot")
+        values["perk"] = PERK_NAMES.get(args["perk"], args["perk"])
     try:
         return template.format(**values)
     except (KeyError, IndexError, ValueError):

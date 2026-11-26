@@ -3,6 +3,7 @@
 Layout:
 - Top-left:     Round numeral (Roman, big title font, #a8323c) + coins under it (gold) + merged coin gains
 - Bottom-left:  Hearts (broken chunks for missing quarters, up to 7) + shields right above them (Minecraft-style)
+                + perk icons above the shields (slice 20, doc 12 C3): bought order, empty slots as faint dashed rings
 - Bottom-right: Weapon boxes (1, 2, 3 if present, Q melee) with icon & key, gold outline on held weapon,
                 thin reload bar under holstered reloading guns, plain ammo text next to the boxes (the Laser's
                 heat bar, the Saber's battery in kJ instead)
@@ -100,6 +101,22 @@ def _shield_surface(size: int, quarters: int) -> pygame.Surface:
     return surf.convert_alpha()
 
 
+def _dashed_ring(size: int) -> pygame.Surface:
+    """An empty perk slot (doc 12 C3): a faint dashed circle outline."""
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    r = size / 2 - 1.5
+    c = size / 2
+    circ = 2 * math.pi * r
+    n = max(4, int(circ / (balance.HUD_PERK_DASH * 2)))
+    color = (*balance.COLOR_HUD_PERK_EMPTY, balance.HUD_PERK_EMPTY_ALPHA)
+    for i in range(n):
+        a0 = 2 * math.pi * i / n
+        a1 = a0 + math.pi / n
+        pygame.draw.line(surf, color, (c + math.cos(a0) * r, c + math.sin(a0) * r),
+                         (c + math.cos(a1) * r, c + math.sin(a1) * r), 2)
+    return surf.convert_alpha()
+
+
 def _lerp3(a, b, c, f: float) -> tuple[int, int, int]:
     """a -> b over the first half, b -> c over the second (f 0..1)."""
     if f <= 0.5:
@@ -121,7 +138,8 @@ class Hud:
     _ASSET_KEYS = ("HUD_HEART_SIZE", "HUD_SHIELD_SIZE", "HUD_SLOT_SIZE", "COLOR_HUD_BOX_BG", "HUD_BOX_ALPHA",
                    "COLOR_HEART_FULL", "COLOR_HEART_HI", "COLOR_HEART_EMPTY", "COLOR_HEART_CRACK",
                    "COLOR_SHIELD_FULL", "COLOR_SHIELD_HI", "COLOR_SHIELD_EMPTY", "COLOR_OUTLINE",
-                   "WEAPONS", "SVG_SCALE")
+                   "WEAPONS", "SVG_SCALE", "HUD_PERK_SIZE", "HUD_PERK_DASH", "COLOR_HUD_PERK_EMPTY",
+                   "HUD_PERK_EMPTY_ALPHA", "PERK_ORDER")
 
     def __init__(self, app):
         self.app = app
@@ -151,6 +169,9 @@ class Hud:
         self._slot_bg.fill((*balance.COLOR_HUD_BOX_BG, balance.HUD_BOX_ALPHA))
         iw, ih = max(8, bw - 14), max(8, bh - 14)
         self._weapon_icons = {key: self.app.assets.image(f"{key}_icon", (iw, ih)) for key in balance.WEAPONS}
+        ps = balance.HUD_PERK_SIZE
+        self._perk_icons = {key: self.app.assets.image(f"perk_{key}", (ps, ps)) for key in balance.PERK_ORDER}
+        self._perk_empty = _dashed_ring(ps)
 
     def refresh(self, changed: list[str]) -> None:
         if any(k in changed for k in self._ASSET_KEYS):
@@ -275,6 +296,17 @@ class Hud:
             for i in range(balance.HUD_MAX_SHIELDS):
                 q = max(0, min(4, defn - i * 4))
                 blits.append((self._shields[q], (m + i * (ss + sg), sy)))
+        top = hy
+        if defn > 0:
+            top = hy - balance.HUD_ROW_GAP - balance.HUD_SHIELD_SIZE
+        from mortui.systems import perks
+        ps, pg = balance.HUD_PERK_SIZE, balance.HUD_PERK_GAP
+        py = top - balance.HUD_ROW_GAP - ps
+        owned = perks.owned(p)
+        for i in range(max(perks.slots(p), len(owned))):
+            icon = self._perk_icons.get(owned[i]) if i < len(owned) else self._perk_empty
+            if icon is not None:
+                blits.append((icon, (m + i * (ps + pg), py)))
         if blits:
             target.fblits(blits)
 

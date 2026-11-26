@@ -43,7 +43,8 @@ class PlayerRig:
 
     # Values that change the rig's images: F5 rebuilds it.
     NAMES = ("PLAYER_LOOK", "PLAYER_BODY_SIZE", "PLAYER_HEAD_SIZE", "PLAYER_ARM_SIZE", "RIG_ANGLE_STEP",
-             "RIG_SCALE_STEPS", "TILE_PX", "SVG_SCALE", "COLOR_PLAYER_DEAD_TINT", "WEAPON_HELD_SIZE", "WEAPONS")
+             "RIG_SCALE_STEPS", "TILE_PX", "SVG_SCALE", "COLOR_PLAYER_DEAD_TINT", "WEAPON_HELD_SIZE", "WEAPONS",
+             "PERK_COLORS", "TONIC_BOTTLE_PX")
 
     def load(self) -> None:
         px = balance.TILE_PX
@@ -76,6 +77,9 @@ class PlayerRig:
                     white.fill((255, 255, 255, 0), special_flags=pygame.BLEND_RGBA_MAX)
                     self.cache[(name, ai, si, False)] = surf
                     self.cache[(name, ai, si, True)] = white
+        from mortui.render.perks import bottle_surface      # the tonic bottle in the hand (doc 12 B7)
+        self.bottles = {key: bottle_surface(balance.TONIC_BOTTLE_PX, color, True)
+                        for key, color in balance.PERK_COLORS.items()}
 
     def refresh(self, changed: list[str]) -> None:
         if any(n in changed for n in self.NAMES):
@@ -111,6 +115,17 @@ class PlayerRig:
             breath = 1.0 + math.sin(now * 2 * math.pi / balance.PLAYER_BREATH_PERIOD) * balance.PLAYER_BREATH_SCALE
         si = min(range(len(self.scales)), key=lambda i: abs(self.scales[i] - breath))
         hands, weapon = self._hands(p, now, state, swing)
+        bottle = None
+        drink = getattr(p, "drink", None)
+        if drink is not None and not p.dead and 0 <= now - drink[1] < balance.TONIC_DRINK_TIME:
+            # The tonic drink: the gun goes down, the right hand brings the bottle to the head and back.
+            f = (now - drink[1]) / balance.TONIC_DRINK_TIME
+            k = math.sin(math.pi * f) * balance.TONIC_ARM_LIFT
+            rx, ry = hands["arm_r"]
+            mx, my = balance.PLAYER_HEAD_FORWARD + balance.PLAYER_HEAD_SIZE / 2, 0.0
+            hands = dict(hands, arm_r=(rx + (mx - rx) * k, ry + (my - ry) * k))
+            weapon = None
+            bottle = (drink[0], hands["arm_r"])
         flash_left = 0.0
         if p.last_hit is not None and not p.dead:
             flash_left = balance.PLAYER_HURT_FLASH - (now - p.last_hit["time"])
@@ -118,7 +133,7 @@ class PlayerRig:
         if flash_left > 0:
             shove = balance.PLAYER_HURT_SHOVE * flash_left / balance.PLAYER_HURT_FLASH
         return {"facing": math.degrees(p.facing), "sway": sway, "scale_index": si, "hands": hands, "weapon": weapon,
-                "white": flash_left > 0, "shove": (p.last_push[0] * shove, p.last_push[1] * shove)}
+                "white": flash_left > 0, "shove": (p.last_push[0] * shove, p.last_push[1] * shove), "bottle": bottle}
 
     def _hands(self, p, now: float, state: str, swing: float) -> tuple[dict, tuple | None]:
         """Hand points (player frame: +x forward, +y right) and the held weapon (key, grip point, angle in
@@ -194,6 +209,12 @@ class PlayerRig:
         head = _rot((balance.PLAYER_HEAD_FORWARD, 0.0), f)
         img = self._img("head", pose["facing"], 0, white, dead)
         blits.append((img, _centered(img, cam, (ox + head[0]) * px, (oy + head[1]) * px)))
+        if pose["bottle"] is not None:
+            key, hand_pt = pose["bottle"]
+            b = self.bottles.get(key)
+            if b is not None:
+                hx, hy = _rot(hand_pt, f)
+                blits.append((b, _centered(b, cam, (ox + hx) * px, (oy + hy) * px)))
         target.fblits(blits)
 
 

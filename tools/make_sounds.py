@@ -674,6 +674,25 @@ def _clue_sounds() -> dict[str, list[float]]:
     return out
 
 
+def _perk_sounds() -> dict[str, list[float]]:
+    """Perks & side panels (slice 20): drinking the tonic (gulps + a rising chime), a Golden Bullets lucky kill (coin
+    sparkle), losing a perk (falling tone), the side panel sliding open / shut (soft wooden clicks)."""
+    out: dict[str, list[float]] = {}
+    gulps = [_shift(_render(0.09, lambda t, d: math.sin(2 * math.pi * (180 - 400 * t) * t) * 0.45
+                            * _env(t, d, 0.005, 1.5)), i * 0.16) for i in range(3)]
+    chime = _shift(_render(0.4, lambda t, d: (math.sin(2 * math.pi * (660 + 500 * t) * t) * 0.18
+                                             + math.sin(2 * math.pi * 1320 * t) * 0.08) * _env(t, d, 0.01, 1.3)), 0.5)
+    out["perk_drink"] = _mix(*gulps, chime)
+    out["perk_golden"] = _mix(*[_shift(_render(0.22, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.26
+                                               * _env(t, d, 0.002, 1.6)), i * 0.06)
+                                for i, f in enumerate((1318.5, 1760.0, 2093.0))])
+    out["perk_lose"] = _render(0.35, lambda t, d: math.sin(2 * math.pi * (520 - 600 * t) * t) * 0.28
+                               * _env(t, d, 0.005, 1.2))
+    out["side_panel_open"] = _clicks("side_panel_open", (520, 760), (0.05,))
+    out["side_panel_close"] = _clicks("side_panel_close", (700, 460), (0.05,))
+    return out
+
+
 def _weapon_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     out["shotgun_shot"] = _gun_shot("shotgun", 0.24, 150, 0.22, 0.95, boom=0.8)
@@ -761,6 +780,7 @@ def build_all() -> list[str]:
     bank.update(_chest_sounds())
     bank.update(_power_sounds())
     bank.update(_clue_sounds())
+    bank.update(_perk_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

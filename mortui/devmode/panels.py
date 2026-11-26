@@ -131,6 +131,11 @@ def _match_panel(app) -> dict:
         from mortui.systems import chest
         info["lucky chest"] = (f"#{ch.active} {chest.room_name(world, ch.active)} · uses {ch.uses}/"
                                f"{balance.LUCKY_CHEST_USES_BEFORE_MOVE} · last rolled {ch.last_rolled or '-'}")
+    from mortui.systems import perks
+    gb = world.perks.golden
+    info["golden bag"] = (f"{gb.position()} · {gb.kills} kills, {gb.lucky} lucky, +{gb.paid:g}"
+                          + (" · next forced lucky" if gb.force_next else "")
+                          + ("" if perks.has(world.player, "golden_bullets") else " · perk not owned"))
     forced = world.rng.forced_list()
     info["forced results"] = "; ".join(forced) if forced else "-"
     st = getattr(scene, "stats", None)
@@ -181,6 +186,10 @@ def _player_panel(app) -> dict | list:
     from mortui.systems import interact, status
     info["statuses"] = status.describe(p, now) + ("  ·  on a cobweb" if p.on_web else "")
     info["interact"] = interact.describe(world, p)
+    from mortui.systems import perks
+    info["perks"] = perks.describe(world, p)
+    info["repair"] = perks.repair_line(p)
+    info["side panel"] = world.panel.debug_info(now)
     if p.forced_move is not None or p.forced_aim is not None or p.forced_use:
         info["test"] = " ".join(x for x in ("walk" if p.forced_move else "", "aim" if p.forced_aim else "") if x)
     if p.forced_use:
@@ -217,6 +226,8 @@ def _weapons_panel(app) -> list:
     if p.sprinting:
         extra.append("sprinting: guns can't fire")
     rows.append("  ·  ".join(extra) if extra else "ready to act")
+    from mortui.systems import perks
+    rows.extend("perk: " + part for part in perks.effects_line(p).split("  ·  "))
     w = world.wallet
     rows.append(f"coins {w.coins:g} (shown {economy.shown(w.coins)})  ·  earned {w.earned:g}  ·  spent {w.spent:g}")
     return rows

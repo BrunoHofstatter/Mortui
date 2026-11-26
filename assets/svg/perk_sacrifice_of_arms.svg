@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <!-- Perk badge sacrifice_of_arms (doc 12 C3): a white symbol on a round badge in the perk's color (#7a1a3c). HUD icon, station
+       plaque and side panel. -->
+  <defs>
+    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    </radialGradient>
+  </defs>
+  <circle cx="50" cy="50" r="46" fill="#7a1a3c" stroke="#1b1216" stroke-width="5"/>
+  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
+  <path d="M44 14 h12 v14 h10 v6 h-10 v34 l-6 12 l-6 -12 v-34 h-10 v-6 h10 z" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><path d="M72 64 q6 8 0 12 q-6 -4 0 -12 z" fill="#ffffff" stroke="#1b1216" stroke-width="1.5"/>
+</svg>

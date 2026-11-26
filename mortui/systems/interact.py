@@ -13,15 +13,19 @@ E is held. Refusals ("Not enough coins", "Already wearing better", "Can't repair
 prompt is for REFUSAL_TIME. Slice 17: the lucky chests. The active chest: E opens the menu (idle), takes the waiting weapon (waiting); F
 disposes it (in range only, `press_f`); nothing while it rolls. A locked chest: "Press E – Where is the chest?",
 E shows "The lucky chest is in the [Room]." Slice 18: the power switch (power off only): E opens the power menu.
-Slice 19: a revealed clue note in range: E picks it up. Later slices add perks, machines.
+Slice 19: a revealed clue note in range: E picks it up.
+Slice 20: perk stations. E (press) opens the station's side panel (systems/sidepanel.py); without power it refuses
+"Needs power". While a side panel is open E belongs to it: a press confirms (buys / replaces) instead of using the
+closest target, the hold-E repair waits, and the prompt is the panel's station. Later slices add machines.
 """
 
 from __future__ import annotations
 
 import balance
-from mortui.systems import armor, barricades, chest, clue, doors, economy, power
+from mortui.systems import armor, barricades, chest, clue, doors, economy, perks, power, sidepanel
 
-_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5, "power": 6, "clue": 7}
+_ORDER = {"barricade": 0, "door": 1, "gate": 2, "armor": 3, "chest": 4, "chest_locked": 5, "power": 6, "clue": 7,
+          "perk": 8}
 
 
 class State:
@@ -82,6 +86,10 @@ def candidates(world, p) -> list[tuple]:
             out.append((d, _ORDER["power"], "power", sw.id))
     for d, nid in clue.pickable(world, p):
         out.append((d, _ORDER["clue"], "clue", nid))
+    for sid, obj in world.perk_stations.items():
+        d = perks.distance(obj, p.x, p.y)
+        if d <= reach:
+            out.append((d, _ORDER["perk"], "perk", sid))
     out.sort()
     return out
 
@@ -108,6 +116,11 @@ def update(world, p) -> None:
     st.press_queued = False
     t = target(world, p)
     st.last = t
+    if world.panel.open:                              # E belongs to the side panel (doc 10 §1)
+        barricades.update_repair(world, p, False)
+        if pressed:
+            sidepanel.confirm(world, p)
+        return
     barricades.update_repair(world, p, h and t is not None and t[0] == "barricade")
     if t is None or not pressed:
         return
@@ -129,6 +142,11 @@ def update(world, p) -> None:
         power.open_menu(world, p)
     elif kind == "clue":
         clue.pick_up(world, oid)
+    elif kind == "perk":
+        if not world.power.on and perks.built(perks.station_perk(world, oid)):
+            refuse(world, "needs_power")
+        else:
+            sidepanel.open(world, "perk", oid)
 
 
 def press_f(world, p) -> bool:
@@ -144,6 +162,9 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
     st = world.interact
     if st.refusal is not None and world.time - st.refusal[1] < balance.REFUSAL_TIME:
         return st.refusal[0], "refusal", st.refusal[2]
+    sp = world.panel
+    if sp.open and sp.kind == "perk" and p is not None:
+        return perks.prompt_for(world, p, sp.station)
     t = target(world, p)
     if t is None:
         return None
@@ -165,6 +186,8 @@ def prompt(world, p) -> tuple[str, str, dict] | None:
         return "power", "prompt", {}
     if kind == "clue":
         return "clue", "prompt", {}
+    if kind == "perk":
+        return perks.prompt_for(world, p, oid)
     obj = world.armor_stations[oid]
     piece, tier = obj.props["piece"], obj.props["tier"]
     if armor.owns_better(p, piece, tier):
@@ -197,6 +220,6 @@ def register_commands(reg) -> None:
         return f"E pressed for one step (target now: {what})."
 
     reg.add("press", press, args=[Arg("key", CHOICE, optional=True, default="e", choices=["e", "f"])],
-            help="test tool: press E once (doors, armor, chest, power switch, clue note; hold-E repair needs "
-                 "'use on'), or F",
+            help="test tool: press E once (doors, armor, chest, power switch, clue note, perk stations and the side "
+                 "panel's Buy; hold-E repair needs 'use on'), or F",
             example="press f")
