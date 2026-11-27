@@ -282,7 +282,8 @@ OVERLAY_POWER_COLORS = {                # `power` overlay
     "wave": (255, 220, 140),
 }
 OVERLAY_UNIQUE_COLORS = {"slow": (200, 230, 255), "speed": (255, 150, 230), "crit": (255, 236, 160),   # `uniques`
-                         "lone": (140, 220, 140), "lone_off": (230, 110, 90)}                         # (slice 27)
+                         "lone": (140, 220, 140), "lone_off": (230, 110, 90), "rear": (255, 100, 90),   # (slices 27-28)
+                         "hammer": (255, 200, 110), "block": (255, 90, 80), "block_idle": (160, 110, 110)}
 OVERLAY_CLUE_COLORS = {                 # `clue` overlay (slice 19)
     "active": (255, 236, 150),          #   the note(s) of this match, the reveal radius
     "spot": (150, 150, 150),            #   every other clue spot (empty floor)
@@ -1049,6 +1050,20 @@ COLOR_TRAIL_SLOW_EDGE = (0x9C, 0xB8, 0xD0)
 TRAIL_SPEED_COLORS = ((0xF0, 0x46, 0x46), (0xF5, 0xA0, 0x3C), (0xF0, 0xE0, 0x46), (0x4C, 0xD8, 0x5A),
                       (0x4C, 0x82, 0xF5), (0xA0, 0x5A, 0xF0))   # the speed trail's rainbow, cycling along it
 TRAIL_LOOK_MAX = 12                     # trails drawn at most (the newest)
+# Slice 28: Saber U2 / U3 block guard arc + parry flash + reflect beam, Laser U3 heat-speed wisps.
+SABER_BLOCK_RADIUS = 1.15               # tiles: guard arc drawn in front of the player while the window runs
+SABER_BLOCK_ARC_PX = 4                  # px: guard arc glow width
+COLOR_SABER_BLOCK = (0xFF, 0x48, 0x3C)
+COLOR_SABER_BLOCK_CORE = (0xFF, 0xF0, 0xEA)
+SABER_PARRY_TIME = 0.22                 # s parry flash lasts on a blocked attack
+SABER_PARRY_RADIUS = 1.0                # tiles
+SABER_REFLECT_TIME = 0.22               # s reflect beam lingers from player to sender
+SABER_REFLECT_GLOW_PX = 7               # px
+SABER_REFLECT_CORE_PX = 2               # px
+COLOR_SABER_REFLECT = (0xFF, 0x32, 0x32)
+COLOR_SABER_REFLECT_CORE = (0xFF, 0xFA, 0xF0)
+LASER_HEAT_AURA_WISPS = 4               # electric-blue speed wisps around the player while Laser U3 heat speed runs
+COLOR_LASER_HEAT_AURA = (0x5C, 0xB8, 0xFF)
 # Slowed creatures (Slow Bullets): frost-white wisps at their feet, like the player's (COLOR_SLOW_WISP).
 CREATURE_SLOW_WISPS = 4
 SIGNAL_FLASH_HZ = 8.0                   # banner flashes per second during the rule-switch grace
@@ -1395,6 +1410,15 @@ RAINBOW_SLOW = 0.30             # slow trail: 30% of the creature's speed remove
 RAINBOW_SLOW_LINGER = 0.25      # s the slow stays after the creature leaves the trail
 RAINBOW_SPEED_BONUS = (0.25, 0.20)  # speed trail: + walk, + sprint while the boost runs
 RAINBOW_SPEED_TIME = 2.0        # s the boost runs, restarted by touching a speed trail again
+# Slice 28 (doc 05 §6.3-§6.5): the unique upgrades of the Ray Gun, Laser Pistol, Hammer and Red Light Saber.
+RAY_REAR_DAMAGE = (0.5, 1.0)    # Ray Gun U2 / U3 rear shot damage share: U2 50%, U3 full
+RAY_REAR_INTERVAL = 0.5         # s: rear shot's own fire_interval (independent of left click, doc 05 §6.3)
+LASER_HEAT_DAMAGE = 0.5         # Laser U2: damage x (1 + this x heat fraction); +45% at 90% heat
+LASER_HEAT_SPEED = (0.15, 0.10) # Laser U3: + walk, + sprint at full heat while holding it
+HAMMER_STUN_TIME = 1.0          # Hammer U3: every creature hit is stunned this long (bosses immune)
+SABER_BLOCK_WINDOW = 0.2        # Saber U2: s after a powered swing lands where front attacks are blocked
+SABER_BLOCK_ARC = 90            # degrees: front arc centered on facing that blocks
+SABER_REFLECT_MULT = 2.0        # Saber U3: blocked attacks deal this x saber damage back to the sender
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
                "magazine": 13, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
@@ -1436,8 +1460,8 @@ WEAPONS = {
                 "knockback": 0.0,
                 "upgrades": (
                     {"damage": 67, "total": 80},
-                    {"damage": 84, "magazine": 16, "unique": "rear_shot"},
-                    {"damage": 100, "total": 100, "unique": "rear_full"})},
+                    {"damage": 84, "magazine": 16, "unique": "rear_shot", "rear": RAY_REAR_DAMAGE[0]},
+                    {"damage": 100, "total": 100, "unique": "rear_full", "rear": RAY_REAR_DAMAGE[1]})},
     "laser": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 34, "fire_interval": 0.35,
               "magazine": None, "reserve": None, "reload_time": None, "range": None, "pierce": 0,
               "knockback": 0.0, "ammo": "heat", "heat_shots": 8, "cool_delay": 0.4, "cool_rate": 0.5,
@@ -1456,7 +1480,7 @@ WEAPONS = {
                "hit_delay": 0.15, "interrupts": True,
                "upgrades": (
                    {"damage": 20, "knockback": 16.5},
-                   {"damage": 25, "knockback": 17.5, "unique": "full_swing"},
+                   {"damage": 25, "knockback": 17.5, "unique": "full_swing", "arc": 360},
                    {"damage": 30, "knockback": 20.0, "unique": "stun"})},
     "saber": {"type": "melee", "damage": 60, "knockback": 0.75, "arc": 90, "reach": 2.5, "cooldown": 0.4,
               "hit_delay": 0.05, "interrupts": False, "battery": SABER_BATTERY, "hilt_damage": 15,
@@ -2755,6 +2779,22 @@ def load_checks():
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     need(isinstance(TRAIL_SPEED_COLORS, tuple) and TRAIL_SPEED_COLORS and all(is_rgb(c) for c in TRAIL_SPEED_COLORS),
          "TRAIL_SPEED_COLORS must be (r, g, b) tuples")
+    # Slice 28: the Ray Gun / Laser / Hammer / Saber uniques (doc 05 §6.3-§6.5) and their looks.
+    for name in ("RAY_REAR_INTERVAL", "LASER_HEAT_DAMAGE", "HAMMER_STUN_TIME", "SABER_BLOCK_WINDOW",
+                 "SABER_REFLECT_MULT", "SABER_BLOCK_RADIUS", "SABER_PARRY_TIME", "SABER_PARRY_RADIUS",
+                 "SABER_REFLECT_TIME"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(isinstance(RAY_REAR_DAMAGE, tuple) and len(RAY_REAR_DAMAGE) == 2
+         and all(is_num(c) and c > 0 for c in RAY_REAR_DAMAGE), "RAY_REAR_DAMAGE must be 2 numbers > 0")
+    need(isinstance(LASER_HEAT_SPEED, tuple) and len(LASER_HEAT_SPEED) == 2
+         and all(is_num(c) and c >= 0 for c in LASER_HEAT_SPEED), "LASER_HEAT_SPEED must be 2 numbers >= 0")
+    need(is_num(SABER_BLOCK_ARC) and 0 < SABER_BLOCK_ARC <= 360, "SABER_BLOCK_ARC must be 0..360 degrees")
+    for name in ("SABER_BLOCK_ARC_PX", "SABER_REFLECT_GLOW_PX", "SABER_REFLECT_CORE_PX"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_int(LASER_HEAT_AURA_WISPS) and LASER_HEAT_AURA_WISPS >= 0, "LASER_HEAT_AURA_WISPS must be a whole number >= 0")
+    for name in ("COLOR_SABER_BLOCK", "COLOR_SABER_BLOCK_CORE", "COLOR_SABER_REFLECT", "COLOR_SABER_REFLECT_CORE",
+                 "COLOR_LASER_HEAT_AURA"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     for name in ("COLOR_UPGRADE_GAUGE", "COLOR_UPGRADE_SPARK", "COLOR_UPGRADE_BOUGHT", "COLOR_UPGRADE_CHECK",
                  "COLOR_UPGRADE_NEXT", "COLOR_UPGRADE_LOCKED", "COLOR_UPGRADE_MAX", "COLOR_HUD_UPGRADE_PIP",
                  "COLOR_HUD_UPGRADE_PIP_EMPTY", "COLOR_HUD_STAB_BAR", "COLOR_STUN_STAR", "COLOR_BLEED", "COLOR_KNIFE_STAB"):
@@ -2942,7 +2982,7 @@ def check_enemies(table):
 
 
 UPGRADE_FIELDS = {"damage", "total", "magazine", "heat_shots", "knockback", "battery", "unique", "double",
-                  "speed_bonus", "stab", "pellets", "pierce", "fire_interval"}     # the last 3: slice 27 U2 rows
+                  "speed_bonus", "stab", "pellets", "pierce", "fire_interval", "rear", "arc"}   # slice 27-28 rows
 
 
 def check_upgrades(key, w):
@@ -2988,6 +3028,11 @@ def check_upgrades(key, w):
         if "fire_interval" in u and not (isinstance(u["fire_interval"], (int, float))
                                          and 0 < u["fire_interval"] < w.get("fire_interval", 0)):
             errors.append(f"{at}: fire_interval must be > 0 and faster than the base row's")
+        if "rear" in u and not (isinstance(u["rear"], (int, float)) and not isinstance(u["rear"], bool) and u["rear"] > 0):
+            errors.append(f"{at}: rear damage share must be a number > 0")
+        if "arc" in u and not (isinstance(u["arc"], (int, float)) and not isinstance(u["arc"], bool)
+                               and w.get("arc", 0) < u["arc"] <= 360):
+            errors.append(f"{at}: arc must be > the base row's and <= 360 degrees")
     return errors
 
 

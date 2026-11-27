@@ -123,9 +123,11 @@ def test_upgraded_pistol_keeps_four_hits_per_zombie_on_easy():
         assert math.ceil(hp / dmg - 1e-9) == 4, (tier, hp, dmg)
 
 
-def test_unbuilt_unique_shows_general_only_text():
+def test_unbuilt_unique_shows_general_only_text(monkeypatch):
     from mortui.data import texts
-    name, desc, general = machines.text_for("ray_gun", 2)                 # slice 28 (rifle is built since 27)
+    # All 10 built weapons' uniques are built from slice 28 on; hide two to keep the stand-in fallback tested.
+    monkeypatch.setattr(upgrades, "BUILT_UNIQUES", upgrades.BUILT_UNIQUES - {"rear_shot", "stun"})
+    name, desc, general = machines.text_for("ray_gun", 2)
     assert general and desc == texts.UPGRADE_GENERAL_ONLY["gun"][1] == "Hits harder, bigger magazine."
     assert name == "Upgrade II"
     name, desc, general = machines.text_for("pistol", 2)
@@ -263,10 +265,11 @@ def test_max_refusals_and_walk_away(map_data):
     assert not w.panel.open and seen(w, "refusal", "needs_power")
 
 
-def test_standin_upgrade_logged(map_data):
+def test_standin_upgrade_logged(map_data, monkeypatch):
+    monkeypatch.setattr(upgrades, "BUILT_UNIQUES", upgrades.BUILT_UNIQUES - {"rear_shot"})
     w = make_world(map_data)
     p = w.player
-    wb.give_gun(w, p, "ray_gun")                         # slice 28 (the Rifle's uniques are built since 27)
+    wb.give_gun(w, p, "ray_gun")
     at_machine(w)
     steps(w, 10)
     press(w)

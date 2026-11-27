@@ -104,10 +104,15 @@ class Gun:
         self.bursts = 0                         # bursts fired (Rainbow U2 / U3: every 4th lays a trail)
         self.trail_next: str | None = None      # the running burst's first bullet lays this trail ("slow" / "speed")
         self.crits = 0                          # Sniper U3 headshots landed
+        self.next_rear = -1.0                   # Ray Gun U2 / U3: rear shot's own fire_interval (independent of left)
+        self.rear_shots = 0
 
     @property
     def reloading(self) -> bool:
         return self.reload_end is not None
+
+    def can_rear(self) -> bool:
+        return bool(wstats(self).get("rear"))
 
     def debug_info(self, now: float) -> dict:
         s = wstats(self)
@@ -121,6 +126,10 @@ class Gun:
         info = {"key": self.key, "level": f"U{self.level}", "mag": f"{self.mag}/{s['magazine']}",
                 "reserve": self.reserve,
                 "fire in": round(max(0.0, self.next_fire - now), 3), "shots": self.shots}
+        if self.can_rear():
+            info["rear in"] = round(max(0.0, self.next_rear - now), 3)
+            if self.rear_shots:
+                info["rear shots"] = self.rear_shots
         if self.reloading:
             info["reload left"] = round(self.reload_end - now, 3)
         if self.burst_left:
@@ -152,6 +161,9 @@ class MeleeWeapon:
         self.stab_start = -1.0                  # for the rig's thrust
         self.stab_id = 0
         self.stabs = 0
+        self.block_until = -1.0                 # Saber U2 / U3: front block window after each powered swing lands
+        self.blocks = 0
+        self.reflects = 0
 
     def hilt(self) -> bool:
         """An empty battery: the next swing is a hilt bash."""
@@ -165,6 +177,9 @@ class MeleeWeapon:
                 "swings": self.swings}
         if self.can_stab():
             info["stab"] = f"{max(0.0, self.next_stab - now):.2f} s" if now < self.next_stab else "ready"
+        if uniques.has(wstats(self), uniques.SABER_BLOCK):
+            left = self.block_until - now
+            info["block"] = f"{left:.2f} s" if left > 0 else "idle"
         if self.battery is not None:
             info["battery"] = f"{self.battery} kJ" + (" (hilt)" if self.hilt() else "")
         if self.swing_at is not None:
@@ -321,13 +336,23 @@ def set_level(world, p, which, level: int, source: str = "dev"):
 
 
 def speed_bonuses(p) -> list:
-    """(source, walk, sprint) from the weapon in your hands (Knife U2 light feet; later Laser U3: only the bigger of
-    the two counts, and you hold one at a time)."""
+    """(source, walk, sprint) from the weapon in your hands (Knife U2 light feet; Laser U3 heat speed: only the bigger
+    of the two counts, and you hold one at a time)."""
     lo = getattr(p, "weapons", None)
-    if lo is None or lo.held != MELEE:
+    if lo is None:
         return []
-    bonus = wstats(lo.melee).get("speed_bonus")
-    return [("light feet", bonus[0], bonus[1])] if bonus else []
+    if lo.held == MELEE:
+        bonus = wstats(lo.melee).get("speed_bonus")
+        return [("light feet", bonus[0], bonus[1])] if bonus else []
+    w = lo.held_weapon()
+    if isinstance(w, Gun) and w.heat is not None:
+        s = wstats(w)
+        if uniques.has(s, uniques.HEAT_SPEED):
+            frac = laser.fraction(w.heat, s)
+            if frac > 0.0:
+                walk, sprint = uniques.heat_speed_bonus(frac)
+                return [("heat speed", walk, sprint)]
+    return []
 
 
 def select(world, p, which: int | str) -> bool:
@@ -342,12 +367,14 @@ def select(world, p, which: int | str) -> bool:
     old = lo.held_weapon()
     if isinstance(old, Gun) and old.burst_left:
         _stop_burst(world, old, "switch")
+    if lo.held == MELEE:
+        lo.melee.block_until = -1.0              # switching off the Saber ends any active block window
     if lo.held != MELEE and 0 <= lo.held < len(lo.slots):
         lo.last_gun = lo.held
     lo.held = which
     switch = perks.switch_time(p)               # WEAPON_SWITCH_TIME, Fast Hands: FAST_HANDS_SWITCH_TIME
     lo.switch_end = now + switch
-    lo.press_time = None                         # a click meant for the old weapon is not carried over
+    lo.press_time = lo.alt_time = None          # a click meant for the old weapon is not carried over
     _emit(world, f"switch {before} -> {lo.held_key()} ({switch:g} s)", what="switch",
           weapon=lo.held_key())
     return True
@@ -607,13 +634,22 @@ def _trace(world, p, angle: float, rng: float, pierce) -> dict:
                          p.x, p.y, angle, rng, pierce)
 
 
-def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0) -> None:
+def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None = None, rear: bool = False) -> None:
     """One bullet / blast / bolt leaves the gun: ammo or heat, the ray(s), the hits, the event. `mult`: this bullet's
-    share of the damage (the Pistol pair's 2nd bullet)."""
+    share of the damage (the Pistol pair's 2nd bullet, or the Ray Gun U2 rear shot). `angle`: overrides facing
+    (Ray Gun rear shot fires straight behind)."""
     lo = p.weapons
     s = wstats(gun)
-    if mult != 1.0:
-        s = dict(s, damage=s["damage"] * mult)
+    heat_mult = 1.0
+    notes = []
+    if rear:
+        notes.append(f"rear shot {mult * 100:.0f}%" if abs(mult - 1.0) > 1e-9 else "rear shot")
+    if gun.heat is not None and uniques.has(s, uniques.HEAT_DAMAGE):
+        heat_mult = uniques.heat_damage_mult(laser.fraction(gun.heat, s))      # read BEFORE this shot adds +1 heat
+        if heat_mult > 1.0 + 1e-9:
+            notes.append(f"heat +{(heat_mult - 1) * 100:.0f}%")
+    base_mult = mult * heat_mult
+    base_note = ", ".join(notes)
     used = 0 if (lo.infammo or gun.heat is not None) else 1
     gun.mag -= used
     gun.shots += 1
@@ -622,40 +658,42 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0) -> None:
     sid = lo.shot_id
     overheat = laser.add_shot(gun.heat, s, at) if gun.heat is not None else False
     rng = _shot_range(world, s)
+    shot_angle = p.facing if angle is None else angle
     if s.get("pellets", 1) >= 2:
         # Pellets one at a time, left to right: each traced against the creatures still alive (pass-through).
         pellets = []
         hits = 0
         landed = []
-        for a in hitscan.pellet_angles(p.facing, s):
+        for a in hitscan.pellet_angles(shot_angle, s):
             r = _trace(world, p, a, rng, s["pierce"])
-            hitscan.apply(world, p, gun.key, r, sid, blast=True, stats=s)   # pushes along the aim
+            hitscan.apply(world, p, gun.key, r, sid, blast=True, stats=s, base_mult=base_mult, base_note=base_note)
             hits += len(r["landed"])
             landed += r["landed"]
             ex, ey = r["end"]
             pellets.append((ex, ey, r["stop"], a))
-        lo.last = {"pellets": len(pellets), "hits": hits, "mult": 1.0}
+        lo.last = {"pellets": len(pellets), "hits": hits, "mult": base_mult, "rear": rear}
         if uniques.has(s, uniques.GLANCING_STUN):
             _glancing_stun(world, landed)
         mid = pellets[len(pellets) // 2]
         on = sum(1 for pl in pellets if pl[2] == "creature")
         _emit(world, f"{gun.key} shot #{sid}: {len(pellets)} pellets, {on} on creatures, {hits} hit(s), "
                      f"mag {gun.mag}, reserve {gun.reserve}", what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y,
-              x1=mid[0], y1=mid[1], angle=p.facing, stop=mid[2], ammo=used, hits=hits, pellets=pellets, n=gun.shots)
+              x1=mid[0], y1=mid[1], angle=shot_angle, stop=mid[2], ammo=used, hits=hits, pellets=pellets, n=gun.shots,
+              rear=rear)
     else:
-        result = _trace(world, p, p.facing, rng, s["pierce"])
+        result = _trace(world, p, shot_angle, rng, s["pierce"])
         ex, ey = result["end"]
         extra = {"heat": round(gun.heat.heat, 3)} if gun.heat is not None else {}
         ammo_text = (f"heat {gun.heat.heat:g}/{s['heat_shots']}" if gun.heat is not None
                      else f"mag {gun.mag}, reserve {gun.reserve}")
-        _emit(world, f"{gun.key} shot #{sid}: {result['stop']} at {result['length']:.2f} t, "
+        _emit(world, f"{gun.key}{' rear' if rear else ''} shot #{sid}: {result['stop']} at {result['length']:.2f} t, "
                      f"{len(result['hits'])} hit(s), {ammo_text}", what="shot", weapon=gun.key, shot=sid, x0=p.x,
-              y0=p.y, x1=ex, y1=ey, angle=p.facing, stop=result["stop"], ammo=used, hits=len(result["hits"]),
-              n=gun.shots, level=gun.level, share=mult, **extra)
-        hitscan.apply(world, p, gun.key, result, sid, stats=s)
+              y0=p.y, x1=ex, y1=ey, angle=shot_angle, stop=result["stop"], ammo=used, hits=len(result["hits"]),
+              n=gun.shots, level=gun.level, share=mult, rear=rear, **extra)
+        hitscan.apply(world, p, gun.key, result, sid, stats=s, base_mult=base_mult, base_note=base_note)
         got = result["landed"]
         gun.crits += sum(1 for h in got if h.get("crit"))
-        lo.last = {"pellets": 1, "hits": len(got), "mult": got[0]["mult"] if got else 1.0}
+        lo.last = {"pellets": 1, "hits": len(got), "mult": got[0]["mult"] if got else base_mult, "rear": rear}
         if gun.trail_next is not None:           # the trail burst's first bullet: its ray is the trail
             uniques.lay(world, gun.trail_next, p.x, p.y, ex, ey, f"{gun.key} burst {gun.bursts}")
             gun.trail_next = None
@@ -686,7 +724,7 @@ def unique_line(world, p, gun: Gun) -> str:
         if r["hits"]:
             aimed = r["hits"][0][1]
             n = uniques.lone_count(world, aimed)
-    return uniques.gun_line(gun, s, aimed, n)
+    return uniques.gun_line(gun, s, world.time, aimed, n)
 
 
 def _swing(world, p, m: MeleeWeapon, anchor: float) -> None:
@@ -722,18 +760,56 @@ def swing_stats(m: MeleeWeapon) -> dict:
 def _land_swing(world, p, m: MeleeWeapon) -> None:
     s = swing_stats(m)
     result = melee_mod.resolve(world, p, m.key, s, m.swing_angle, m.swing_id)
+    p.weapons.last = {"pellets": 1, "hits": len(result["landed"]), "mult": 1.0, "rear": False}
+    if uniques.has(s, uniques.HAMMER_STUN) and result["landed"]:
+        _hammer_stun(world, result["landed"])
+    if not m.swing_hilt and p.weapons.held == MELEE and uniques.has(s, uniques.SABER_BLOCK):
+        m.block_until = world.time + balance.SABER_BLOCK_WINDOW
+        _emit(world, f"{m.key} block window {balance.SABER_BLOCK_WINDOW:g} s (front {balance.SABER_BLOCK_ARC:g} deg)",
+              what="block_window", weapon=m.key, until=m.block_until, duration=balance.SABER_BLOCK_WINDOW)
     _emit(world, f"{m.key} swing #{m.swing_id} lands: {len(result['landed'])} hit(s)", what="swing_hit",
           weapon=m.key, shot=m.swing_id, x=p.x, y=p.y, angle=m.swing_angle, arc=s["arc"], reach=s["reach"],
           radius=p.hitbox + s["reach"], hits=len(result["landed"]), hilt=m.swing_hilt)
 
 
-# ---- Knife U3: the stab (doc 05 §6.3) ------------------------------------------------------------------
+def _hammer_stun(world, landed: list[dict]) -> None:
+    """Hammer U3: every surviving unshielded creature hit is stunned HAMMER_STUN_TIME (bosses / dummies immune)."""
+    from mortui.systems import status
+    by_id = {c.id: c for c in world.creatures}
+    for h in landed:
+        if h.get("absorbed") or h.get("killed"):
+            continue
+        c = by_id.get(h["target"])
+        if c is not None and not c.dead and status.stun(world, c, balance.HAMMER_STUN_TIME, "hammer stun"):
+            world.unique_counts["hammer_stuns"] += 1
+
+
+# ---- Right click: Knife U3 stab & Ray Gun U2 / U3 rear shot (doc 05 §6.3) ----------------------------------
 def _alt(world, p, w, dt: float) -> None:
-    """A right click waiting: the stab when the knife (U3) is in your hands and its cooldown is over."""
+    """A right click waiting: Ray Gun U2 / U3 rear shot, or Knife U3 stab."""
     lo = p.weapons
     now = world.time
     eps = balance.TIME_EPSILON
     press = lo.alt_time
+    if isinstance(w, Gun) and w.can_rear():
+        if p.sprinting:
+            lo.alt_time = None
+            return
+        if w.mag <= 0:
+            lo.alt_time = None
+            if not w.reloading:
+                why = start_reload(world, p, w)
+                if why is not None and not lo.dry_logged:
+                    lo.dry_logged = True
+                    _emit(world, f"{w.key}: click, empty ({why})", what="dry", weapon=w.key)
+            return
+        ready = max(w.next_rear, lo.switch_end, w.reload_end if w.reloading else -1.0)
+        if now >= ready - eps:
+            lo.alt_time = None
+            _fire_rear(world, p, w, _anchor(ready, now, dt))
+        elif ready - press > balance.CLICK_BUFFER + eps:
+            lo.alt_time = None
+        return
     if not isinstance(w, MeleeWeapon) or not w.can_stab():
         lo.alt_time = None
         _emit(world, f"right click: nothing to do with the {lo.held_key()}", what="alt_none", weapon=lo.held_key())
@@ -746,6 +822,15 @@ def _alt(world, p, w, dt: float) -> None:
         lo.alt_time = None
         _emit(world, f"{w.key} stab not ready ({ready - now:.1f} s left)", what="stab_wait", weapon=w.key,
               left=ready - now)
+
+
+def _fire_rear(world, p, gun: Gun, anchor: float) -> None:
+    """Ray Gun U2 / U3 rear shot: independent RAY_REAR_INTERVAL timer, straight behind, uses 1 ammo."""
+    s = wstats(gun)
+    gun.next_rear = anchor + perks.fire_interval(p, balance.RAY_REAR_INTERVAL)
+    gun.rear_shots += 1
+    world.unique_counts["rear_shots"] += 1
+    _shoot(world, p, gun, anchor, mult=s["rear"], angle=uniques.rear_angle(p.facing), rear=True)
 
 
 def _stab(world, p, m: MeleeWeapon, anchor: float) -> None:
@@ -861,6 +946,9 @@ def describe(world, p) -> list[str]:
     if m.swing_at is not None:
         parts.append(f"lands in {m.swing_at - now:.2f} s")
     rows.append("  ·  ".join(parts))
+    mline = uniques.melee_line(m, ms, now, held=lo.held == MELEE)
+    if mline:
+        rows.append(f"    {mline}")
     return rows
 
 
@@ -1042,7 +1130,7 @@ def register_commands(reg) -> None:
                                                                              "(mouse wheel)")],
             help="switch weapons like the keys do", example="select q")
     reg.add("click", click, args=[Arg("button", CHOICE, optional=True, default="left", choices=["left", "right"])],
-            help="test tool: one left click (fire / swing) or right click (Knife U3 stab) through the real input path",
+            help="test tool: one left click (fire / swing) or right click (Knife U3 stab, Ray Gun U2/U3 rear shot)",
             example="click right")
     reg.add("trigger", trigger, args=[Arg("state", CHOICE, choices=["on", "off", "spam"])],
             help="test tool: hold the fire button (spam = press every step)", example="trigger on")

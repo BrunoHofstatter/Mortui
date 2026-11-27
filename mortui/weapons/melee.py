@@ -30,7 +30,7 @@ def in_arc(px: float, py: float, angle: float, arc_deg: float, reach: float, cx:
     dist = math.hypot(dx, dy)
     if dist - origin_r - r > reach:
         return False
-    if dist <= r:                                # the player is inside its circle
+    if arc_deg >= 360 - 1e-9 or dist <= r:       # full 360° swing (Hammer U2), or the player is inside its circle
         return True
     widen = math.asin(min(1.0, r / dist))
     return angle_diff(math.atan2(dy, dx), angle) <= math.radians(arc_deg) / 2 + widen
@@ -67,5 +67,5 @@ def resolve(world, p, key: str, stats: dict, angle: float, swing_id: int) -> dic
                                  interrupts=stats["interrupts"], shot=swing_id)
         res = combat.hit_creature(world, c, hit)
         if res is not None:
-            landed.append({"target": c.id, "killed": res.killed, "x": c.x, "y": c.y})
+            landed.append({"target": c.id, "killed": res.killed, "absorbed": res.absorbed, "x": c.x, "y": c.y})
     return {"landed": landed}

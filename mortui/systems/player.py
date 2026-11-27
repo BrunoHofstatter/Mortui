@@ -313,8 +313,19 @@ def resolve_hits(world, p: Player) -> None:
     if not p.pending:
         return
     hits, p.pending = p.pending, []
-    best = combat.pick_hit(hits, defense(p))
+    from mortui.weapons import uniques
+    kept = []
     for hit in hits:
+        if hit.kind in ("melee", "projectile") and hit.origin is not None:
+            dx, dy = hit.origin[0] - p.x, hit.origin[1] - p.y
+            ang = math.atan2(dy, dx) if math.hypot(dx, dy) > 1e-9 else p.facing
+            if uniques.try_block(world, p, ang, hit.kind, hit.sender, hit.source):
+                continue
+        kept.append(hit)
+    if not kept:
+        return
+    best = combat.pick_hit(kept, defense(p))
+    for hit in kept:
         if hit is not best:
             world.emit("hurt", f"{hit.source} -> player: dropped, one hit per frame "
                                f"({combat.final_damage(hit, defense(p)):.2f} < "

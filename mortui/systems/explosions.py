@@ -42,7 +42,7 @@ def explode(world, x: float, y: float, radius: float, source: str, player_damage
     p = world.player
     if p is not None and not p.dead and player_damage > 0:
         if math.hypot(p.x - x, p.y - y) - p.hitbox <= radius and sees(world, x, y, p.x, p.y, p.hitbox):
-            hit = Hit(player_damage, source, pierce, (x, y), tier)
+            hit = Hit(player_damage, source, pierce, (x, y), tier, kind="explosion", sender=exclude)
             player_sys.queue_hit(p, hit)
             out["player"] = hit
     if creature_damage > 0 or creature_knockback > 0:

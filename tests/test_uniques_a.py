@@ -129,7 +129,6 @@ def test_all_eight_are_built_and_show_their_texts():
             assert upgrades.built_unique(key, tier), (key, tier)
             _name, desc, general = machines.text_for(key, tier)
             assert not general and desc == texts.UPGRADE_TEXTS[key][tier - 1]
-    assert not upgrades.built_unique("ray_gun", 2)                      # slice 28
 
 
 def test_u2_data_rows():

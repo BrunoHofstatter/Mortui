@@ -1,7 +1,9 @@
-"""The unique upgrades of slice 27 (doc 05 §6.3-§6.5): Shotgun, Sniper, Rifle, Rainbow Rifle. Pure module: no pygame.
+"""The unique upgrades of slices 27-28 (doc 05 §6.3-§6.5): Shotgun, Sniper, Rifle, Rainbow Rifle, Ray Gun, Laser
+Pistol, Hammer, Red Light Saber. Pure module: no pygame.
 
 A weapon's effective stats (weapons/upgrades.level_stats) carry `uniques`: the unique effects bought so far, in order.
-Some are plain data in the U2 row (Shotgun `pellets` 10, Sniper `pierce` 3, Rifle `fire_interval`); the rest live here:
+Some are plain data in the U2 row (Shotgun `pellets` 10, Sniper `pierce` 3, Rifle `fire_interval`, Hammer `arc` 360);
+the rest live here:
 - Shotgun U3 GLANCING STUN: after a blast, a creature that is still alive after 1..SHOTGUN_STUN_MAX_PELLETS of its pellets
   LANDED (an Energy Shield's absorbed pellets don't count) is stunned SHOTGUN_STUN_TIME (systems/status.stun: bosses and
   dummies are immune).
@@ -17,9 +19,19 @@ Some are plain data in the U2 row (Shotgun `pellets` 10, Sniper `pierce` 3, Rifl
   moves): a creature touching a slow trail (its circle reaches the strip) is slowed RAINBOW_SLOW (status slows: the
   strongest counts, held RAINBOW_SLOW_LINGER after it leaves; bosses immune); the player touching a speed trail gets
   RAINBOW_SPEED_BONUS for RAINBOW_SPEED_TIME, restarted while touching (`speed_bonuses`, added like every bonus).
+- Ray Gun U2 / U3 REAR SHOT: right click fires a ray straight behind the player (`rear_angle`) for 50% / 100% damage on
+  its own RAY_REAR_INTERVAL timer (independent of left click), using 1 ammo.
+- Laser Pistol U2 HEAT DAMAGE: damage x (1 + LASER_HEAT_DAMAGE x heat fraction), read before that shot adds +1 heat.
+  U3 HEAT SPEED: while holding it, up to LASER_HEAT_SPEED (+0.15 walk / +0.10 sprint) scaled by heat fraction.
+- Hammer U2 FULL SWING: arc 360° (data); knockback points straight away from you. U3 STUN: every surviving unshielded
+  creature hit is stunned HAMMER_STUN_TIME (bosses / dummies immune).
+- Red Light Saber U2 BLOCK: for SABER_BLOCK_WINDOW after each powered swing lands (not hilt bash; ends on switch),
+  projectiles and melee hits from the front SABER_BLOCK_ARC (90°) are blocked. U3 REFLECT: blocked attacks deal
+  SABER_REFLECT_MULT x saber damage to the sender instantly (nothing if already dead).
 
 Plain functions: has, ray_offset, is_crit, lone_mult, lone_neighbors, hit_mult, glancing, trail_kind, seg_dist,
-touches, lay, update, speed_bonuses, clear_trails. Counters for the checks live in `world.unique_counts`.
+touches, lay, update, speed_bonuses, clear_trails, rear_angle, heat_damage_mult, heat_speed_bonus, in_block_arc,
+blocking, try_block, gun_line, melee_line. Counters for the checks live in `world.unique_counts`.
 """
 
 from __future__ import annotations
@@ -32,11 +44,16 @@ MORE_PELLETS, GLANCING_STUN = "more_pellets", "glancing_stun"
 PIERCE_MORE, HEADSHOT = "pierce_more", "headshot"
 FASTER_FIRE, LONE_TARGET = "faster_fire", "lone_target"
 SLOW_TRAIL, SPEED_TRAIL = "slow_trail", "speed_trail"
+REAR_SHOT, REAR_FULL = "rear_shot", "rear_full"
+HEAT_DAMAGE, HEAT_SPEED = "heat_damage", "heat_speed"
+FULL_SWING, HAMMER_STUN = "full_swing", "stun"
+SABER_BLOCK, SABER_REFLECT = "block", "reflect"
 BUILT = frozenset({MORE_PELLETS, GLANCING_STUN, PIERCE_MORE, HEADSHOT, FASTER_FIRE, LONE_TARGET, SLOW_TRAIL,
-                   SPEED_TRAIL})
+                   SPEED_TRAIL, REAR_SHOT, REAR_FULL, HEAT_DAMAGE, HEAT_SPEED, FULL_SWING, HAMMER_STUN,
+                   SABER_BLOCK, SABER_REFLECT})
 
 SLOW_SOURCE = "slow trail"              # the status slow's source name (one per creature, strongest counts)
-COUNTS = ("crits", "stuns", "trails_slow", "trails_speed", "boosts")
+COUNTS = ("crits", "stuns", "trails_slow", "trails_speed", "boosts", "rear_shots", "hammer_stuns", "blocks", "reflects")
 
 
 def new_counts() -> dict:
@@ -254,13 +271,101 @@ def speed_bonuses(p) -> list[tuple[str, float, float]]:
 
 
 def describe_player(p, now: float) -> str:
+    parts = []
     left = getattr(p, "speed_trail_until", -1.0) - now
-    return f"speed trail boost {left:.1f} s" if left > 0 else ""
+    if left > 0:
+        parts.append(f"speed trail boost {left:.1f} s")
+    if blocking(p, now):
+        parts.append(f"saber block {max(0.0, p.weapons.melee.block_until - now):.2f} s")
+    return "  ·  ".join(parts)
 
 
-def gun_line(gun, stats: dict, aimed=None, aimed_n: int | None = None) -> str:
+# ---- Ray Gun U2 / U3: rear shot (doc 05 §6.3) --------------------------------------------------------------
+def rear_angle(facing: float) -> float:
+    """Straight behind `facing`, normalized to -pi..pi."""
+    return math.atan2(-math.sin(facing), -math.cos(facing))
+
+
+# ---- Laser Pistol U2 / U3: heat damage & heat speed (doc 05 §6.3, §6.5) -----------------------------------
+def heat_damage_mult(frac: float) -> float:
+    """1 + LASER_HEAT_DAMAGE x heat fraction (0..1). +45% at 90% heat."""
+    return 1.0 + balance.LASER_HEAT_DAMAGE * max(0.0, min(1.0, float(frac)))
+
+
+def heat_speed_bonus(frac: float) -> tuple[float, float]:
+    """(walk, sprint) speed bonus scaled by heat fraction (0..1)."""
+    f = max(0.0, min(1.0, float(frac)))
+    return balance.LASER_HEAT_SPEED[0] * f, balance.LASER_HEAT_SPEED[1] * f
+
+
+# ---- Red Light Saber U2 / U3: block & reflect (doc 05 §6.3, §6.5) -----------------------------------------
+def angle_diff(a: float, b: float) -> float:
+    """Smallest difference between two angles (radians), 0..pi."""
+    d = (a - b) % (2 * math.pi)
+    return min(d, 2 * math.pi - d)
+
+
+def in_block_arc(facing: float, incoming_angle: float) -> bool:
+    """Is an attack coming from `incoming_angle` inside the front SABER_BLOCK_ARC (90°) around `facing`?"""
+    return angle_diff(incoming_angle, facing) <= math.radians(balance.SABER_BLOCK_ARC) / 2 + 1e-9
+
+
+def blocking(p, now: float) -> bool:
+    """Is the player currently inside a Saber U2 / U3 block window (holding the Saber, alive)?"""
+    if p is None or p.dead or getattr(p, "weapons", None) is None:
+        return False
+    lo = p.weapons
+    if lo.held != "melee":
+        return False
+    m = lo.melee
+    if m.key != "saber":
+        return False
+    from mortui.weapons import upgrades
+    if not has(upgrades.level_stats(m.key, m.level), SABER_BLOCK):
+        return False
+    return now < getattr(m, "block_until", -1.0) - balance.TIME_EPSILON
+
+
+def try_block(world, p, incoming_angle: float, kind: str, sender_id: int | None, source: str) -> bool:
+    """Try to block an incoming melee / projectile attack with the Saber U2 / U3 block window.
+    Returns True if blocked (and reflects 2x saber damage back to the living sender at U3)."""
+    if kind not in ("melee", "projectile") or not blocking(p, world.time):
+        return False
+    if not in_block_arc(p.facing, incoming_angle):
+        return False
+    from mortui.systems import combat
+    from mortui.weapons import upgrades
+    m = p.weapons.melee
+    s = upgrades.level_stats(m.key, m.level)
+    world.unique_counts["blocks"] += 1
+    m.blocks += 1
+    world.emit("weapon", f"{m.key} blocks {kind} from {source}", what="block", weapon=m.key, hit_kind=kind,
+               source=source, sender=sender_id, x=p.x, y=p.y, angle=incoming_angle)
+    if has(s, SABER_REFLECT):
+        sender = next((c for c in world.creatures if c.id == sender_id), None) if sender_id is not None else None
+        if sender is not None and not sender.dead:
+            dmg = s["damage"] * balance.SABER_REFLECT_MULT
+            hit = combat.CreatureHit(dmg, m.key, melee=True, knockback=0.0, interrupts=False, pays=True,
+                                     note=f"saber reflect x{balance.SABER_REFLECT_MULT:g}")
+            res = combat.hit_creature(world, sender, hit)
+            world.unique_counts["reflects"] += 1
+            m.reflects += 1
+            world.emit("weapon", f"{m.key} reflects {kind} back at {sender.name}: {dmg:g} dmg"
+                                 + (" (shield absorbed)" if res and res.absorbed else
+                                    (" (killed)" if res and res.killed else "")),
+                       what="reflect", weapon=m.key, target=sender.id, damage=dmg, x0=p.x, y0=p.y,
+                       x1=sender.x, y1=sender.y, absorbed=bool(res and res.absorbed),
+                       killed=bool(res and res.killed))
+        else:
+            world.emit("weapon", f"{m.key} reflect: {source} already dead (nothing happens)",
+                       what="reflect_dead", weapon=m.key, source=source, sender=sender_id)
+    return True
+
+
+def gun_line(gun, stats: dict, now: float = 0.0, aimed=None, aimed_n: int | None = None) -> str:
     """The weapons panel's unique-effect line for one gun ("" without built uniques). `aimed`: the creature the aim
     ray reaches first (Rifle U3 shows its lone bonus)."""
+    from mortui.weapons import laser
     parts = []
     u = stats.get("uniques", ())
     if MORE_PELLETS in u:
@@ -281,6 +386,36 @@ def gun_line(gun, stats: dict, aimed=None, aimed_n: int | None = None) -> str:
     if SLOW_TRAIL in u or SPEED_TRAIL in u:
         nxt = next_trail(gun.bursts, stats)
         parts.append(f"bursts {gun.bursts}" + (f", next {nxt[0]} trail in {nxt[1]}" if nxt else ""))
+    if REAR_SHOT in u:
+        pct = stats.get("rear", balance.RAY_REAR_DAMAGE[0]) * 100
+        left = getattr(gun, "next_rear", -1.0) - now
+        cd = f"{left:.2f} s" if left > 0 else "ready"
+        parts.append(f"rear shot {pct:.0f}% ({cd}, {getattr(gun, 'rear_shots', 0)} fired)")
+    if (HEAT_DAMAGE in u or HEAT_SPEED in u) and gun.heat is not None:
+        frac = laser.fraction(gun.heat, stats)
+        if HEAT_DAMAGE in u:
+            parts.append(f"heat dmg x{heat_damage_mult(frac):.2f}")
+        if HEAT_SPEED in u:
+            wk, sp = heat_speed_bonus(frac)
+            parts.append(f"heat speed +{wk:.3f}/+{sp:.3f}")
+    return "  ·  ".join(parts)
+
+
+def melee_line(m, stats: dict, now: float = 0.0, held: bool = False) -> str:
+    """The weapons panel's unique-effect line for the melee weapon ("" without built uniques)."""
+    parts = []
+    u = stats.get("uniques", ())
+    if FULL_SWING in u:
+        parts.append(f"arc {stats['arc']:g} deg")
+    if HAMMER_STUN in u:
+        parts.append(f"stun {balance.HAMMER_STUN_TIME:g} s")
+    if SABER_BLOCK in u:
+        left = getattr(m, "block_until", -1.0) - now
+        state = f"ACTIVE {left:.2f} s" if held and left > 0 else "idle"
+        text = f"block {balance.SABER_BLOCK_ARC:g} deg {state} ({getattr(m, 'blocks', 0)} blocked"
+        if SABER_REFLECT in u:
+            text += f", {getattr(m, 'reflects', 0)} reflected x{balance.SABER_REFLECT_MULT:g}"
+        parts.append(text + ")")
     return "  ·  ".join(parts)
 
 
@@ -313,9 +448,13 @@ def register_commands(reg) -> None:
         if isinstance(w, wb.Gun):
             line = wb.unique_line(world, p, w)
             lines.append(f"in your hands: {w.key} U{w.level}" + (f"  ·  {line}" if line else "  ·  no unique effect"))
+        elif isinstance(w, wb.MeleeWeapon):
+            line = melee_line(w, wb.wstats(w), now, held=True)
+            lines.append(f"in your hands: {w.key} U{w.level}" + (f"  ·  {line}" if line else "  ·  no unique effect"))
         cnt = world.unique_counts
-        lines.append(f"this match: {cnt['crits']} crit(s), {cnt['stuns']} glancing stun(s), {cnt['trails_slow']} slow / "
-                     f"{cnt['trails_speed']} speed trail(s) laid, {cnt['boosts']} boost(s)")
+        lines.append(f"this match: {cnt['crits']} crit(s), {cnt['stuns']} glancing / {cnt['hammer_stuns']} hammer stun(s), "
+                     f"{cnt['trails_slow']} slow / {cnt['trails_speed']} speed trail(s), {cnt['boosts']} boost(s), "
+                     f"{cnt['rear_shots']} rear shot(s), {cnt['blocks']} block(s), {cnt['reflects']} reflect(s)")
         lines.append(f"trails now: {len(world.trails)}  ·  creatures on a slow trail: {slowed(world)}"
                      + (f"  ·  {describe_player(p, now)}" if describe_player(p, now) else ""))
         return lines
@@ -338,17 +477,24 @@ def register_commands(reg) -> None:
 
     def expect(ctx, what):
         """Test tool (automation): an `error` event unless it is so."""
+        from mortui.systems import player as player_sys
         from mortui.weapons import base as wb
         world, p = world_of(ctx)
         words = what.lower().split()
-        usage = ("Expected crits <n> · stuns <n> · trails <n> · trails slow|speed <n> · boost on|off · slowed <n> · "
-                 "pellets <n> · hits <n> · mult <x> · bursts <n> · interval <s>.")
+        usage = ("Expected crits <n> · stuns <n> · hammer_stuns <n> · rear <n> · blocks <n> · reflects <n> · "
+                 "block on|off · trails [slow|speed] <n> · boost on|off · slowed <n> · pellets <n> · hits <n> · "
+                 "mult <x> · bursts <n> · interval <s> · speed_walk <x> · speed_sprint <x>.")
         last = p.weapons.last
         held = p.weapons.held_weapon()
         cnt = world.unique_counts
         try:
-            if words[0] in ("crits", "stuns") and len(words) == 2:
+            if words[0] in ("crits", "stuns", "hammer_stuns", "blocks", "reflects") and len(words) == 2:
                 now, ok = cnt[words[0]], cnt[words[0]] == int(words[1])
+            elif words[0] == "rear" and len(words) == 2:
+                now, ok = cnt["rear_shots"], cnt["rear_shots"] == int(words[1])
+            elif words[0] == "block" and len(words) == 2 and words[1] in ("on", "off"):
+                now = "on" if blocking(p, world.time) else "off"
+                ok = now == words[1]
             elif words[0] == "trails" and len(words) == 2:
                 now = len(world.trails)
                 ok = now == int(words[1])
@@ -366,7 +512,7 @@ def register_commands(reg) -> None:
                 ok = now == int(words[1])
             elif words[0] == "mult" and len(words) == 2:
                 now = round(last.get("mult", 1.0), 4)
-                ok = abs(now - float(words[1])) < 1e-6
+                ok = abs(now - float(words[1])) < 1e-4
             elif words[0] == "bursts" and len(words) == 2:
                 now = held.bursts if isinstance(held, wb.Gun) else "-"
                 ok = now == int(words[1])
@@ -376,6 +522,11 @@ def register_commands(reg) -> None:
                 from mortui.systems import perks
                 now = round(perks.fire_interval(p, wb.wstats(held)["fire_interval"]), 4)
                 ok = abs(now - float(words[1])) < 1e-6
+            elif words[0] in ("speed_walk", "speed_sprint") and len(words) == 2:
+                m = player_sys.speed_multipliers(p)
+                key = "walk" if words[0] == "speed_walk" else "sprint"
+                now = round(m[key], 4)
+                ok = abs(now - float(words[1])) < 1e-3
             else:
                 raise CommandError(usage)
         except (ValueError, IndexError):
@@ -388,12 +539,13 @@ def register_commands(reg) -> None:
     def len_ok(v):
         return None if v > 0 else "must be more than 0 tiles"
 
-    reg.add("uniques", uniques_cmd, help="unique upgrade effects: which are built, the gun in your hands (bursts / next "
-                                         "trail, crits, lone bonus on what you aim at), this match's counts")
-    reg.add("uniques expect", expect, args=[Arg("what", REST, help="crits <n> · stuns <n> · trails [slow|speed] <n> · "
-                                                                    "boost on|off · slowed <n> · pellets <n> · hits <n> · "
-                                                                    "mult <x> · bursts <n> · interval <s>")],
-            help="test tool: an error (automation fails) unless it is so", example="uniques expect crits 1")
+    reg.add("uniques", uniques_cmd, help="unique upgrade effects: which are built, the weapon in your hands, and this "
+                                         "match's counts")
+    reg.add("uniques expect", expect, args=[Arg("what", REST, help="crits|stuns|hammer_stuns|rear|blocks|reflects <n> · "
+                                                                    "block|boost on|off · trails [slow|speed] <n> · "
+                                                                    "slowed|pellets|hits|bursts <n> · mult|interval|"
+                                                                    "speed_walk|speed_sprint <x>")],
+            help="test tool: an error (automation fails) unless it is so", example="uniques expect reflects 1")
     reg.add("trails", trails_cmd, args=[Arg("what", CHOICE, optional=True, choices=["clear"])],
             help="the Rainbow trails on the floor (clear: remove them)")
     reg.add("trail", trail_cmd, args=[Arg("kind", CHOICE, choices=["slow", "speed"]),

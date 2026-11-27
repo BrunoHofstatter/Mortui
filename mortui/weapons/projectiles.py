@@ -129,8 +129,13 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
             s.x += s.dx * t
             s.y += s.dy * t
             s.travelled += t
+            from mortui.weapons import uniques
+            if uniques.try_block(world, p, math.atan2(-s.dy, -s.dx), "projectile", s.owner, s.owner_name):
+                _end(world, s, "blocked")
+                return
             origin = (s.x - s.dx, s.y - s.dy)           # pushed away along the flight
-            player_sys.queue_hit(p, Hit(s.damage, s.owner_name, s.pierce, origin, s.tier))
+            player_sys.queue_hit(p, Hit(s.damage, s.owner_name, s.pierce, origin, s.tier,
+                                        kind="projectile", sender=s.owner))
             if s.slow is not None:                       # the Queen's web: slowed (strongest slow counts)
                 from mortui.systems import status
                 amount, secs, source = s.slow
@@ -159,14 +164,15 @@ def _end(world, s: EnemyShot, why: str) -> None:
     s.dead = True
     s.end = why
     s.end_time = world.time
-    if s.patch:                                      # the Queen's web leaves a cobweb where it lands (doc 04 §9.1)
+    if s.patch and why != "blocked":                 # the Queen's web leaves a cobweb where it lands (blocked: none)
         from mortui.systems import status
         if why == "wall":                            # stopped AT the wall: the patch goes a little back onto the floor
             x, y = s.x - s.dx * balance.WEB_RADIUS, s.y - s.dy * balance.WEB_RADIUS
         else:
             x, y = s.x, s.y
         status.drop_web(world, x, y, s.owner)
-    text = {"player": "hits the player", "wall": "hits a wall", "range": f"falls after {s.travelled:.1f} tiles"}[why]
+    text = {"player": "hits the player", "blocked": "is blocked by the player", "wall": "hits a wall",
+            "range": f"falls after {s.travelled:.1f} tiles"}[why]
     world.emit("projectile", f"{s.kind} #{s.id} of {s.owner_name} {text}", what=("hit" if why == "player" else why),
                shot=s.id, shot_kind=s.kind, x=s.x, y=s.y, angle=s.facing, owner=s.owner)
 

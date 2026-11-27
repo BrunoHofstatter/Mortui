@@ -75,25 +75,31 @@ def pellet_angles(angle: float, stats: dict) -> list[float]:
     return [angle - spread / 2 + spread * i / (n - 1) for i in range(n)]
 
 
-def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False, stats: dict | None = None) -> list[dict]:
+def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False, stats: dict | None = None,
+          base_mult: float = 1.0, base_note: str = "") -> list[dict]:
     """Apply a traced shot of gun `key`: every hit, in order, through combat.hit_creature. Knockback pushes along
-    the aim (a Shotgun blast's pellets too: 8 x 0.15 = 1.2 tiles). `blast`: a Shotgun pellet (one blast = one
-    Energy Shield hit, doc 05 §2). `stats`: the gun's effective stats (its upgrade level; default: the base row)."""
+    the aim (a Shotgun blast's pellets too: 8 x 0.15 = 1.2 tiles; a Ray Gun rear shot pushes along the rear ray).
+    `blast`: a Shotgun pellet (one blast = one Energy Shield hit, doc 05 §2). `stats`: the gun's effective stats
+    (its upgrade level; default: the base row). `base_mult` / `base_note`: shot-wide unique multiplier and note
+    (Laser U2 heat damage, Ray Gun U2 / U3 rear shot)."""
     if stats is None:
         stats = balance.WEAPONS[key]
-    direction = (math.cos(p.facing), math.sin(p.facing))
-    per_hit = uniques.has(stats, uniques.HEADSHOT) or uniques.has(stats, uniques.LONE_TARGET)
     x0, y0 = result.get("origin", (p.x, p.y))
     angle = result.get("angle", p.facing)
+    push_angle = p.facing if blast else angle
+    direction = (math.cos(push_angle), math.sin(push_angle))
+    per_hit = uniques.has(stats, uniques.HEADSHOT) or uniques.has(stats, uniques.LONE_TARGET)
     landed = []
     for t, c in result["hits"]:
         mult, note, crit = uniques.hit_mult(world, stats, c, x0, y0, angle) if per_hit else (1.0, "", False)
-        hit = combat.CreatureHit(stats["damage"] * mult, key, knockback=stats["knockback"], direction=direction,
-                                 shot=shot_id, blast=blast, note=note)
+        total_mult = base_mult * mult
+        notes = [x for x in (base_note, note) if x]
+        hit = combat.CreatureHit(stats["damage"] * total_mult, key, knockback=stats["knockback"], direction=direction,
+                                 shot=shot_id, blast=blast, note=", ".join(notes))
         res = combat.hit_creature(world, c, hit)
         if res is not None:
             landed.append({"target": c.id, "t": round(t, 3), "killed": res.killed, "absorbed": res.absorbed,
-                           "crit": crit and not res.absorbed, "mult": mult})
+                           "crit": crit and not res.absorbed, "mult": total_mult})
             if crit and not res.absorbed:
                 world.unique_counts["crits"] += 1
                 world.emit("weapon", f"{key} CRIT on {c.name}: x{balance.SNIPER_CRIT_MULT:g} ({res.damage:g} dmg)",
