@@ -128,7 +128,8 @@ def test_choice_rules(map_data):
 def test_small_pool_disables_options_and_a_refused_roll_keeps_coins_and_uses(map_data, monkeypatch):
     w = make_world(map_data, coins=5000)
     p = at_chest(w)
-    monkeypatch.setattr(balance, "CHEST_NEVER", ("pistol", "knife", "sniper", "rifle", "rainbow", "ray_gun", "laser"))
+    monkeypatch.setattr(balance, "CHEST_NEVER", tuple(k for k in balance.WEAPONS
+                         if k not in ("shotgun", "hammer", "saber")))
     assert chest.pool(p) == ["shotgun", "hammer", "saber"]
     assert chest.option_problem(p, "eliminate") is not None          # 3 left: removing 3 leaves nothing
     assert chest.option_problem(p, "pick") is None

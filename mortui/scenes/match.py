@@ -209,6 +209,8 @@ class MatchScene(Scene):
         boss_sys.refresh(self.world, changed)
         status_sys.refresh(self.world, changed)
         projectiles_sys.refresh(self.world, changed)
+        for shot in self.world.moving_shots:
+            shot.refresh(changed)
         if "DUMMY_HITBOX_RADIUS" in changed or "BOSSES" in changed:
             self.world.max_creature_radius = creature_base.max_radius()
         if "SPATIAL_CELL" in changed:

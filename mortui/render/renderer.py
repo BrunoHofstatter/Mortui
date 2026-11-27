@@ -227,6 +227,7 @@ class Renderer:
         if p is not None and self.show_player:
             self.player_rig.draw(target, cam, p, self.world.time)
             self.hazards.draw_player_status(target, cam, now)
+        self._draw_moving_shots(target, cam)
         self.effects.draw(target, cam, self.world.time)
         self.perks.draw_fx(target, cam, now)
         self.machines.draw_fx(target, cam, now)
@@ -234,6 +235,22 @@ class Renderer:
         self.lighting.draw_vignette(target)
         if self.show_labels:
             self._draw_labels(target, cam)
+
+    def _draw_moving_shots(self, target, cam):
+        px = balance.TILE_PX
+        for wave in self.world.moving_shots:
+            previous = None
+            for offset, point in zip(wave.offsets, wave.points):
+                if point is None or not self.world.visibility.shows(*point):
+                    previous = None
+                    continue
+                bend = balance.PULSE_ARC_DEPTH * (2 * offset) ** 2
+                pos = cam.world_to_screen((point[0] - bend * wave.dx) * px, (point[1] - bend * wave.dy) * px)
+                pygame.draw.circle(target, balance.PULSE_CORE, pos, 2)
+                if previous:
+                    pygame.draw.line(target, balance.PULSE_COLOR, previous, pos, 4)
+                    pygame.draw.line(target, balance.PULSE_CORE, previous, pos)
+                previous = pos
 
     def _draw_creatures(self, target: pygame.Surface, cam: Camera) -> None:
         """Dying ones first (under the living), then by id. Only those on screen."""

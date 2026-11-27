@@ -27,6 +27,15 @@ SCENARIOS = {
             # The player starts in the Music Room with STARTING_COINS (200), Pistol and Knife.
         ],
     },
+    "pulse_lane": {
+        "name": "Pulse Cannon lane",
+        "about": "U3 charges for one second, fires through the lane, then recalls the wave.",
+        "difficulty": "easy", "seed": 1042,
+        "setup": ["tp 275 108", "power on instant=on", "weapon pulse_cannon u3", "aim angle 180",
+                  "dummy 3 hp=1000 dist=3 angle=180 gap=2 pin=on", "panel weapons on",
+                  "after 0.6 trigger on", "after 1.7 trigger off", "after 2.7 click right"],
+        "overlays": ["shots"],
+    },
     "lane": {
         "name": "Firing lane",
         "about": "Slices 4/15/16: 100-HP target east (4 pistol hits = 12.5 x4), infinite pinned target NE (burst "

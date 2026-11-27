@@ -415,11 +415,11 @@ COLOR_PLAYER_DEAD_TINT = (120, 110, 110)    # multiplied into the rig once dead
 
 # Weapons look (doc 12 B2). Held sprites: top view, drawn pointing right (+x), <key>_held.svg; icons
 # (side view, <key>_icon.svg) are for the HUD and menus (slice 9). Sizes in tiles: length, thickness.
-WEAPON_HELD_SIZE = {"pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
+WEAPON_HELD_SIZE = {"pulse_cannon": (1.8, 0.65), "pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
                     "rainbow": (1.95, 0.44), "ray_gun": (1.75, 0.52), "laser": (1.05, 0.38),
                     "knife": (0.9, 0.24), "hammer": (1.55, 0.62), "saber": (1.75, 0.24)}
 # tiles from the sprite's center back to the grip (in the hand)
-WEAPON_HELD_GRIP = {"pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
+WEAPON_HELD_GRIP = {"pulse_cannon": 0.52, "pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
                     "laser": 0.25, "knife": 0.3, "hammer": 0.55, "saber": 0.65}
 # Long guns: the left hand holds the barrel / pump this far (forward, sideways) from the right hand (tiles).
 WEAPON_SUPPORT_HAND = {"shotgun": (0.62, 0.03), "sniper": (0.7, 0.03), "rifle": (0.55, 0.03),
@@ -1470,6 +1470,16 @@ HAMMER_STUN_TIME = 1.0          # Hammer U3: every creature hit is stunned this 
 SABER_BLOCK_WINDOW = 0.2        # Saber U2: s after a powered swing lands where front attacks are blocked
 SABER_BLOCK_ARC = 90            # degrees: front arc centered on facing that blocks
 SABER_REFLECT_MULT = 2.0        # Saber U3: blocked attacks deal this x saber damage back to the sender
+PULSE_POINTS = 7
+PULSE_SPEED = 15.0
+PULSE_WIDTH = (1.5, 8.0)
+PULSE_CHARGE_STAGES = ((0.5, 11.0, 5), (1.0, 14.0, 4))
+PULSE_RECALL_DAMAGE = 0.5
+PULSE_END_WAIT = 0.5
+PULSE_COLOR = (80, 215, 255)
+PULSE_CORE = (218, 250, 255)
+PULSE_ARC_DEPTH = 0.42
+
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
                "magazine": 13, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
@@ -1506,6 +1516,11 @@ WEAPONS = {
                     {"damage": 23, "total": 450},
                     {"damage": 29, "magazine": 75, "unique": "slow_trail"},
                     {"damage": 34, "total": 540, "unique": "speed_trail"})},
+    "pulse_cannon": {"type": "gun", "fire_mode": "semi", "shot": "pulse", "damage": 60, "fire_interval": 0.70,
+                     "magazine": 6, "reserve": 42, "reload_time": 1.2, "range": 8.0, "pierce": 6, "knockback": 2.5,
+                     "upgrades": ({"damage": 81, "total": 60},
+                                  {"damage": 101, "magazine": 8, "unique": "charge"},
+                                  {"damage": 120, "total": 72, "unique": "recall"})},
     "ray_gun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 50, "fire_interval": 0.75,
                 "magazine": 12, "reserve": 48, "reload_time": None, "range": INF, "pierce": INF,
                 "knockback": 0.0,
@@ -2595,6 +2610,14 @@ def load_checks():
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
     # Poison Zombie & Splasher (slice 29)
+    need(isinstance(PULSE_POINTS, int) and PULSE_POINTS >= 2 and PULSE_POINTS % 2 == 1,
+         "PULSE_POINTS must be odd and at least three")
+    need(len(PULSE_WIDTH) == 2 and 0 < PULSE_WIDTH[0] <= PULSE_WIDTH[1] and PULSE_SPEED > 0,
+         "pulse speed and widening widths must be positive")
+    need(0 < PULSE_RECALL_DAMAGE <= 1 and PULSE_END_WAIT > 0, "invalid pulse recall settings")
+    need(len(PULSE_CHARGE_STAGES) == 2 and all(len(row) == 3 and all(v > 0 for v in row)
+         and isinstance(row[2], int) for row in PULSE_CHARGE_STAGES)
+         and PULSE_CHARGE_STAGES[0][0] < PULSE_CHARGE_STAGES[1][0], "invalid pulse charge stages")
     need(isinstance(HOUND_MAX_LATCHED, int) and HOUND_MAX_LATCHED > 0 and
          len(HOUND_LATCH_SLOW_BY_COUNT) == HOUND_MAX_LATCHED and
          all(is_num(n) and 0 <= n < 1 for n in HOUND_LATCH_SLOW_BY_COUNT),
@@ -3186,8 +3209,8 @@ def check_weapons(table):
         if w["type"] == "gun":
             if w["fire_mode"] not in ("auto", "semi"):
                 errors.append(f"{where}['fire_mode'] must be 'auto' or 'semi'")
-            if w["shot"] != "hitscan":
-                errors.append(f"{where}['shot'] must be 'hitscan' (moving shots arrive with their guns)")
+            if w["shot"] not in ("hitscan", "pulse"):
+                errors.append(f"{where}['shot'] has unknown shot kind")
             if not num(w["fire_interval"], strict=True):
                 errors.append(f"{where}['fire_interval'] must be a number > 0")
             heat = w.get("ammo") == "heat"

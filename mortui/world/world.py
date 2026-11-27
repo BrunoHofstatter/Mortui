@@ -53,7 +53,7 @@ from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.creatures.hound import assign_pounces
-from mortui.weapons import projectiles, uniques
+from mortui.weapons import moving, projectiles, uniques
 from mortui.world import flowfield, lights
 from mortui.world.mapstate import FLYER_WALKABLE, MapState
 from mortui.world.spatial import SpatialHash
@@ -73,6 +73,7 @@ class World:
         self._next_id = 0
         self.wallet = economy.Wallet(balance.STARTING_COINS)
         self.creatures: list = []               # every creature (sorted by id: spawn order)
+        self.moving_shots = []                   # player projectiles, oldest first
         self.projectiles: list = []             # enemy shots in the air (weapons/projectiles.py)
         self.splash_stats = projectiles.new_splash_stats()   # Splasher flask splashes / hits / blocks (slice 29)
         self.webs: list = []                    # cobweb patches (systems/status.py), oldest first
@@ -149,6 +150,7 @@ class World:
             hound.follow(self)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
+        moving.update(self, dt)
         sidepanel.update(self, p)              # out of range (+ margin) closes it, before E is read
         interact.update(self, p)
         self.visibility.update(self, dt)

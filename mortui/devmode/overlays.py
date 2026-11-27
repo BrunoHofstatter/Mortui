@@ -385,6 +385,11 @@ class Overlays:
         px = balance.TILE_PX
         keep = balance.DEV_SHOT_TRACE_TIME
         labels = []
+        for wave in world.moving_shots:
+            for point in wave.points:
+                if point is not None:
+                    pygame.draw.circle(target, balance.OVERLAY_SHOT_COLOR,
+                                       cam.world_to_screen(point[0] * px, point[1] * px), 4, 1)
         for tr in self.traces:
             if not 0 <= now - tr["time"] <= keep:
                 continue

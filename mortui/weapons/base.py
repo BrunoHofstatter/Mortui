@@ -50,7 +50,7 @@ import math
 import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
 from mortui.systems import perks, sidepanel
-from mortui.weapons import hitscan, laser, melee as melee_mod, uniques, upgrades
+from mortui.weapons import hitscan, laser, moving, melee as melee_mod, uniques, upgrades
 
 MELEE = "melee"                 # `held` value while the melee weapon is out
 
@@ -101,6 +101,7 @@ class Gun:
         self.burst_next = 0.0                   # game time the next one is due
         self.burst_gap = 0.0                    # s between its bullets (burst_interval, or the Pistol pair's gap)
         self.burst_mult = 1.0                   # damage share of the queued bullets (the Pistol pair's 2nd: 0.5 / 1)
+        self.charge_start = None
         self.bursts = 0                         # bursts fired (Rainbow U2 / U3: every 4th lays a trail)
         self.trail_next: str | None = None      # the running burst's first bullet lays this trail ("slow" / "speed")
         self.crits = 0                          # Sniper U3 headshots landed
@@ -329,6 +330,8 @@ def set_level(world, p, which, level: int, source: str = "dev"):
     if not 0 <= level <= top:
         raise ValueError(f"{w.key} has levels 0..{top}")
     before = w.level
+    if isinstance(w, Gun):
+        w.charge_start = None
     w.level = level
     refill(world, p, w, source)
     _emit(world, f"{w.key} upgrade level U{before} -> U{level} ({source})", what="level", weapon=w.key, level=level,
@@ -366,6 +369,8 @@ def select(world, p, which: int | str) -> bool:
     now = world.time
     before = lo.held_key()
     old = lo.held_weapon()
+    if isinstance(old, Gun):
+        old.charge_start = None
     if isinstance(old, Gun) and old.burst_left:
         _stop_burst(world, old, "switch")
     if lo.held == MELEE:
@@ -420,6 +425,7 @@ def start_reload(world, p, gun: Gun) -> str | None:
         return "no reserve ammo"
     now = world.time
     took = perks.reload_time(p, reload_time(gun.key))     # Fast Hands: x FAST_HANDS_RELOAD_MULT
+    gun.charge_start = None
     gun.reload_start = now
     gun.reload_end = now + took
     _emit(world, f"{gun.key} reload {took:g} s (mag {gun.mag}, reserve {gun.reserve})", what="reload",
@@ -518,11 +524,15 @@ def update(world, p, dt: float) -> None:
         if not p.dead:
             _land_stab(world, p, m)
     if p.dead:
+        for _, gun in lo.guns():
+            gun.charge_start = None
         lo.press_time = lo.alt_time = None
         return
     if sidepanel.blocks_weapons(world):          # a side panel is open: no shooting or swinging (doc 10 §1)
         lo.press_time = lo.alt_time = None
         w = lo.held_weapon()
+        if isinstance(w, Gun):
+            w.charge_start = None
         if isinstance(w, Gun) and w.burst_left:
             _stop_burst(world, w, "side panel")
         return
@@ -550,9 +560,11 @@ def update(world, p, dt: float) -> None:
         return
     s = wstats(w)
     auto = s["fire_mode"] == "auto" and held
-    if press is None and not auto:
+    charging = w.charge_start is not None
+    if press is None and not auto and not charging:
         return
     if p.sprinting:
+        w.charge_start = None
         lo.press_time = None                     # semi: needs a new click; auto: resumes after the sprint
         return
     if w.heat is None and w.mag <= 0:
@@ -567,7 +579,12 @@ def update(world, p, dt: float) -> None:
     ready = ready_time(lo, w)
     if now >= ready - eps:
         lo.press_time = None
+        if "charge" in s["uniques"] and held and lo.forced_trigger != "spam":
+            if not charging:
+                w.charge_start = now
+            return
         _fire(world, p, w, _anchor(ready, now, dt))
+        w.charge_start = None
     elif press is not None and ready - press > balance.CLICK_BUFFER + eps:
         lo.press_time = None                     # too early: dropped (only the buffer window is kept)
 
@@ -661,6 +678,14 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None
     overheat = laser.add_shot(gun.heat, s, at) if gun.heat is not None else False
     rng = _shot_range(world, s)
     shot_angle = p.facing if angle is None else angle
+    if s["shot"] == "pulse":
+        held = 0.0 if gun.charge_start is None else world.time - gun.charge_start
+        wave = moving.Pulse(world, gun, s, sid, held)
+        world.moving_shots.append(wave)
+        lo.last = {"hits": 0, "damage": 0}
+        _emit(world, wave.describe(), what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y,
+              x1=p.x, y1=p.y, angle=shot_angle, stop="launch", ammo=used, hits=0, n=gun.shots)
+        return
     if s.get("pellets", 1) >= 2:
         # Pellets one at a time, left to right: each traced against the creatures still alive (pass-through).
         pellets = []
@@ -794,6 +819,11 @@ def _alt(world, p, w, dt: float) -> None:
     now = world.time
     eps = balance.TIME_EPSILON
     press = lo.alt_time
+    if isinstance(w, Gun) and "recall" in wstats(w)["uniques"]:
+        lo.alt_time = None
+        if not p.sprinting and not lo.switching(now):
+            moving.recall(world, w)
+        return
     if isinstance(w, Gun) and w.can_rear():
         if p.sprinting:
             lo.alt_time = None
@@ -919,6 +949,8 @@ def describe(world, p) -> list[str]:
                 parts.append(f"OVERHEAT {gun.heat.locked_until - now:.2f} s")
         else:
             parts = [f"{mark} {i + 1}: {gun.key}{lv}  {gun.mag}/{s['magazine']} + {gun.reserve}"]
+        if gun.charge_start is not None:
+            parts.append(f"charging {now - gun.charge_start:.2f} s")
         if gun.burst_left:
             parts.append(f"burst {gun.burst_left} left")
         if gun.reloading:
@@ -932,6 +964,7 @@ def describe(world, p) -> list[str]:
         line = unique_line(world, p, gun)
         if line:
             rows.append(f"    {line}")
+    rows.extend(shot.describe() for shot in world.moving_shots)
     m = lo.melee
     mark = ">" if lo.held == MELEE else " "
     cd = m.next_swing - now
@@ -1054,7 +1087,9 @@ def register_commands(reg) -> None:
         return f"Fire pressed ({p.weapons.held_key()})."
 
     def trigger(ctx, state):
-        _world, p = player_of(ctx)
+        world, p = player_of(ctx)
+        if state == "on" and p.weapons.held_key() == "pulse_cannon":
+            press_fire(world, p)
         p.weapons.forced_trigger = None if state == "off" else state
         if state == "spam":
             return "Trigger spam: a fresh press every step (semi-auto and melee too) until 'trigger off'."
