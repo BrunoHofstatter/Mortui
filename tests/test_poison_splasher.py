@@ -240,8 +240,7 @@ def test_splasher_direct_hit_applies_damage_once_with_armor_pierce_and_tier():
     assert s.world.splash_stats["direct"] == 1
     assert s.world.splash_stats["hits"] == 1
     assert sp.landed == 1 and sp.splashes == 1
-    # pierce 0.20 on 20 defense -> effective 16 -> 48% reduction (NOT 60%)
-    expected = balance.ENEMIES["splasher"]["damage"] * tier_dmg * (1.0 - combat.reduction(20, 0.20))
+    expected = sp.stats["damage"] * tier_dmg * (1.0 - combat.reduction(20, sp.stats["armor_pierce"]))
     assert s.p.hp == pytest.approx(balance.PLAYER_MAX_HP - expected)
 
 

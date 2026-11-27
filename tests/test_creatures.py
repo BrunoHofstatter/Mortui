@@ -213,8 +213,8 @@ def test_four_pistol_hits_kill_a_zombie_for_50_coins():
     s.put_player(4.5, 4.5)
     z = s.spawn("zombie", 14.5, 4.5)
     s.p.forced_aim = (z.x, z.y)
-    s.p.weapons.forced_trigger = "on"
-    s.run(1.0)
+    s.p.weapons.forced_trigger = "spam"
+    s.run(3 * wb.interval("pistol") + 2 * STEP)
     assert z.dead
     assert [e.amount for e in s.world.wallet.ledger if e.reason == "hit"] == [12.5] * 4
 

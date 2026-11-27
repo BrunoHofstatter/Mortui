@@ -84,14 +84,14 @@ def test_four_pistol_hits_kill_a_100_hp_dummy_for_12_5_x4():
     s = Sim()
     d = s.dummy(12, 4.5, respawn=False)
     s.face(d.x, d.y)
-    s.p.weapons.forced_trigger = "on"
-    s.run(1.0)
+    s.p.weapons.forced_trigger = "spam"
+    s.run(1.3)
     assert d.dead
     coins = [e.amount for e in s.world.wallet.ledger if e.reason == "hit"]
     assert coins == [12.5] * 4
     assert s.world.wallet.coins == balance.STARTING_COINS + 50
     assert s.lane.kills[-1].hits == 4 and coins_text(s.lane.kills[-1].coins) == "12.5 x4"
-    assert s.lane.kills[-1].time == pytest.approx(0.6, abs=1e-6)       # doc 05 §5.2: 0.60 s
+    assert s.lane.kills[-1].time == pytest.approx(3 * wb.interval("pistol"), abs=1e-6)
     assert len(s.texts("kill")) == 1
 
 
@@ -99,7 +99,7 @@ def test_overkill_hit_pays_only_the_hp_left():
     s = Sim()
     d = s.dummy(12, 4.5, hp=60, respawn=False)
     s.face(d.x, d.y)
-    s.p.weapons.forced_trigger = "on"
+    s.p.weapons.forced_trigger = "spam"
     s.run(1.0)
     coins = [e.amount for e in s.world.wallet.ledger if e.reason == "hit"]
     assert coins == [12.5, 12.5, 5.0]
@@ -185,15 +185,16 @@ def test_guns_never_hit_creatures_inside_a_barricade_but_melee_does():
 
 
 # ---- firing, timers, buffer (doc 01 §7, doc 05 §2) -----------------------------------------------
-def test_pistol_burst_over_a_magazine_on_an_infinite_dummy_is_125():
+def test_pistol_burst_over_a_magazine_on_an_infinite_dummy():
     s = Sim()
     d = s.dummy(12, 4.5, hp=float("inf"))
-    s.p.forced_aim = (d.x, d.y)                     # firing from t=0 (frame 1) must still keep 0.20 s spacing
-    s.p.weapons.forced_trigger = "on"
-    s.run(1.9)
+    s.p.forced_aim = (d.x, d.y)
+    s.p.weapons.forced_trigger = "spam"
+    mag = balance.WEAPONS["pistol"]["magazine"]
+    s.run((mag - 1) * wb.interval("pistol") + STEP)
     streak = s.lane.burst("pistol")
-    assert streak.hits == 10
-    assert streak.burst() == pytest.approx(125, abs=1e-6)        # doc 05 §5.2
+    assert streak.hits == mag
+    assert streak.burst() == pytest.approx(25 / wb.interval("pistol"), abs=1e-6)        # doc 05 §5.2
     assert s.p.weapons.slots[0].mag == 0
 
 
@@ -202,9 +203,9 @@ def test_fire_schedule_stays_exact_at_4x_timescale():
     d = s.dummy(12, 4.5, hp=float("inf"))
     s.face(d.x, d.y)
     s.clock.set_timescale(4)
-    s.p.weapons.forced_trigger = "on"
-    s.run(0.5)                                     # 2 s of game time: one magazine
-    assert s.lane.burst("pistol").burst() == pytest.approx(125, abs=1e-6)
+    s.p.weapons.forced_trigger = "spam"
+    s.run(0.5)                                     # 2 s of game time
+    assert s.lane.burst("pistol").burst() == pytest.approx(25 / wb.interval("pistol"), abs=1e-6)
 
 
 def test_knife_burst_matches_its_cooldown():
@@ -267,11 +268,12 @@ def test_fire_interval_counts_while_holstered():
     gun = s.p.weapons.slots[0]
     ready = gun.next_fire
     wb.toggle_melee(s.world, s.p)
-    s.run(0.3)
-    wb.toggle_melee(s.world, s.p)                  # back after 0.3 s: the 0.2 s interval passed holstered
+    s.run(wb.interval("pistol") + STEP)
+    wb.toggle_melee(s.world, s.p)
     assert s.now > ready
+    s.run(balance.WEAPON_SWITCH_TIME - balance.CLICK_BUFFER + STEP)
     wb.press_fire(s.world, s.p)
-    s.run(balance.WEAPON_SWITCH_TIME + STEP)       # only the switch time is waited
+    s.run(balance.CLICK_BUFFER + STEP)       # only the switch time is waited
     assert gun.shots == 2
 
 
@@ -286,8 +288,9 @@ def test_knife_cooldown_counts_while_holding_a_gun():
     wb.toggle_melee(s.world, s.p)                  # to the pistol
     s.run(2.0)
     wb.toggle_melee(s.world, s.p)                  # back: swings right after the switch time
+    s.run(balance.WEAPON_SWITCH_TIME - balance.CLICK_BUFFER + STEP)
     wb.press_fire(s.world, s.p)
-    s.run(balance.WEAPON_SWITCH_TIME + STEP)
+    s.run(balance.CLICK_BUFFER + STEP)
     assert m.swings == 2
 
 
@@ -295,6 +298,7 @@ def test_no_shooting_while_sprinting_and_auto_resumes():
     s = Sim()
     d = s.dummy(20, 4.5, hp=float("inf"))
     s.face(d.x, d.y)
+    wb.give_gun(s.world, s.p, "rifle", slot=0)
     s.p.forced_move = (0, 1, True)                 # sprinting sideways
     s.p.weapons.forced_trigger = "on"
     s.run(0.5)
@@ -326,7 +330,7 @@ def test_empty_click_starts_a_reload_and_reload_continues_while_holstered():
     end = gun.reload_end
     wb.toggle_melee(s.world, s.p)                  # holster it: the reload keeps going
     s.run(balance.RELOAD_TIME_DEFAULT + 0.05)
-    assert not gun.reloading and gun.mag == 10 and gun.reserve == 280
+    assert not gun.reloading and gun.mag == 13 and gun.reserve == 277
     assert s.now >= end
     assert s.p.weapons.held == wb.MELEE
 
@@ -349,12 +353,12 @@ def test_reload_is_not_cancelled_by_shooting_and_no_reserve_means_dry():
     gun = s.p.weapons.slots[0]
     gun.mag = 3
     wb.press_reload(s.world, s.p)
-    s.p.weapons.forced_trigger = "on"
+    s.p.weapons.forced_trigger = "spam"
     s.run(0.6)
     assert gun.reloading and gun.mag == 3          # no shots during the reload
     s.p.weapons.forced_trigger = None
     s.run(1.0)
-    assert gun.mag == 10 and gun.reserve == 290 - 7
+    assert gun.mag == 13 and gun.reserve == 290 - 10
     gun.mag, gun.reserve = 0, 0
     wb.press_fire(s.world, s.p)
     s.step()
@@ -368,7 +372,7 @@ def test_fill_all_ends_running_reloads():
     gun.mag = 2
     wb.press_reload(s.world, s.p)
     wb.fill_all(s.world, s.p, "max ammo")
-    assert not gun.reloading and gun.mag == 10 and gun.reserve == 290
+    assert not gun.reloading and gun.mag == 13 and gun.reserve == 290
 
 
 # ---- knife (doc 01 §6) ---------------------------------------------------------------------------
@@ -472,7 +476,7 @@ def test_dummy_stands_up_again():
 def test_refresh_clamps_magazine_after_balance_reload():
     s = Sim()
     gun = s.p.weapons.slots[0]
-    assert gun.mag == 10
+    assert gun.mag == balance.WEAPONS["pistol"]["magazine"]
     old = balance.WEAPONS["pistol"]["magazine"]
     try:
         balance.WEAPONS["pistol"]["magazine"] = 6

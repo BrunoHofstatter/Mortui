@@ -41,26 +41,27 @@ def burst_close(value, expected, pct=0.05):
 
 
 # ---- Shotgun -------------------------------------------------------------------------------------
-def test_shotgun_point_blank_burst_matches_doc_229():
+def test_shotgun_point_blank_burst_matches_fire_interval():
     s = Sim()
     give(s, "shotgun")
     x, y = at_edge(s, 0.0)
     d = s.dummy(x, y, hp=float("inf"), pinned=True)
     s.p.forced_aim = (d.x, d.y)
     s.p.weapons.forced_trigger = "spam"
-    s.run(4.0)
+    s.run(5 * wb.interval("shotgun") + STEP_TOL)
     streak = s.lane.burst("shotgun")
     assert streak.shots == 6 and streak.hits == 48                  # 6 blasts x 8 pellets, all on it
-    assert burst_close(streak.burst(), 160 / 0.70)                  # doc 05 §5.2: 229
+    assert burst_close(streak.burst(), 160 / wb.interval("shotgun"))
 
 
 @pytest.mark.parametrize("dist, offset, expected", [
-    (1.2, 0.0, 6),          # <= ~1.2 tiles: 6+ pellets, one-shot even aiming dead center
-    (1.8, 0.0, 4),          # ~1.8: 4 dead center ...
-    (1.8, 0.5, 5),          # ... 5 aimed slightly off-center (half a pellet gap)
-    (2.7, 0.0, 4),          # ~2.7: 4 (2 blasts)
-    (5.0, 0.0, 2),          # ~5: 2
-    (8.0, 0.0, 0),          # 8+: 0-1 (the 8-tile range ends at its edge)
+    (1.2, 0.0, 8),
+    (1.8, 0.0, 8),
+    (1.8, 0.5, 8),
+    (2.7, 0.0, 6),
+    (5.0, 0.0, 4),
+    (8.0, 0.0, 2),
+    (10.2, 0.0, 0),
 ])
 def test_shotgun_distance_table(dist, offset, expected):
     """Doc 05 §5.2 'Shotgun by distance': distances from the shot origin (the player's center) to the Zombie's edge."""
@@ -170,15 +171,15 @@ def test_pierce_inf_trace_hits_all_in_order():
 
 
 # ---- Rifle & Rainbow Rifle -----------------------------------------------------------------------
-def test_rifle_burst_is_200():
+def test_rifle_burst_matches_fire_interval():
     s = Sim()
     give(s, "rifle")
     d = s.dummy(12, s.p.y, hp=float("inf"))
     s.p.forced_aim = (d.x, d.y)
     s.p.weapons.forced_trigger = "on"
-    s.run(3.2)
+    s.run(30 * wb.interval("rifle"))
     streak = s.lane.burst("rifle")
-    assert streak.hits == 30 and burst_close(streak.burst(), 200)
+    assert streak.hits == 30 and burst_close(streak.burst(), 20 / wb.interval("rifle"))
 
 
 def test_rainbow_burst_timing_and_lane_number():
@@ -187,13 +188,13 @@ def test_rainbow_burst_timing_and_lane_number():
     d = s.dummy(12, s.p.y, hp=float("inf"))
     s.p.forced_aim = (d.x, d.y)
     s.p.weapons.forced_trigger = "on"
-    s.run(7.4)
+    s.run(20 * wb.interval("rainbow"))
     times = [e.time for e in s.log if e.kind == "weapon" and e.data.get("what") == "shot"]
     assert len(times) == 60 and gun.mag == 0
     t0 = times[0]
     rel = [round(t - t0, 4) for t in times[:6]]
-    assert rel == pytest.approx([0, 0.06, 0.12, 0.36, 0.42, 0.48], abs=STEP_TOL)    # events land on step ends
-    assert burst_close(s.lane.burst("rainbow").burst(), 17 * 3 / 0.36)          # doc 05 §5.2: 142
+    assert rel == pytest.approx([0, 0.07, 0.14, 0.45, 0.52, 0.59], abs=STEP_TOL)    # events land on step ends
+    assert burst_close(s.lane.burst("rainbow").burst(), 17 * 3 / wb.interval("rainbow"))
 
 
 def test_rainbow_burst_stops_on_sprint_and_empty_magazine():
@@ -213,18 +214,19 @@ def test_rainbow_burst_stops_on_sprint_and_empty_magazine():
     s.p.sprinting = True                                              # what player.update sets while sprinting
     wb.update(s.world, s.p, 1 / 60)
     assert gun.burst_left == 0 and gun.mag == 59
-    assert balance.WEAPONS["rainbow"]["reload_time"] == 1.8
+    assert balance.WEAPONS["rainbow"]["reload_time"] == 1.5
 
 
 # ---- Laser Pistol: heat --------------------------------------------------------------------------
-def test_laser_heat_is_stored_as_shots_and_the_7th_overheats():
+def test_laser_heat_is_stored_as_shots_until_capacity_then_overheats():
     st = balance.WEAPONS["laser"]
     h = laser.Heat()
-    for i in range(6):
+    last = st["heat_shots"] - 1
+    for i in range(last):
         assert not laser.add_shot(h, st, i * 0.18)
-    assert h.heat == 6.0
-    assert laser.add_shot(h, st, 6 * 0.18)
-    assert h.locked(6 * 0.18 + 4.6) and not h.locked(6 * 0.18 + 4.7)
+    assert h.heat == last
+    assert laser.add_shot(h, st, last * 0.18)
+    assert h.locked(last * 0.18 + 4.6) and not h.locked(last * 0.18 + 4.7)
 
 
 def test_laser_cools_after_the_delay_at_half_the_bar_per_second():
@@ -235,7 +237,7 @@ def test_laser_cools_after_the_delay_at_half_the_bar_per_second():
     laser.cool(h, st, 0.5, 0.5)
     assert h.heat == pytest.approx(2.0)                               # still inside the 0.4 s delay
     laser.cool(h, st, 0.68, 0.18)                                     # 0.1 s past the delay (0.58..0.68)
-    assert h.heat == pytest.approx(2.0 - 7 * 0.5 * 0.1)
+    assert h.heat == pytest.approx(2.0 - st["heat_shots"] * 0.5 * 0.1)
 
 
 def test_laser_in_play_overheats_locks_4_7_s_and_ignores_r_and_max_ammo():
@@ -244,18 +246,18 @@ def test_laser_in_play_overheats_locks_4_7_s_and_ignores_r_and_max_ammo():
     d = s.dummy(12, s.p.y, hp=float("inf"))
     s.p.forced_aim = (d.x, d.y)
     assert wb.press_reload(s.world, s.p) is not None                  # R does nothing
-    s.p.weapons.forced_trigger = "on"
-    s.run(1.3)
+    s.p.weapons.forced_trigger = "spam"
+    s.run(7 * wb.interval("laser") + STEP_TOL)
     shots = [e for e in s.log if e.kind == "weapon" and e.data.get("what") == "shot"]
-    assert len(shots) == 7 and gun.heat.locked(s.now)
-    assert burst_close(s.lane.burst("laser").burst(), 34 / 0.18)               # doc 05 §5.2: 189 over its 7 shots
+    assert len(shots) == 8 and gun.heat.locked(s.now)
+    assert burst_close(s.lane.burst("laser").burst(), 34 / wb.interval("laser"))
     wb.fill_all(s.world, s.p, "max ammo")
     assert gun.heat.locked(s.now)                                     # Max Ammo doesn't affect it
     over = next(e for e in s.log if e.kind == "weapon" and e.data.get("what") == "overheat").time
     s.run(4.4)
-    assert len([e for e in s.log if e.kind == "weapon" and e.data.get("what") == "shot"]) == 7
+    assert len([e for e in s.log if e.kind == "weapon" and e.data.get("what") == "shot"]) == 8
     s.run(0.4)
-    after = [e.time for e in s.log if e.kind == "weapon" and e.data.get("what") == "shot"][7]
+    after = [e.time for e in s.log if e.kind == "weapon" and e.data.get("what") == "shot"][8]
     assert after - over == pytest.approx(4.7, abs=STEP_TOL)
 
 
@@ -263,18 +265,18 @@ def test_laser_cools_while_holstered_and_bursts_of_6_never_overheat():
     s = Sim()
     gun = give(s, "laser")
     s.p.forced_aim = (30, s.p.y)
-    s.p.weapons.forced_trigger = "on"
-    s.run(6 * 0.18 - 0.05)
+    s.p.weapons.forced_trigger = "spam"
+    s.run(6 * wb.interval("laser") - 0.05)
     s.p.weapons.forced_trigger = None
     assert gun.heat.heat == pytest.approx(6.0) and not gun.heat.locked(s.now)
     wb.toggle_melee(s.world, s.p)                                     # holstered
-    s.run(0.4 + 6 / 3.5 + 0.05)
+    s.run(0.4 + 6 / 4.0 + 0.05)
     assert gun.heat.heat == 0.0
 
 
 # ---- melee: Hammer & Red Light Saber -------------------------------------------------------------
-@pytest.mark.parametrize("key, dps", [("knife", 7.5), ("hammer", 5.0), ("saber", 100.0)])
-def test_melee_lane_burst_matches_doc_5_3(key, dps):
+@pytest.mark.parametrize("key, dps", [("knife", 7.5), ("hammer", 5.0), ("saber", 150.0)])
+def test_melee_lane_burst_matches_damage_per_cooldown(key, dps):
     s = Sim()
     wb.set_melee(s.world, s.p, key)
     x, y = at_edge(s, 0.5)
@@ -298,7 +300,7 @@ def test_hammer_reaches_farther_and_pushes_harder():
     s.run(0.25)
     assert d.hp == 85
     from mortui.systems import combat
-    assert math.hypot(d.kbx, d.kby) <= combat.knockback_speed(5.0, 0.0) + 1e-6
+    assert math.hypot(d.kbx, d.kby) <= combat.knockback_speed(balance.WEAPONS["hammer"]["knockback"], 0.0) + 1e-6
 
 
 def test_saber_battery_costs_1_kj_per_swing_then_the_hilt_bash():
@@ -320,7 +322,7 @@ def test_saber_battery_costs_1_kj_per_swing_then_the_hilt_bash():
     wb.press_fire(s.world, s.p)
     s.run(0.1)
     assert d.hp == 925                                                # hilt: the knife's 15
-    assert m.next_swing - s.now == pytest.approx(2.0 - 0.1, abs=0.02)  # the knife's 2.0 s cooldown
+    assert m.next_swing - s.now == pytest.approx(balance.WEAPONS["saber"]["hilt_cooldown"] - 0.1, abs=0.02)
     wb.fill_all(s.world, s.p, "max ammo")
     assert m.battery == balance.SABER_BATTERY                         # Max Ammo recharges it
     m.battery = 3

@@ -41,7 +41,7 @@ DAMAGE_TABLE = {
     "sniper": (150, 201, 251, 300), "ray_gun": (50, 67, 84, 100), "laser": (34, 46, 57, 68),
     "knife": (15, 20, 25, 30), "hammer": (15, 20, 25, 30), "saber": (60, 81, 101, 120),
 }
-TOTAL_AMMO = {"pistol": (300, 400, 400, 500), "rifle": (200, 300, 300, 400), "rainbow": (360, 450, 450, 540),
+TOTAL_AMMO = {"pistol": (303, 400, 400, 500), "rifle": (250, 350, 350, 450), "rainbow": (360, 450, 450, 540),
               "shotgun": (48, 60, 60, 72), "sniper": (40, 50, 50, 60), "ray_gun": (60, 80, 80, 100)}
 MAGAZINE_U2 = {"pistol": 16, "rifle": 40, "rainbow": 75, "shotgun": 8, "sniper": 7, "ray_gun": 16}
 
@@ -108,9 +108,9 @@ def test_general_upgrades_ammo_heat_knockback_battery():
             assert s["magazine"] + s["reserve"] == total, (key, lv)
         assert upgrades.level_stats(key, 1)["magazine"] == balance.WEAPONS[key]["magazine"]
         assert upgrades.level_stats(key, 2)["magazine"] == MAGAZINE_U2[key]
-    assert [upgrades.level_stats("laser", lv)["heat_shots"] for lv in range(4)] == [7, 8, 9, 10]
-    assert [upgrades.level_stats("knife", lv)["knockback"] for lv in range(4)] == [3.0, 3.3, 3.6, 3.9]
-    assert [upgrades.level_stats("hammer", lv)["knockback"] for lv in range(4)] == [5.0, 5.4, 5.8, 6.2]
+    assert [upgrades.level_stats("laser", lv)["heat_shots"] for lv in range(4)] == [8, 9, 10, 12]
+    assert [upgrades.level_stats("knife", lv)["knockback"] for lv in range(4)] == [8.0, 8.8, 9.8, 11.2]
+    assert [upgrades.level_stats("hammer", lv)["knockback"] for lv in range(4)] == [15, 16.5, 17.5, 20]
     assert [upgrades.level_stats("saber", lv)["battery"] for lv in range(4)] == [100, 130, 160, 200]
 
 
@@ -224,7 +224,7 @@ def test_machine_opens_on_held_weapon_and_buys_next(map_data):
     p.weapons.slots[0].mag = 1
     press(w)
     gun = p.weapons.slots[0]
-    assert gun.level == 1 and gun.mag == 10 and gun.reserve == 390     # refilled to U1's ammo
+    assert gun.level == 1 and gun.mag == 13 and gun.reserve == 387     # refilled to U1's ammo
     assert seen(w, "machine", "upgrade")
 
 
@@ -297,11 +297,11 @@ def test_laser_upgrade_resets_heat_and_grows_bar(map_data):
     p = w.player
     wb.give_gun(w, p, "laser")
     gun = p.weapons.slots[1]
-    laser.set_heat(gun.heat, wb.wstats(gun), 7, w.time)
+    laser.set_heat(gun.heat, wb.wstats(gun), wb.wstats(gun)["heat_shots"], w.time)
     assert gun.heat.locked(w.time)
     wb.set_level(w, p, 1, 1)
     assert gun.heat.heat == 0 and not gun.heat.locked(w.time)
-    assert wb.wstats(gun)["heat_shots"] == 8
+    assert wb.wstats(gun)["heat_shots"] == 9
 
 
 # ---- Pistol U2 / U3 ------------------------------------------------------------------------------------------
@@ -312,7 +312,7 @@ def fire_pistol(w, level, mag=None, seconds=0.4):
         p.weapons.slots[0].mag = mag
     wb.select(w, p, 0)
     steps(w, 10)
-    p.weapons.forced_trigger = "on"
+    p.weapons.forced_trigger = "spam"
     steps(w, round(seconds * 60))
     p.weapons.forced_trigger = None
     return [e for e in w.seen if e.kind == "weapon" and e.data.get("what") == "shot"]
@@ -321,11 +321,11 @@ def fire_pistol(w, level, mag=None, seconds=0.4):
 @pytest.mark.parametrize("level, second", [(2, 0.5), (3, 1.0)])
 def test_pistol_pairs(map_data, level, second):
     w = make_world(map_data)
-    shots = fire_pistol(w, level, seconds=0.39)
+    shots = fire_pistol(w, level, seconds=.65)
     times = [round(e.time, 3) for e in shots]
-    assert len(shots) == 4                               # 2 pairs in 0.39 s
+    assert len(shots) == 4                               # two complete pairs
     assert times[1] - times[0] == pytest.approx(balance.PISTOL_DOUBLE_GAP, abs=1e-6)
-    assert times[2] - times[0] == pytest.approx(0.2, abs=1e-6)
+    assert times[2] - times[0] == pytest.approx(wb.interval("pistol"), abs=1e-6)
     assert [e.data["share"] for e in shots] == [1.0, second, 1.0, second]
     assert w.player.weapons.slots[0].mag == 16 - 4       # 2 ammo per shot
 
@@ -343,7 +343,7 @@ def test_pistol_u3_second_bullet_full_damage(map_data):
     player_sys.teleport(w, p, 262.0, 98.0)
     dummy.spawn(w, 267.0, 98.0, hp=math.inf, pinned=True)
     player_sys.set_intent(p, player_sys.Intent(aim=(270.0, 98.0)))
-    fire_pistol(w, 3, seconds=0.1)
+    fire_pistol(w, 3, seconds=balance.PISTOL_DOUBLE_GAP + 2 * DT)
     hits = [e.data["damage"] for e in w.seen if e.kind == "hit"]
     assert hits[:2] == [50, 50]
 

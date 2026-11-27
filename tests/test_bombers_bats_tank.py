@@ -234,7 +234,7 @@ def test_zigzag_keeps_its_forward_speed_and_weaves():
 
 
 # ---- Tank --------------------------------------------------------------------------------------------
-def test_tank_resists_knockback_and_pierces_armor():
+def test_tank_resists_knockback_and_uses_its_armor_pierce():
     s = Sim()
     s.world.ai_on = False
     t = registry.spawn(s.world, "tank", 20, 4)
@@ -243,4 +243,4 @@ def test_tank_resists_knockback_and_pierces_armor():
     for c in (t, z):
         combat.hit_creature(s.world, c, combat.CreatureHit(1, "knife", melee=True, knockback=3.0, direction=(1, 0)))
     assert t.kbx == pytest.approx(z.kbx * (1 - balance.ENEMIES["tank"]["kb_resist"]))
-    assert balance.ENEMIES["tank"]["armor_pierce"] > 0 and balance.ENEMIES["tank"]["plank_time"] < 1.0
+    assert t._melee_hit(t.stats).pierce == balance.ENEMIES["tank"]["armor_pierce"] and balance.ENEMIES["tank"]["plank_time"] < 1.0
