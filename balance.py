@@ -281,6 +281,8 @@ OVERLAY_POWER_COLORS = {                # `power` overlay
     "empty": (150, 150, 150),
     "wave": (255, 220, 140),
 }
+OVERLAY_UNIQUE_COLORS = {"slow": (200, 230, 255), "speed": (255, 150, 230), "crit": (255, 236, 160),   # `uniques`
+                         "lone": (140, 220, 140), "lone_off": (230, 110, 90)}                         # (slice 27)
 OVERLAY_CLUE_COLORS = {                 # `clue` overlay (slice 19)
     "active": (255, 236, 150),          #   the note(s) of this match, the reveal radius
     "spot": (150, 150, 150),            #   every other clue spot (empty floor)

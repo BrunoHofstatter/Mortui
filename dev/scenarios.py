@@ -1361,8 +1361,8 @@ SCENARIOS = {
                  "E opens the side panel on the weapon in your hands; 1 / 2 / Q pick another; E buys the next square "
                  "(it refills that weapon, sparks fly); click a bought square to read it; all 3 = MAX. Try: Pistol to U3 "
                  "(every shot a pair of full bullets), Knife to U3 (U2: faster on your feet while holding it; U3: right "
-                 "click stabs, the creature bleeds). 'weapon rifle' then upgrade it: U2 / U3 say only the general part "
-                 "(their uniques come in slice 27). Walk away / Esc closes. 'power off' -> Needs power.",
+                 "click stabs, the creature bleeds). 'weapon ray_gun' then upgrade it: U2 / U3 say only the general part "
+                 "(its uniques come in slice 28; the Shotgun / Sniper / Rifle / Rainbow ones are built, slice 27). Walk away / Esc closes. 'power off' -> Needs power.",
         "difficulty": "easy",
         "seed": 1042,
         "setup": [
@@ -1379,7 +1379,7 @@ SCENARIOS = {
     "upgrade_auto": {
         "name": "Upgrade Machine (automation)",
         "about": "Slice 21: the upgrade_shop checks on a timer (headless). Pistol U1-U3 (MAX), Knife U1-U3, read a bought "
-                 "square, MAX does nothing; Rifle U1 + U2 (general-only text, 'stand-in upgrade' in the log); 0 coins: "
+                 "square, MAX does nothing; Ray Gun U1 + U2 (general-only text, 'stand-in upgrade' in the log); 0 coins: "
                  "red price + refusal; power off: Needs power; walking away closes it; then the Pistol U3 pairs into a "
                  "pinned dummy (2 full 50s per shot, 0.05 s apart). Shots: dev/screens/upg_*.png.",
         "difficulty": "easy",
@@ -1408,7 +1408,7 @@ SCENARIOS = {
             "after 1.7 upgrade view 1",
             "after 1.8 shot upg_5_view_bought",
             "after 2.0 upgrade close",
-            "after 2.1 weapon rifle slot=2",
+            "after 2.1 weapon ray_gun slot=2",
             "after 2.2 press",
             "after 2.3 upgrade select 2",
             "after 2.4 press",
@@ -1655,6 +1655,114 @@ SCENARIOS = {
             "aim 4.5 158.5",
         ],
         "overlays": ["machines"],
+    },
+    "uniques_a": {
+        "name": "Upgrades A: Shotgun, Sniper, Rifle, Rainbow uniques (automation)",
+        "about": "Slice 27, headless (AI off): Shotgun U2 = 10 pellets; U3 stuns the grazed Zombie (1 pellet, stars) and "
+                 "kills the point-blank one (no stun); Sniper U2 pierces 4 of a line of 5; U3 down the line's centers = "
+                 "4 CRITs, then 6 degrees off = 2 hits, no crit; Rifle U2 every 0.12 s; U3 lone dummy +45%, with 2 "
+                 "neighbors +15%; Rainbow U3: burst 2 lays the speed trail (you get the boost), burst 4 the slow trail "
+                 "(the Zombie next to it and the target are slowed); both gone after 3 s, the boost 2 s later. 'uniques expect' fails the run otherwise. "
+                 "Shots: dev/screens/uq_*.png.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "ai off",
+            "panel player off",
+            "panel weapons on",
+            "tp 262 98",
+            "aim angle 0",
+            "weapon shotgun u2 slot=2",
+            "dummy hp=inf at=264,98 pin=on",
+            "after 0.5 click",
+            "after 0.6 uniques expect pellets 10",
+            "after 0.6 uniques expect hits 10",
+            "after 0.65 shot uq_01_shotgun_u2",
+            "after 0.7 dummy clear",
+            "after 0.7 weapon shotgun u3 slot=2",
+            "after 0.7 spawn zombie at=267.65,100.08",
+            "after 0.7 spawn zombie at=263.6,98",
+            "after 1.4 click",
+            "after 1.5 uniques expect stuns 1",
+            "after 1.5 machines expect alive 1",
+            "after 1.55 shot uq_02_glancing_stun",
+            "after 2.0 killall",
+            "after 2.1 weapon sniper u2 slot=2",
+            "after 2.1 dummy 5 hp=inf dist=3 angle=0 gap=1 pin=on",
+            "after 2.8 click",
+            "after 2.9 uniques expect hits 4",
+            "after 2.95 shot uq_03_sniper_pierce",
+            "after 3.1 weapon sniper u3 slot=2",
+            "after 3.8 click",
+            "after 3.9 uniques expect crits 4",
+            "after 3.95 shot uq_04_sniper_crit",
+            "after 4.1 aim angle 6",
+            "after 5.0 click",
+            "after 5.1 uniques expect hits 2",
+            "after 5.1 uniques expect crits 4",
+            "after 5.2 dummy clear",
+            "after 5.2 aim angle 0",
+            "after 5.3 weapon rifle u2 slot=2",
+            "after 5.4 uniques expect interval 0.12",
+            "after 5.5 weapon rifle u3 slot=2",
+            "after 5.5 dummy hp=inf at=268,98 pin=on",
+            "after 6.1 click",
+            "after 6.2 uniques expect mult 1.45",
+            "after 6.25 shot uq_05_rifle_lone",
+            "after 6.3 dummy hp=inf at=268,99.9 pin=on",
+            "after 6.3 dummy hp=inf at=269.8,99.4 pin=on",
+            "after 6.6 click",
+            "after 6.7 uniques expect mult 1.15",
+            "after 6.75 shot uq_06_rifle_crowd",
+            "after 6.9 dummy clear",
+            "after 7.0 weapon rainbow u3 slot=2",
+            "after 7.0 dummy hp=inf at=272,98 pin=on",
+            "after 7.0 spawn zombie at=268,99",
+            "after 7.5 trigger on",
+            "after 8.1 uniques expect trails speed 1",
+            "after 8.1 uniques expect boost on",
+            "after 8.15 shot uq_07_speed_trail",
+            "after 8.9 trigger off",
+            "after 9.0 uniques expect trails slow 1",
+            "after 9.0 uniques expect slowed 2",               # the Zombie next to it + the target dummy
+            "after 9.05 shot uq_08_slow_trail",
+            "after 12.0 uniques expect trails 0",
+            "after 12.4 uniques expect slowed 0",               # the slow trail went at ~11.9 s + 0.25 s linger
+            "after 12.0 uniques expect boost on",                # 2 s more after the speed trail went (~11.0 s)
+            "after 13.2 uniques expect boost off",
+        ],
+        "overlays": ["uniques", "shots"],
+    },
+    "uniques_look": {
+        "name": "Upgrades A: the looks",
+        "about": "Slice 27: no panels, zoomed in. A Rainbow Rifle U3 fires at a target: the rainbow speed trail (burst 2, "
+                 "you get faster) and the frost-white slow trail (burst 4) shimmer on the floor, the two Zombies next "
+                 "to it get frost wisps; at 3.5 s a Sniper U3 shot down a line of dummies: white-gold sparks + CRIT.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "ai off",
+            "panels off",
+            "log off",
+            "tp 262 98",
+            "aim angle 0",
+            "cam zoom 1.6",
+            "weapon rainbow u3 slot=2",
+            "dummy hp=inf at=272,98 pin=on",
+            "spawn zombie at=267,99.1",
+            "spawn zombie at=269.5,99.2",
+            "after 0.5 trigger on",
+            "after 1.9 trigger off",
+            "after 2.0 shot uql_1_trails",
+            "after 2.6 dummy clear",
+            "after 2.6 killall",
+            "after 2.7 weapon sniper u3 slot=2",
+            "after 2.7 dummy 4 hp=inf dist=2 angle=0 gap=0.8 pin=on",
+            "after 3.4 click",
+            "after 3.55 shot uql_2_crit",
+        ],
     },
     "machines_auto": {
         "name": "Specialis & Rota Fortunae (automation)",

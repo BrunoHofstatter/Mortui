@@ -44,6 +44,7 @@ from mortui.render.objects import ObjectLook
 from mortui.render.machines import MachineLook
 from mortui.render.perks import PerkLook
 from mortui.render.rigs import PlayerRig, make_rig
+from mortui.render.uniques import UniqueLook
 from mortui.systems import interact
 from mortui.world.world import World
 
@@ -65,6 +66,7 @@ class Renderer:
         self.perks = PerkLook(world, assets)           # perk stations, Golden Bullets flash, tonic pulse (slice 20)
         self.machines = MachineLook(world, assets)     # the Upgrade Machine, its sparks, stun / bleed looks (slice 21)
         self.boss = BossLook(world, assets)            # brood egg sacs, the summon glow (slice 22)
+        self.uniques = UniqueLook(world, assets)       # Rainbow trails, the Sniper CRIT (slice 27)
         self._held: list = []                          # this frame's held-bone glow points
         self._focus = None                            # what E would use this frame (the glows read it)
         self.creatures_hidden = 0
@@ -170,6 +172,7 @@ class Renderer:
         self.perks.refresh(changed)
         self.machines.refresh(changed)
         self.boss.refresh(changed)
+        self.uniques.refresh(changed)
 
     def draw(self, target: pygame.Surface, cam: Camera, overlays=None) -> None:
         """Draw the world. At zoom 1 straight onto the target; zoomed (test mode) into a view surface of
@@ -205,6 +208,7 @@ class Renderer:
         self.hazards.draw_floor(target, cam, now)
         self.barricades.draw_floor(target, cam, now)
         self.boss.draw_floor(target, cam, now)
+        self.uniques.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
         self.hazards.draw_creature_extras(target, cam, now, self._held)
         self.barricades.draw_planks(target, cam, now)
@@ -213,6 +217,7 @@ class Renderer:
         self.lighting.draw_glows(target, cam, vis)
         self.hazards.draw_bright(target, cam, now)
         self.boss.draw_bright(target, cam, now)
+        self.uniques.draw_bright(target, cam, now)
         self.objects.draw_bright(target, cam, now)
         self.objects.draw_switch_bright(target, cam, now)
         self.objects.draw_clue_bright(target, cam, now, self._focus)
@@ -225,6 +230,7 @@ class Renderer:
         self.effects.draw(target, cam, self.world.time)
         self.perks.draw_fx(target, cam, now)
         self.machines.draw_fx(target, cam, now)
+        self.uniques.draw_fx(target, cam, now)
         self.lighting.draw_vignette(target)
         if self.show_labels:
             self._draw_labels(target, cam)

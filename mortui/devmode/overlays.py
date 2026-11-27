@@ -66,6 +66,9 @@ OVERLAYS = {
                 "(blue), selected weapon / card states / the spin; Dragon's Wrath's radius + targets while its panel "
                 "is open; "
                 "stunned creatures (yellow ring + seconds left) and bleeding ones (dark red ring + dps)",
+    "uniques": "slice 27's unique upgrades: every Rainbow trail (strip, slow / speed, #id, seconds left), the crit "
+               "zone on every creature while a Sniper U3 is in your hands, the lone-target ring (3 tiles) on the "
+               "creature you aim at with a Rifle U3 (green: bonus, red: none) with its neighbors and bonus",
     "boss": "the Round 10 fight: gates (rule, open / closed) + the lock-in depth, the big-body field's valid tiles "
             "(blue tiles) and root, the queen (hitbox, phase / lock line / mode / steering), her keep band, hug, web and "
             "bite reach, the brood ring (3-8, up to 12 tiles), the last brood spots and the egg sacs",
@@ -183,6 +186,8 @@ class Overlays:
             self._draw_machines(target, cam, getattr(scene, "world", None))
         if "boss" in self.on:
             self._draw_boss(target, cam, getattr(scene, "world", None))
+        if "uniques" in self.on:
+            self._draw_uniques(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -679,6 +684,55 @@ class Overlays:
                 pygame.draw.circle(target, col, (round(sx), round(sy)), round(c.hitbox * px) + 3 + 3 * i, lw)
                 surf = self._label_text(text, col)
                 target.blit(surf, surf.get_rect(midleft=(round(sx + c.hitbox * px + 6), round(sy) + i * 13)))
+
+    def _draw_uniques(self, target, cam, world) -> None:
+        """Slice 27: the Rainbow trails (strip + kind / id / time left), the Sniper U3 crit zone on every creature, the
+        Rifle U3 lone-target ring on the aimed creature."""
+        if world is None or getattr(world, "player", None) is None:
+            return
+        from mortui.weapons import base as wb, uniques
+        px = balance.TILE_PX
+        lw = balance.OVERLAY_LINE_PX
+        colors = balance.OVERLAY_UNIQUE_COLORS
+        now = world.time
+        for t in world.trails:
+            L = t.length
+            if L <= 0:
+                continue
+            nx, ny = -(t.y1 - t.y0) / L, (t.x1 - t.x0) / L
+            half = balance.RAINBOW_TRAIL_WIDTH / 2
+            pts = [cam.world_to_screen((x + nx * half * k) * px, (y + ny * half * k) * px)
+                   for (x, y, k) in ((t.x0, t.y0, 1), (t.x1, t.y1, 1), (t.x1, t.y1, -1), (t.x0, t.y0, -1))]
+            pygame.draw.polygon(target, colors[t.kind], pts, lw)
+            surf = self._label_text(f"#{t.id} {t.kind} trail {max(0.0, t.until - now):.1f} s", colors[t.kind])
+            target.blit(surf, surf.get_rect(midbottom=pts[0]))
+        p = world.player
+        g = p.weapons.held_weapon()
+        if not isinstance(g, wb.Gun):
+            return
+        s = wb.wstats(g)
+        if uniques.has(s, uniques.HEADSHOT):
+            w, h = target.get_size()
+            for c in world.creatures:
+                if c.dead:
+                    continue
+                sx, sy = cam.world_to_screen(c.x * px, c.y * px)
+                if -40 < sx < w + 40 and -40 < sy < h + 40:
+                    pygame.draw.circle(target, colors["crit"], (sx, sy),
+                                       max(1, round(c.hitbox * balance.SNIPER_CRIT_ZONE * px)), 1)
+        if uniques.has(s, uniques.LONE_TARGET):
+            r = wb._trace(world, p, p.facing, wb._shot_range(world, s), 0)
+            if r["hits"]:
+                c = r["hits"][0][1]
+                near = uniques.lone_near(world, c)
+                m = uniques.lone_mult(len(near))
+                col = colors["lone"] if m > 1 else colors["lone_off"]
+                cs = cam.world_to_screen(c.x * px, c.y * px)
+                pygame.draw.circle(target, col, cs, round(balance.RIFLE_LONE_RADIUS * px), lw)
+                for o in near:
+                    pygame.draw.line(target, col, cs, cam.world_to_screen(o.x * px, o.y * px), 1)
+                surf = self._label_text(f"lone target +{(m - 1) * 100:.0f}% ({len(near)} near)", col)
+                target.blit(surf, surf.get_rect(midbottom=(cs[0], cs[1] - round(balance.RIFLE_LONE_RADIUS * px))))
 
     def _draw_specialis_rota(self, target, cam, world) -> None:
         """Slice 23: the Specialis Machine and Rota Fortunae (#id, power, E's range, the open panel's close range,

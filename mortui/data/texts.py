@@ -344,6 +344,7 @@ PERK_REPLACE_LINE = "Choose a perk to give up."
 SIDE_PANEL_HINT = "E buys · Esc closes"
 SIDE_PANEL_REPLACE_HINT = "1 / 2 / 3 choose · E gives it up · Esc closes"
 GOLDEN_POPUP = "+{n}"                  # Golden Bullets lucky kill: the real bonus (doc 09 §3.5)
+CRIT_POPUP = "CRIT"                    # Sniper U3 headshot pop-up (doc 12 B7: the only word over a hit)
 
 # Weapon upgrades (doc 12b §2, doc 10 §2). The texts of every weapon (also the ones not built yet), U1 / U2 / U3.
 # The second sentence of each line is the general upgrade.

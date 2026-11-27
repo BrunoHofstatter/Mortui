@@ -357,6 +357,48 @@ def check_upgrades(report: Report) -> None:
                          f"uniques built {len(built)}/{len(uniques_seen)} ({', '.join(built)})")
 
 
+def check_uniques(report: Report) -> None:
+    """Slice 27 (doc 05 §6.3-§6.5): every built unique of weapons/uniques.py belongs to a weapon's U2 / U3 row, the U2
+    rows really change what they promise (Shotgun more pellets, Sniper more pierce, Rifle faster), the trail schedule
+    gives both kinds and never on the same burst, the crit and lone-target numbers make sense."""
+    from mortui.weapons import uniques, upgrades
+    errors = []
+    owner = {}
+    for key in balance.WEAPONS:
+        for tier in (2, 3):
+            u = upgrades.unique_at(key, tier)
+            if u:
+                owner[u] = (key, tier)
+    for u in sorted(uniques.BUILT):
+        if u not in owner:
+            errors.append(f"built unique {u!r} isn't any weapon's U2 / U3")
+    promises = (("more_pellets", "pellets", 1, ">"), ("pierce_more", "pierce", 0, ">"),
+                ("faster_fire", "fire_interval", None, "<"))
+    for u, field, default, how in promises:
+        if u not in owner:
+            continue
+        key, tier = owner[u]
+        before = upgrades.level_stats(key, tier - 1).get(field, default)
+        after = upgrades.level_stats(key, tier).get(field, default)
+        if before is None or after is None or not (after > before if how == ">" else after < before):
+            errors.append(f"{key} U{tier} {u}: {field} {before} -> {after} doesn't change what it promises")
+    u3 = {"uniques": (uniques.SLOW_TRAIL, uniques.SPEED_TRAIL)}
+    kinds = [uniques.trail_kind(n, u3) for n in range(1, 2 * balance.RAINBOW_TRAIL_EVERY + 1)]
+    if kinds.count("slow") != 2 or kinds.count("speed") != 2:
+        errors.append(f"trail schedule over 2 x RAINBOW_TRAIL_EVERY bursts: {kinds} (want 2 slow + 2 speed)")
+    if uniques.lone_mult(0) <= 1 or uniques.lone_mult(99) != 1.0:
+        errors.append("lone target: no bonus alone, or a bonus in a crowd")
+    if balance.SNIPER_CRIT_MULT <= 1:
+        errors.append("SNIPER_CRIT_MULT must be above 1 (a crit hits harder)")
+    report.errors += [f"uniques: {e}" for e in errors]
+    if not errors:
+        lone = " / ".join(f"{(uniques.lone_mult(n) - 1) * 100:.0f}%" for n in range(4))
+        report.ok.append(f"uniques: {len(uniques.BUILT)} built (Shotgun, Sniper, Rifle, Rainbow U2 / U3) each on its weapon; "
+                         f"U2 rows change what they promise; trails every {balance.RAINBOW_TRAIL_EVERY} bursts (speed "
+                         f"offset {balance.RAINBOW_SPEED_TRAIL_OFFSET}); crit x{balance.SNIPER_CRIT_MULT:g} within "
+                         f"{balance.SNIPER_CRIT_ZONE:g} r; lone target 0-3 near: {lone}")
+
+
 def check_machines(report: Report) -> None:
     """Slice 23 (doc 10 §3-§6, doc 02 §6): one Specialis Machine in the Ballroom, one Rota Fortunae in the Alchemy Lab;
     the odds are fair (chance x payout = 1 for every wheel / color), the segments make the counts, bets are whole steps,

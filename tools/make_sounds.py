@@ -715,6 +715,26 @@ def _perk_sounds() -> dict[str, list[float]]:
     return out
 
 
+def _unique_sounds() -> dict[str, list[float]]:
+    """Slice 27: the Sniper headshot (a hard crack + a bright ping), the Rainbow trail (a soft shimmering sweep), the
+    speed trail boost (a quick rising whoosh)."""
+    out: dict[str, list[float]] = {}
+    r = _rng("sniper_crit")
+    crack = _highpass(_render(0.08, lambda t, d: r.uniform(-1, 1) * 0.5 * _env(t, d, 0.001, 2.5)), 0.6)
+    ping = _render(0.35, lambda t, d: (math.sin(2 * math.pi * 2637.0 * t) * 0.22 + math.sin(2 * math.pi * 3520.0 * t)
+                                        * 0.1) * _env(t, d, 0.002, 1.8))
+    out["sniper_crit"] = _mix(crack, ping)
+    out["rainbow_trail"] = _mix(*[_shift(_render(0.3, lambda t, d, f=f: math.sin(2 * math.pi * (f + 400 * t) * t) * 0.1
+                                                 * math.sin(math.pi * t / d)), i * 0.04)
+                                  for i, f in enumerate((880.0, 1108.7, 1318.5, 1760.0))])
+    r2 = _rng("speed_trail_on")
+    out["speed_trail_on"] = _mix(_highpass(_render(0.35, lambda t, d: r2.uniform(-1, 1) * 0.25 * math.sin(math.pi * t / d)),
+                                           0.4),
+                                 _render(0.3, lambda t, d: math.sin(2 * math.pi * (500 + 1800 * t) * t) * 0.16
+                                         * _env(t, d, 0.01, 1.4)))
+    return out
+
+
 def _machine_sounds() -> dict[str, list[float]]:
     """Slice 23: the Specialis Machine (refill clatter, Dragon's Wrath roar + whoosh) and Rota Fortunae (a ticking
     spin that slows down over GAMBLE_SPIN_TIME, a win chime, a lose thud)."""
@@ -856,6 +876,7 @@ def build_all() -> list[str]:
     bank.update(_perk_sounds())
     bank.update(_boss_sounds())
     bank.update(_machine_sounds())
+    bank.update(_unique_sounds())
     written = []
     for name in sorted(bank):
         written.append(_write_wav(name, bank[name]))

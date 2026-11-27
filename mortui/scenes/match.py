@@ -83,6 +83,7 @@ SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
 SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
 SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
 SOUNDS += ("specialis_refill", "dragons_wrath", "rota_spin", "rota_win", "rota_lose")
+SOUNDS += ("sniper_crit", "rainbow_trail", "speed_trail_on")
 SOUNDS += tuple(f"{k}_{s}" for k in balance.BOSSES for s in ("windup", "attack", "death"))
 SOUNDS += ("queen_drop", "queen_land", "queen_roar", "queen_web_splat", "egg_burst", "boss_lock")
 _BOSS_SOUNDS = {"lockin": "queen_drop", "land": "queen_land", "phase": "queen_roar", "burst": "egg_burst"}
@@ -168,6 +169,7 @@ class MatchScene(Scene):
         app.events.subscribe(self.renderer.hazards.on_event, kinds=("creature", "projectile"))
         app.events.subscribe(self.renderer.perks.on_event, kinds=("perk",))
         app.events.subscribe(self.renderer.machines.on_event, kinds=("machine", "weapon"))
+        app.events.subscribe(self.renderer.uniques.on_event, kinds=("weapon",))
 
     def sync_fx(self) -> None:
         """Apply App-level fx / label flags to renderer, effects and barricades."""
@@ -220,6 +222,10 @@ class MatchScene(Scene):
                 audio.play(f"{key}_hilt")
             elif what == "stab":
                 audio.play("knife_stab")
+            elif what == "crit":
+                audio.play("sniper_crit")
+            elif what == "trail":
+                audio.play("rainbow_trail")
             elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled"):
                 audio.play(f"{key}_{what}")
             elif what == "switch":
@@ -269,6 +275,8 @@ class MatchScene(Scene):
             audio.play("web_step")
         elif ev.kind == "status" and ev.data.get("what") == "stun":
             audio.play("creature_stun")
+        elif ev.kind == "status" and ev.data.get("what") == "speed_trail":
+            audio.play("speed_trail_on")
         elif ev.kind == "status" and ev.data.get("what") == "dot" and not ev.data.get("restarted"):
             audio.play("bleed_start")
         elif ev.kind == "machine" and ev.data.get("what") == "upgrade":
@@ -347,6 +355,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self.renderer.hazards.on_event)
         self.app.events.unsubscribe(self.renderer.perks.on_event)
         self.app.events.unsubscribe(self.renderer.machines.on_event)
+        self.app.events.unsubscribe(self.renderer.uniques.on_event)
         self.app.clock.set_slowmo(1.0)
         if self.ending is not None and self.ending.get("manual"):
             self.app.clock.resume("menu")

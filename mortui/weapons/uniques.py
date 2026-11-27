@@ -65,21 +65,24 @@ def lone_mult(neighbors: int) -> float:
     return 1.0 + max(0.0, balance.RIFLE_LONE_BONUS - balance.RIFLE_LONE_PER_NEIGHBOR * max(0, int(neighbors)))
 
 
-def lone_neighbors(candidates, target) -> int:
+def lone_list(candidates, target) -> list:
     """The other living creatures (not in a closet) whose center is within RIFLE_LONE_RADIUS of the target's center."""
     r2 = balance.RIFLE_LONE_RADIUS ** 2
-    n = 0
-    for c in candidates:
-        if c is target or c.dead or getattr(c, "in_closet", False):
-            continue
-        if (c.x - target.x) ** 2 + (c.y - target.y) ** 2 <= r2 + 1e-9:
-            n += 1
-    return n
+    return [c for c in candidates if c is not target and not c.dead and not getattr(c, "in_closet", False)
+            and (c.x - target.x) ** 2 + (c.y - target.y) ** 2 <= r2 + 1e-9]
+
+
+def lone_neighbors(candidates, target) -> int:
+    return len(lone_list(candidates, target))
+
+
+def lone_near(world, target) -> list:
+    """The neighbors that count against the lone-target bonus (spatial hash: never every creature)."""
+    return lone_list(world.spatial.query(target.x, target.y, balance.RIFLE_LONE_RADIUS), target)
 
 
 def lone_count(world, target) -> int:
-    near = world.spatial.query(target.x, target.y, balance.RIFLE_LONE_RADIUS)     # spatial hash: never every creature
-    return lone_neighbors(near, target)
+    return len(lone_near(world, target))
 
 
 # ---- the per-hit multiplier (hitscan.apply asks) ----------------------------------------------------------

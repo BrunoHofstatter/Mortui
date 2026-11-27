@@ -266,7 +266,7 @@ def test_max_refusals_and_walk_away(map_data):
 def test_standin_upgrade_logged(map_data):
     w = make_world(map_data)
     p = w.player
-    wb.give_gun(w, p, "rifle")
+    wb.give_gun(w, p, "ray_gun")                         # slice 28 (the Rifle's uniques are built since 27)
     at_machine(w)
     steps(w, 10)
     press(w)
@@ -274,7 +274,7 @@ def test_standin_upgrade_logged(map_data):
     press(w)
     assert p.weapons.slots[1].level == 2
     got = seen(w, "machine", "standin_upgrade")
-    assert len(got) == 1 and got[0].data["unique"] == "faster_fire"
+    assert len(got) == 1 and got[0].data["unique"] == "rear_shot"
 
 
 def test_replacing_a_weapon_loses_its_upgrades(map_data):
