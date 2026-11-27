@@ -15,7 +15,7 @@ def assign_pounces(world):
         return
     slots = max(0, balance.HOUND_MAX_LATCHED - len(world.latched_hounds))
     eligible = [c for c in waiting if world.time >= c.cooldown_until and not status.stunned(c, world.time)
-                and c.melee_clear(world, p)]
+                and c.clear_approach(world, p)]
     eligible.sort(key=lambda c: (c.state != "windup", c.edge_distance(p), c.id))
     chosen = set(eligible[:slots])
     for c in waiting:
@@ -28,11 +28,15 @@ class Hound(Creature):
     last_drain = -math.inf
     drain_ticks = 0
 
+    def clear_approach(self, world, p):
+        return physics.walk_clear(world.map.blocks_creature, self.x, self.y, p.x, p.y, self.hitbox)
+
     def can_reach(self, world, other):
-        return self.barricade is None and not self.circle and super().can_reach(world, other)
+        return (self.barricade is None and not self.circle and self.edge_distance(other) <= self.reach
+                and self.clear_approach(world, other))
 
     def _steer(self, world, p):
-        if not self.circle or self.barricade is not None:
+        if not self.circle or self.barricade is not None or not self.clear_approach(world, p):
             return super()._steer(world, p)
         dx, dy = self.x - p.x, self.y - p.y
         dist = math.hypot(dx, dy) or 1.0
@@ -93,7 +97,16 @@ class Hound(Creature):
         super().die(world, cause)
 
     def _walk(self, world, want, dt, blocked=None):
-        if self.state != "latched":
+        if self.state == "windup" and world.player is not None:
+            # Close the gap over the pounce wind-up. Ground blockers still apply along the lunge.
+            p = world.player
+            dx, dy = p.x - self.x, p.y - self.y
+            dist = math.hypot(dx, dy)
+            if dist:
+                step = min(max(0, dist - self.hitbox - p.hitbox), dt * self.reach / self.stats["windup"])
+                self.x, self.y = physics.move_circle(self.blocker(world), self.x, self.y, self.hitbox,
+                                                     step * dx / dist, step * dy / dist)
+        elif self.state != "latched":
             super()._walk(world, want, dt, blocked)
 
     def update(self, world, dt):

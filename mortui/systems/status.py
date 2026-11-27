@@ -91,10 +91,12 @@ def describe(p, now: float) -> str:
     live = [(a, s, u) for s, (a, u) in p.slows.items() if now <= u + balance.TIME_EPSILON]
     if not live:
         return "-"
-    amount, src = slow_of(p, now)
-    parts = [f"slow {a * 100:.0f}% ({s}, {duration})" + (" <- counts" if s == src else "")
-             for a, s, u in sorted(live, key=lambda t: (-t[0], t[1]))
-             for duration in ["attached" if u == math.inf else f"{max(0.0, u - now):.1f} s"]]
+    _, src = slow_of(p, now)
+    parts = []
+    for amount, source, until in sorted(live, key=lambda entry: (-entry[0], entry[1])):
+        duration = "attached" if until == math.inf else f"{max(0.0, until - now):.1f} s"
+        mark = " <- counts" if source == src else ""
+        parts.append(f"slow {amount * 100:.0f}% ({source}, {duration}){mark}")
     return " · ".join(parts)
 
 

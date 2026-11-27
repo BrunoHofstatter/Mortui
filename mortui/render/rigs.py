@@ -435,7 +435,10 @@ class CreatureRig:
             off = _rot((-spec["back"][2], wiggle), body)
             img = self._img("back", pose["body"], white or pose.get("back_white", False))
             out.append((img, _topleft(img, to_screen(c.x + off[0], c.y + off[1]))))
-        head = _rot((spec["head_forward"], 0.0), body)
+        forward = spec["head_forward"]
+        if self.key == "hound" and c.state == "windup":
+            forward += pose["glow"] * spec["arm_bob"]
+        head = _rot((forward, 0.0), body)
         img = self._img("head", pose["body"], white)
         out.append((img, _topleft(img, to_screen(c.x + head[0], c.y + head[1]))))
         if pose.get("held_at") is not None and ("held", 0, False) in self.cache:

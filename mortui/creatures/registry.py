@@ -58,14 +58,15 @@ def create(world, key: str, x: float, y: float, origin: str = "dev") -> Creature
 
 
 def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: int | None = None,
-          tier: tuple[float, float] | None = None, shield: bool = False, max_ammo: bool = False) -> Creature:
+          tier: tuple[float, float] | None = None, shield: bool = False, max_ammo: bool = False,
+          dropped: bool = False) -> Creature:
     """One creature at (x, y) tiles or the nearest free spot. A spot on a closet tile (or `barricade` given:
     the caller picked the spot inside) puts it INSIDE that barricade, if its closet has room. `tier` = the
     round's hidden scaling (hp, dmg multipliers, doc 04 §4); None = round 1 Easy (x1). Raises ValueError
     (unknown key, no spot, cap, closet full)."""
     if key not in balance.ENEMIES:
         raise ValueError(f"unknown creature {key!r}")
-    if len(alive(world)) >= balance.CREATURE_MAX:
+    if not dropped and len(alive(world)) >= balance.CREATURE_MAX:
         raise ValueError(f"already {balance.CREATURE_MAX} creatures alive (CREATURE_MAX)")
     r = balance.ENEMIES[key]["hitbox"] / 2
     if barricade is None:
@@ -86,6 +87,8 @@ def spawn(world, key: str, x: float, y: float, origin: str = "dev", barricade: i
     c = create(world, key, spot[0], spot[1], origin)
     if tier is not None:
         c.set_tier(*tier)
+    if dropped:
+        c.dropped = True
     c.shield = bool(shield)
     c.max_ammo = bool(max_ammo)
     p = world.player

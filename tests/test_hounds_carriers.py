@@ -7,10 +7,11 @@ from tests.test_barricades import Sim as Closet
 from tests.test_creatures import Sim
 
 
-def test_carrier_releases_tier_matched_baby_in_same_closet():
+def test_carrier_releases_tier_matched_baby_in_same_closet(monkeypatch):
     sim = Closet(width=2)
     c = sim.inside("carrier_zombie")
     c.set_tier(2, 1.5)
+    monkeypatch.setattr(balance, "CREATURE_MAX", 0)  # dropping bypasses even a full spawn budget
     c.die(sim.world, "knife")
     c.die(sim.world, "knife")
     baby, = [b for b in sim.world.creatures if not b.dead]

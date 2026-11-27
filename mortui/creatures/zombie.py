@@ -35,9 +35,8 @@ class CarrierZombie(Zombie):
         super().die(world, cause)
         from mortui.creatures import registry
         for _ in range(balance.CARRIER_BABIES):
-            baby = registry.spawn(world, "baby_zombie", self.x, self.y, origin=self.name,
-                                  barricade=closet, tier=(self.tier_hp, self.tier_dmg))
-            baby.dropped = True
+            registry.spawn(world, "baby_zombie", self.x, self.y, origin=self.name,
+                           barricade=closet, tier=(self.tier_hp, self.tier_dmg), dropped=True)
 
 
 class PoisonZombie(Zombie):

@@ -563,6 +563,9 @@ class Overlays:
         for text, (x, y) in labels:
             surf = self.app.assets.text("ui", balance.OVERLAY_FONT_SIZE, text, balance.OVERLAY_AI_COLOR)
             target.blit(surf, surf.get_rect(midbottom=(x, y)))
+        if p is not None and world.latched_hounds:
+            center = cam.world_to_screen(p.x * px, p.y * px)
+            pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, center, round(balance.HOUND_CIRCLE_RADIUS * px), 1)
         if p is not None and any(c.state == "windup" for c in world.creatures if not c.dead):
             center = cam.world_to_screen(p.x * px, p.y * px)
             pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, center, round(p.hitbox * px), 1)
