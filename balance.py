@@ -1366,7 +1366,7 @@ WEAPONS = {
                    {"damage": 34, "total": 400},
                    {"damage": 42, "magazine": 16, "unique": "double_barrel", "double": PISTOL_DOUBLE_DAMAGE[0]},
                    {"damage": 50, "total": 500, "unique": "full_second", "double": PISTOL_DOUBLE_DAMAGE[1]})},
-    "shotgun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 20, "fire_interval": 0.70,
+    "shotgun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 20, "fire_interval": 0.80,
                 "magazine": 6, "reserve": 42, "reload_time": None, "range": 10.0, "pierce": 0,
                 "knockback": 0.15, "pellets": 8, "spread_angle": 30,
                 "upgrades": (
