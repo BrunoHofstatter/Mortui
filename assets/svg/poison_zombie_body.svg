@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="85" height="150" viewBox="0 0 85 150">
+  <!-- Poison Zombie torso from above (doc 12 B3): darker torn clothes, greener skin through tears, glowing toxic-green boils. Facing right (+x). -->
+  <defs>
+    <radialGradient id="pcoat" cx="60%" cy="50%" r="62%">
+      <stop offset="0%" stop-color="#3c3a32"/>
+      <stop offset="100%" stop-color="#201f1b"/>
+    </radialGradient>
+    <radialGradient id="boil" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#c6ff78"/>
+      <stop offset="55%" stop-color="#6ae642"/>
+      <stop offset="100%" stop-color="#2e7a22"/>
+    </radialGradient>
+  </defs>
+  <path d="M42 4 C70 6 80 40 80 75 C80 110 70 144 42 146 L36 138 L30 144 C14 132 6 106 5 75 C6 46 12 20 28 8 L34 15 Z"
+        fill="url(#pcoat)" stroke="#1b1216" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M52 28 L66 38 L58 54 L45 45 Z" fill="#6f9246" stroke="#1b1216" stroke-width="2"/>
+  <path d="M38 96 L59 102 L52 120 L36 112 Z" fill="#61823c" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="57" cy="40" r="8" fill="url(#boil)" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="48" cy="109" r="9" fill="url(#boil)" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="29" cy="64" r="7" fill="url(#boil)" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="24" cy="92" r="5" fill="url(#boil)" stroke="#1b1216" stroke-width="1.5"/>
+</svg>

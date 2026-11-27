@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="105" height="105" viewBox="0 0 105 105">
+  <!-- Splasher "Apothecary" head from above (doc 12 B3): dark hood, bone-colored plague beak mask pointing +x, dull glass goggles. -->
+  <defs>
+    <radialGradient id="hood" cx="45%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#3a2f3e"/>
+      <stop offset="100%" stop-color="#19131c"/>
+    </radialGradient>
+    <linearGradient id="beak" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#f2ead6"/>
+      <stop offset="100%" stop-color="#c8b89c"/>
+    </linearGradient>
+  </defs>
+  <!-- Dark plague-doctor hood/hat -->
+  <circle cx="40" cy="52" r="32" fill="url(#hood)" stroke="#1b1216" stroke-width="4"/>
+  <!-- Bone-colored beak mask pointing right (+x) -->
+  <path d="M52 28 C72 32 88 42 101 52 C88 62 72 72 52 76 C56 60 56 44 52 28 Z"
+        fill="url(#beak)" stroke="#1b1216" stroke-width="3.5" stroke-linejoin="round"/>
+  <line x1="60" y1="52" x2="96" y2="52" stroke="#7a6d58" stroke-width="2"/>
+  <!-- Dull glass goggles with brass rims -->
+  <circle cx="62" cy="36" r="9" fill="#6b8088" stroke="#c39a4c" stroke-width="3"/>
+  <circle cx="62" cy="36" r="9" fill="none" stroke="#1b1216" stroke-width="1.5"/>
+  <circle cx="65" cy="33" r="2.5" fill="#d0e0e4" opacity="0.7"/>
+  <circle cx="62" cy="68" r="9" fill="#6b8088" stroke="#c39a4c" stroke-width="3"/>
+  <circle cx="62" cy="68" r="9" fill="none" stroke="#1b1216" stroke-width="1.5"/>
+  <circle cx="65" cy="65" r="2.5" fill="#d0e0e4" opacity="0.7"/>
+  <!-- Leather goggle strap over hood -->
+  <path d="M36 22 C44 24 52 26 58 29 M36 82 C44 80 52 78 58 75" fill="none" stroke="#4a3628" stroke-width="3"/>
+</svg>

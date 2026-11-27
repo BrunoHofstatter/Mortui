@@ -110,7 +110,7 @@ class DevLayer:
         self.inspector = Inspector(app)                      # middle click (doc 13 §6.2)
         self.perf = Perf(app)                                # F2 (doc 13 §10)
         app.events.subscribe(self.lane.on_event, kinds=("hit", "weapon"))
-        app.events.subscribe(self.overlays.on_event, kinds=("hit", "weapon"))
+        app.events.subscribe(self.overlays.on_event, kinds=("hit", "weapon", "projectile"))
         self.keys = DevKeys(self)
         app.input.add_layer(self.console, 0)
         app.input.add_layer(self.keys, 1)

@@ -23,8 +23,9 @@ _SMOKE_STEPS = 6
 class Effects:
     NAMES = (
         "MUZZLE_FLASH_RADIUS", "COLOR_MUZZLE_FLASH", "TILE_PX", "EFFECTS_MAX", "PARTICLES_MAX", "DECAL_MAX",
-        "DECAL_HIT_RADIUS", "DECAL_KILL_RADIUS", "DECAL_BULLET_RADIUS", "DECAL_EXPLOSION_RADIUS", "DECAL_ALPHA",
-        "DECAL_COLORS", "WALL_DUST_RADIUS", "COLOR_WALL_DUST", "BOMB_RADIUS", "COLOR_BLAST_SMOKE", "BLAST_SMOKE_ALPHA",
+        "DECAL_HIT_RADIUS", "DECAL_KILL_RADIUS", "DECAL_BULLET_RADIUS", "DECAL_EXPLOSION_RADIUS", "DECAL_SPLASH_RADIUS",
+        "DECAL_ALPHA", "DECAL_COLORS", "WALL_DUST_RADIUS", "COLOR_WALL_DUST", "BOMB_RADIUS", "COLOR_BLAST_SMOKE",
+        "BLAST_SMOKE_ALPHA",
     )
 
     def __init__(self):
@@ -83,10 +84,18 @@ class Effects:
             "kill": balance.DECAL_KILL_RADIUS,
             "bullet": balance.DECAL_BULLET_RADIUS,
             "scorch": balance.DECAL_EXPLOSION_RADIUS,
+            "splash": balance.DECAL_SPLASH_RADIUS,
         }
         alpha = int(balance.DECAL_ALPHA)
         for style, rgb in balance.DECAL_COLORS.items():
-            kinds = ("bullet",) if style == "bullet" else (("scorch",) if style == "scorch" else ("hit", "kill"))
+            if style == "bullet":
+                kinds = ("bullet",)
+            elif style == "scorch":
+                kinds = ("scorch",)
+            elif style == "purple_splat":
+                kinds = ("splash",)
+            else:
+                kinds = ("hit", "kill")
             for kind in kinds:
                 rad_px = max(2, round(radii[kind] * px))
                 for var in range(_DECAL_VARIANTS):
@@ -232,8 +241,11 @@ class Effects:
                                              0.0, spread=math.pi, directional=False)
                 self._add_decal(ev.time, d["x"], d["y"], fam, "kill")
         elif kind == "hurt":
-            if "final" in d and not d.get("blocked"):
+            if "final" in d and not d.get("blocked") and not d.get("status"):
                 self.add_shake(ev.time, balance.SHAKE_HIT_PX, balance.SHAKE_HIT_TIME)
+        elif kind == "projectile":
+            if self.particles_enabled and d.get("splash_radius", 0.0) > 0 and "x" in d and "y" in d:
+                self._add_decal(ev.time, d["x"], d["y"], "purple_splat", "splash")
         elif kind == "explosion":
             self.add_shake(ev.time, balance.SHAKE_EXPLOSION_PX, balance.SHAKE_EXPLOSION_TIME)
             if self.particles_enabled and "x" in d and "y" in d:

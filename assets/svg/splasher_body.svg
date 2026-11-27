@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="115" height="180" viewBox="0 0 115 180">
+  <!-- Splasher "Apothecary" torso from above (doc 12 B3): long dark plague-doctor coat with tails, bandolier of purple flasks. Facing right (+x). -->
+  <defs>
+    <radialGradient id="acoat" cx="58%" cy="50%" r="64%">
+      <stop offset="0%" stop-color="#4e3f56"/>
+      <stop offset="100%" stop-color="#221a28"/>
+    </radialGradient>
+    <linearGradient id="strap" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6b4b34"/>
+      <stop offset="100%" stop-color="#3f2a1d"/>
+    </linearGradient>
+  </defs>
+  <!-- Coat tails extending behind (-x) -->
+  <path d="M46 26 L8 42 L16 82 L44 78 Z" fill="#201824" stroke="#1b1216" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M46 154 L8 138 L16 98 L44 102 Z" fill="#201824" stroke="#1b1216" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Main broad coat shoulders -->
+  <path d="M56 8 C92 10 108 48 108 90 C108 132 92 170 56 172 C32 170 20 134 20 90 C20 46 32 10 56 8 Z"
+        fill="url(#acoat)" stroke="#1b1216" stroke-width="4"/>
+  <!-- Capelet trim -->
+  <path d="M42 28 C64 40 72 64 72 90 C72 116 64 140 42 152" fill="none" stroke="#c39a4c" stroke-width="3" opacity="0.7"/>
+  <!-- Diagonal leather bandolier -->
+  <path d="M44 20 L86 152 L72 158 L30 26 Z" fill="url(#strap)" stroke="#1b1216" stroke-width="3"/>
+  <!-- Bandolier purple flasks -->
+  <circle cx="46" cy="48" r="10" fill="#a84ce6" stroke="#1b1216" stroke-width="2.5"/>
+  <circle cx="44" cy="45" r="3" fill="#efc8ff"/>
+  <circle cx="57" cy="82" r="10" fill="#b45cf0" stroke="#1b1216" stroke-width="2.5"/>
+  <circle cx="55" cy="79" r="3" fill="#efc8ff"/>
+  <circle cx="68" cy="116" r="10" fill="#a84ce6" stroke="#1b1216" stroke-width="2.5"/>
+  <circle cx="66" cy="113" r="3" fill="#efc8ff"/>
+  <circle cx="77" cy="144" r="9" fill="#9a42d8" stroke="#1b1216" stroke-width="2.5"/>
+  <circle cx="75" cy="141" r="2.5" fill="#efc8ff"/>
+</svg>

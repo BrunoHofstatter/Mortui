@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="105" height="38" viewBox="0 0 105 38">
+  <!-- Splasher "Apothecary" arm from above (doc 12 B3): dark coat sleeve, brass cuff, dark leather glove (+x). -->
+  <path d="M4 7 L68 5 L68 33 L4 31 Z" fill="#2a212e" stroke="#1b1216" stroke-width="3.5" stroke-linejoin="round"/>
+  <rect x="64" y="6" width="10" height="26" rx="2" fill="#9c7a3c" stroke="#1b1216" stroke-width="2.5"/>
+  <ellipse cx="86" cy="19" rx="14" ry="11" fill="#382c26" stroke="#1b1216" stroke-width="3"/>
+  <circle cx="93" cy="15" r="3" fill="#4f3e36"/>
+  <circle cx="93" cy="23" r="3" fill="#4f3e36"/>
+</svg>

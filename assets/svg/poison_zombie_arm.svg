@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="95" height="34" viewBox="0 0 95 34">
+  <!-- Poison Zombie arm from above (doc 12 B3): darker torn sleeve, greener forearm, toxic boil and dripping hand (+x). -->
+  <rect x="44" y="9" width="34" height="16" rx="7" fill="#6f9246" stroke="#1b1216" stroke-width="3"/>
+  <circle cx="60" cy="14" r="5" fill="#6ae642" stroke="#1b1216" stroke-width="1.5"/>
+  <path d="M3 8 L50 6 L46 12 L54 17 L46 22 L50 28 L3 26 Z" fill="#2e2c26" stroke="#1b1216" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M76 7 L90 5 M78 13 L93 13 M78 20 L92 22 M76 27 L88 30" stroke="#1b1216" stroke-width="5" stroke-linecap="round"/>
+  <path d="M76 7 L90 5 M78 13 L93 13 M78 20 L92 22 M76 27 L88 30" stroke="#76a04a" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="78" cy="17" r="10" fill="#6f9246" stroke="#1b1216" stroke-width="3"/>
+  <circle cx="83" cy="17" r="3.5" fill="#82f254"/>
+</svg>

@@ -260,6 +260,8 @@ OVERLAY_AI_DIRECT_COLOR = (120, 255, 150)   # `ai`: steering straight at the pla
 OVERLAY_LOS_CLEAR_COLOR = (120, 255, 150)   # `ai`: a shooter in range with a clear line of sight to you
 OVERLAY_LOS_BLOCKED_COLOR = (255, 90, 90)   # `ai`: ... with the line blocked (it keeps walking)
 OVERLAY_ENEMY_SHOT_COLOR = (210, 140, 255)  # `hitboxes`: enemy shot circles
+OVERLAY_SPLASH_COLOR = (200, 122, 255)      # `hitboxes`: Splasher flask splash radius rings (slice 29)
+OVERLAY_SPLASH_TIME = 0.7                   # s a shattered flask's splash ring stays visible in `hitboxes`
 OVERLAY_WEB_COLOR = (230, 240, 250)         # `hitboxes`: cobweb patches (the player is slowed inside)
 OVERLAY_PICKUP_COLOR = (255, 224, 154)      # `hitboxes`: Max Ammo pickup radius
 OVERLAY_SPAWN_COLORS = {                # `spawns`: each barricade's eligibility for the next wave (doc 04 §3)
@@ -537,6 +539,7 @@ DECAL_HIT_RADIUS = 0.26                 # tiles
 DECAL_KILL_RADIUS = 0.52                # tiles
 DECAL_BULLET_RADIUS = 0.14              # tiles
 DECAL_EXPLOSION_RADIUS = 1.6            # tiles
+DECAL_SPLASH_RADIUS = 1.05              # tiles: Splasher flask purple floor splat (doc 12 B7, slice 29)
 DECAL_ALPHA = 185                       # 0-255 max opacity on the floor
 DECAL_COLORS = {
     "ichor": (0x2A, 0x1A, 0x14),
@@ -551,6 +554,7 @@ DECAL_COLORS = {
     "dummy": (0x8A, 0x6E, 0x4A),
     "bullet": (0x1E, 0x16, 0x14),
     "scorch": (0x16, 0x12, 0x12),
+    "purple_splat": (0x78, 0x36, 0xA8),
 }
 
 LOW_HP_THRESHOLD = 6.0                  # HP <= this triggers heart blink + heartbeat (1.5 hearts, doc 12 C2)
@@ -1187,6 +1191,18 @@ _BAT_RIG = {
 CREATURE_RIGS["bat"] = dict(_BAT_RIG)
 CREATURE_RIGS["zigzag_bat"] = dict(_BAT_RIG, art="zigzag_bat", wing_l="zigzag_bat_wing_torn", flap_uneven=1.1,
                                    tilt=22.0, flap_rate=8.0)
+# Poison Zombie (doc 12 B3, slice 29): same shape as Zombie, greener skin, darker clothes, glowing toxic-green boils.
+CREATURE_RIGS["poison_zombie"] = dict(CREATURE_RIGS["zombie"], art="poison_zombie")
+# Splasher "Apothecary" (doc 12 B3, slice 29): plague-doctor alchemist drawn noticeably bigger (1.6-tile hitbox),
+# raising a glowing purple flask in its throwing hand during wind-up.
+CREATURE_RIGS["splasher"] = {
+    "art": "splasher", "body": (1.15, 1.8), "head": 1.05, "arm": (1.05, 0.38), "shoulder": (0.05, 0.72),
+    "hands": (0.82, 0.52), "hands_uneven": 0.08, "head_forward": 0.34, "stride": 1.5, "sway": 5.5,
+    "arm_bob": 0.16, "arm_bob_phase": 3.14, "windup_pull": (-0.75, 0.32), "strike_reach": 0.65,
+    "knock_lean": 10.0,
+    "windup_one_hand": True,
+    "held": ("splasher_flask", (0.48, 0.48)),
+}
 STANDIN_COLOR = (0x7A, 0x6E, 0x62)      # stand-in circle (a creature whose art isn't built yet)
 STANDIN_LABEL_COLOR = (0xEF, 0xE4, 0xCC)
 STANDIN_FACING_COLOR = (0xEF, 0xE4, 0xCC)
@@ -1285,6 +1301,19 @@ WEB_FADE_TIME = 1.5                     # s: a patch fades out over the end of i
 COLOR_SLOW_WISP = (0xE8, 0xF0, 0xF8)    # frost white wisps at the player's feet while slowed (doc 12 B7)
 SLOW_WISP_COUNT = 5
 SLOW_WISP_PERIOD = 0.9                  # s a wisp takes to rise and fade
+# Poison Zombie & Splasher visuals (doc 12 B3, B7; slice 29)
+COLOR_POISON = (0x6A, 0xE6, 0x42)       # toxic-green boils, attack drip, rising player bubbles
+COLOR_POISON_LIGHT = (0xC0, 0xFF, 0x88)
+POISON_BUBBLE_COUNT = 6                 # bubbles rising from a poisoned player (no screen-edge tint)
+POISON_BUBBLE_PERIOD = 0.85             # s per bubble rise cycle
+POISON_BOIL_PERIOD = 1.6                # s per slow boil pulse on Poison Zombies
+POISON_DRIP_COUNT = 5                   # green droplets flung on a Poison Zombie's attack
+POISON_DRIP_TIME = 0.32                 # s
+POISON_DRIP_SPEED = 3.0                 # tiles / s
+SPLASH_RING_TIME = 0.32                 # s: Splasher purple splash ring + glass shards
+SPLASH_SHARD_COUNT = 10                 # glass bits + purple droplets flying from a shattered flask
+SPLASH_SHARD_SPEED = 5.5                # tiles / s
+COLOR_SPLASH_GLASS = (0xE6, 0xDC, 0xF2)
 MAX_AMMO_LOOK = "max_ammo"
 MAX_AMMO_SIZE = (1.0, 0.72)             # tiles
 MAX_AMMO_BOB = 0.12                     # tiles up / down
@@ -2542,8 +2571,13 @@ def load_checks():
          "RANGED_KEYS must be a tuple of ENEMIES keys")
     # Poison Zombie & Splasher (slice 29)
     for name in ("POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
-                 "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF"):
+                 "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF",
+                 "POISON_BUBBLE_PERIOD", "POISON_BOIL_PERIOD", "POISON_DRIP_TIME", "POISON_DRIP_SPEED",
+                 "SPLASH_RING_TIME", "SPLASH_SHARD_SPEED", "DECAL_SPLASH_RADIUS", "OVERLAY_SPLASH_TIME"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("POISON_BUBBLE_COUNT", "POISON_DRIP_COUNT", "SPLASH_SHARD_COUNT"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_rgb(OVERLAY_SPLASH_COLOR), "OVERLAY_SPLASH_COLOR must be an (r, g, b) tuple")
     need(is_num(POISON_TICK_INTERVAL) and is_num(POISON_DURATION) and POISON_TICK_INTERVAL <= POISON_DURATION,
          "POISON_TICK_INTERVAL must not be longer than POISON_DURATION")
     need(is_num(SPLASH_WALL_BACKOFF) and SPLASH_WALL_BACKOFF < 0.5, "SPLASH_WALL_BACKOFF must be < 0.5 tiles")

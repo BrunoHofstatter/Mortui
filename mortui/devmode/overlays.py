@@ -44,8 +44,8 @@ from mortui.world import mapstate as ms
 OVERLAYS = {
     "tiles": "every tile's kind right now: # wall, O tall, + low, doors, plank rows, closets; prop tags, untagged groups",
     "objects": "map objects with their #id and footprint; barricade planks / closet / front tiles",
-    "hitboxes": "real collision circles (player, creatures, enemy shots), interact radius, aim line, cobweb and "
-                "Max Ammo pickup circles (F3)",
+    "hitboxes": "real collision circles (player, creatures, enemy shots), interact radius, aim line, cobweb, "
+                "Max Ammo pickup and Splasher flask splash circles (F3)",
     "shots": "each shot's ray and each melee arc for a few seconds, hits numbered in order",
     "flow": "ground flow field: an arrow per tile toward the player, walking distances (zoom in), its root",
     "flowfly": "flying flow field (Bats: `+` is walkable; built only while bats are alive): arrows, distances, root",
@@ -107,6 +107,7 @@ class Overlays:
         self.traces: deque = deque(maxlen=256)           # `shots`: {"kind", "time", "data", "hits"}
         self._trace_by_shot: dict[int, dict] = {}
         self._pending: dict[int, list] = {}
+        self._splashes: deque = deque(maxlen=32)         # `hitboxes`: (time, x, y, r) of recent flask splashes
         self._flow_chunks: dict[tuple[int, int], tuple] = {}   # -> (field serial, show numbers, surface)
         self._arrows: list | None = None
         self._digits: dict[int, pygame.Surface] = {}
@@ -129,11 +130,14 @@ class Overlays:
                 trace["hits"].append((d["x"], d["y"]))
             else:
                 self._pending.setdefault(d["shot"], []).append((d["x"], d["y"]))
+        elif ev.kind == "projectile" and d.get("splash_radius", 0.0) > 0 and "x" in d and "y" in d:
+            self._splashes.append((ev.time, d["x"], d["y"], d["splash_radius"]))
 
     def clear_traces(self) -> None:
         self.traces.clear()
         self._trace_by_shot.clear()
         self._pending = {}
+        self._splashes.clear()
 
     def clear_caches(self) -> None:
         self._tile_chunks.clear()
@@ -362,6 +366,16 @@ class Overlays:
                 r = max(1, round(o.hitbox * px))
                 if -r < sx < w + r and -r < sy < h + r:
                     pygame.draw.circle(target, color, (sx, sy), r, 1)
+        now = world.time
+        keep = balance.OVERLAY_SPLASH_TIME
+        while self._splashes and now - self._splashes[0][0] > keep:
+            self._splashes.popleft()
+        for t0, x, y, sr in self._splashes:
+            if 0 <= now - t0 <= keep:
+                sx, sy = cam.world_to_screen(x * px, y * px)
+                r = max(1, round(sr * px))
+                if -r < sx < w + r and -r < sy < h + r:
+                    pygame.draw.circle(target, balance.OVERLAY_SPLASH_COLOR, (sx, sy), r, 1)
 
     # `shots`: rays (start -> where they stopped), hits numbered in order, melee arcs (reach to the edge).
     def _draw_shots(self, target, cam, world) -> None:
@@ -516,6 +530,8 @@ class Overlays:
                 text += " [shield]"
             if getattr(c, "max_ammo", False):
                 text += " [ammo]"
+            if c.key == "poison_zombie":
+                text += " [poison]"
             if getattr(c, "ranged", False) and p is not None and not p.dead and c.barricade is None:
                 if c.edge_distance(p) <= c.reach:
                     clear = c.melee_clear(world, p)
@@ -528,8 +544,9 @@ class Overlays:
                 pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(balance.BOMB_RADIUS * px), 1)
                 text += f" FUSE {c.windup_left(now):.2f}s"
             elif c.state == "windup":
-                ring = c.hitbox + c.reach + balance.MELEE_HIT_LENIENCY
-                pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(ring * px), 1)
+                if not getattr(c, "ranged", False):
+                    ring = c.hitbox + c.reach + balance.MELEE_HIT_LENIENCY
+                    pygame.draw.circle(target, balance.OVERLAY_AI_RANGE_COLOR, (sx, sy), round(ring * px), 1)
                 text += f" {c.windup_left(now):.2f}s"
             elif now < c.cooldown_until:
                 text += f" cd {c.cooldown_until - now:.1f}"

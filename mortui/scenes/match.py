@@ -77,6 +77,7 @@ SOUNDS += ("door_open", "gate_open", "gate_slam", "armor_buy", "room_unlock")
 SOUNDS += ("power_on", "power_off")
 SOUNDS += ("shield_break", "enemy_shot_wall", "max_ammo_drop", "max_ammo_pickup", "max_ammo_expire", "web_step")
 SOUNDS += ("bomb_fuse", "bomb_explosion")
+SOUNDS += ("poison_apply", "poison_tick", "splasher_splash")
 SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_expire", "chest_move")
 SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
@@ -163,7 +164,7 @@ class MatchScene(Scene):
                                                     "announce", "perk", "machine", "boss", "gamble"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
-                             kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam"))
+                             kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam", "projectile"))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
         app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
         app.events.subscribe(self.renderer.hazards.on_event, kinds=("creature", "projectile"))
@@ -212,7 +213,12 @@ class MatchScene(Scene):
     def _on_event(self, ev) -> None:
         """Sound hooks (doc 13 §1: every feature has audio.play hooks). Events are one-way."""
         if ev.kind == "hurt" and "final" in ev.data and not ev.data.get("blocked"):
-            audio.play("player_hurt")
+            if ev.data.get("status"):
+                sk = ev.data.get("status_kind")
+                if sk:
+                    audio.play(f"{sk}_tick")
+            else:
+                audio.play("player_hurt")
         elif ev.kind == "player" and ev.data.get("what") == "death":
             audio.play("player_death")
         elif ev.kind == "player" and ev.data.get("what") == "regen":
@@ -252,6 +258,8 @@ class MatchScene(Scene):
             audio.play("bomb_fuse")
         elif ev.kind == "explosion" and ev.data.get("style") == "enemy":
             audio.play("bomb_explosion")
+        elif ev.kind == "projectile" and ev.data.get("splash_radius", 0.0) > 0:
+            audio.play("splasher_splash")
         elif ev.kind == "projectile" and ev.data.get("shot_kind") == "web" and ev.data.get("what") in ("hit", "wall",
                                                                                                     "range"):
             audio.play("queen_web_splat")
@@ -280,6 +288,8 @@ class MatchScene(Scene):
             audio.play("rumor")
         elif ev.kind == "status" and ev.data.get("what") == "web_on":
             audio.play("web_step")
+        elif ev.kind == "status" and ev.data.get("what") == "poison_start":
+            audio.play("poison_apply")
         elif ev.kind == "status" and ev.data.get("what") == "stun":
             audio.play("creature_stun")
         elif ev.kind == "status" and ev.data.get("what") == "speed_trail":

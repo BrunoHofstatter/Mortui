@@ -494,6 +494,34 @@ def _bomb_explosion() -> list[float]:
     return _mix(boom, [x * 0.9 for x in noise], _shift([x * 0.4 for x in debris], 0.08))
 
 
+def _poison_apply() -> list[float]:
+    """Slice 29: wet toxic hiss + low bubbling sizzle when poisoned."""
+    r = _rng("poison_apply")
+    hiss = _highpass(_render(0.32, lambda t, d: r.uniform(-0.7, 0.7) * _env(t, d, 0.005, 1.5)), 0.55)
+    bub1 = _render(0.12, lambda t, d: math.sin(2 * math.pi * (280 + 340 * t / d) * t) * 0.4 * _env(t, d, 0.004, 1.6))
+    bub2 = _render(0.11, lambda t, d: math.sin(2 * math.pi * (340 + 420 * t / d) * t) * 0.35 * _env(t, d, 0.004, 1.7))
+    return _mix([x * 0.55 for x in hiss], bub1, _shift(bub2, 0.09))
+
+
+def _poison_tick() -> list[float]:
+    """Slice 29: short subtle bubbling sting on each poison tick."""
+    r = _rng("poison_tick")
+    pop = _render(0.11, lambda t, d: math.sin(2 * math.pi * (240 + 280 * t / d) * t) * 0.45 * _env(t, d, 0.003, 2.0))
+    fizz = _highpass(_render(0.10, lambda t, d: r.uniform(-0.4, 0.4) * _env(t, d, 0.002, 2.2)), 0.65)
+    return _mix(pop, [x * 0.45 for x in fizz])
+
+
+def _splasher_splash() -> list[float]:
+    """Slice 29: glass flask shatter + wet purple alchemical splash."""
+    r = _rng("splasher_splash")
+    shatter = _highpass(_render(0.18, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.001, 2.2)), 0.72)
+    tinkle = _render(0.24, lambda t, d: (math.sin(2 * math.pi * 2450 * t) * 0.28
+                                         + math.sin(2 * math.pi * 3620 * t) * 0.22
+                                         + math.sin(2 * math.pi * 4890 * t) * 0.14) * _env(t, d, 0.001, 2.4))
+    wet = _lowpass(_render(0.26, lambda t, d: r.uniform(-0.85, 0.85) * _env(t, d, 0.008, 1.4)), 0.30)
+    return _mix([x * 0.65 for x in shatter], tinkle, _shift(wet, 0.02))
+
+
 def _enemy_sounds() -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     specs = {
@@ -877,6 +905,9 @@ def build_all() -> list[str]:
         "web_step": _web_step(),
         "bomb_fuse": _bomb_fuse(),
         "bomb_explosion": _bomb_explosion(),
+        "poison_apply": _poison_apply(),
+        "poison_tick": _poison_tick(),
+        "splasher_splash": _splasher_splash(),
     }
     bank.update(_enemy_sounds())
     bank.update(_weapon_sounds())

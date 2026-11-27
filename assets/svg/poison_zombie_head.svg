@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="78" height="78" viewBox="0 0 78 78">
+  <!-- Poison Zombie head from above (doc 12 B3): greener skin, toxic-green boils and drool, red eyes at front (+x). -->
+  <defs>
+    <radialGradient id="pskin" cx="62%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#84b050"/>
+      <stop offset="100%" stop-color="#4e6e2e"/>
+    </radialGradient>
+    <radialGradient id="hboil" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#c6ff78"/>
+      <stop offset="60%" stop-color="#6ae642"/>
+      <stop offset="100%" stop-color="#2e7a22"/>
+    </radialGradient>
+  </defs>
+  <path d="M68 33 C76 35 77 43 68 45 C74 47 72 52 65 49 Z" fill="#6ae642" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="39" cy="39" r="33" fill="url(#pskin)" stroke="#1b1216" stroke-width="4"/>
+  <ellipse cx="27" cy="25" rx="9" ry="6" fill="#3e5924" opacity="0.8"/>
+  <circle cx="28" cy="53" r="8" fill="url(#hboil)" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="44" cy="21" r="6" fill="url(#hboil)" stroke="#1b1216" stroke-width="2"/>
+  <path d="M13 31 C20 35 24 31 30 37" fill="none" stroke="#1e241a" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="63" cy="28" r="5" fill="#d8313b" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="63" cy="50" r="5" fill="#d8313b" stroke="#1b1216" stroke-width="2"/>
+</svg>
