@@ -21,7 +21,24 @@ def targets(world, x, y, dx, dy, distance, radius=0.0):
     return sorted(hits)
 
 
-class Pulse:
+class PlayerShot:
+    """Common read-only object interface for renderers and diagnostics."""
+    state_time = 0.0
+
+    @property
+    def look(self):
+        return self.gun.key
+
+    @property
+    def facing(self):
+        return math.atan2(self.dy, self.dx)
+
+    def debug_info(self, now=None):
+        return {"shot": self.sid, "look": self.look, "state": self.state, "position": self.position,
+                "state_time": self.state_time, "flight": self.describe()}
+
+
+class Pulse(PlayerShot):
     def __init__(self, world, gun, stats, sid, held):
         p = world.player
         self.gun, self.sid = gun, sid
@@ -50,17 +67,31 @@ class Pulse:
                                                 (x-self.x)/d, (y-self.y)/d, d, 0)[1]:
                 self.points[i] = None
 
+    @property
+    def position(self):
+        return self.x + self.dx * self.distance, self.y + self.dy * self.distance
+
+    @property
+    def state(self):
+        return "return" if self.returning else "waiting" if self.wait_until is not None else "fly"
+
+    @property
+    def hitbox(self):
+        return self.width / 2
+
     def point(self, offset):
         side = self.width * offset
         return (self.x + self.dx * self.distance - self.dy * side,
                 self.y + self.dy * self.distance + self.dx * side)
 
     def recall(self):
+        self.state_time = 0.0
         self.returning = True
         self.wait_until = None
         self.hit.clear()
 
     def update(self, world, dt):
+        self.state_time += dt
         if self.wait_until is not None:
             return world.time < self.wait_until
         origin, old_width = self.distance, self.width
@@ -127,6 +158,7 @@ class Pulse:
             if not self.can_recall:
                 return False
             self.wait_until = world.time + balance.PULSE_END_WAIT
+            self.state_time = 0.0
         return True
 
     def refresh(self, changed):

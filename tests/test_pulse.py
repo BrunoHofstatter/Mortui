@@ -62,3 +62,31 @@ def test_shield_spends_one_of_six_hits_and_stops_wave():
     sim.run(.6)
     assert [c.hp for c in group] == [200, 140, 140, 140, 140, 140, 200]
     assert not group[0].shield and not sim.world.moving_shots
+
+
+def test_change_weapon_cancels_charge_and_no_ammo_is_spent():
+    sim = Sim()
+    gun = equip(sim, 3)
+    sim.p.intent.fire = True
+    base.press_fire(sim.world, sim.p)
+    sim.run(.6)
+    base.toggle_melee(sim.world, sim.p)
+    sim.p.intent.fire = False
+    sim.step()
+    assert gun.charge_start is None and gun.mag == 8 and not sim.world.moving_shots
+
+
+def test_fully_widened_wave_hits_a_small_target_between_samples():
+    from mortui.creatures import registry
+    sim = Sim()
+    gun = equip(sim, 3)
+    w = sim.world
+    wave = moving.Pulse(w, gun, base.wstats(gun), 1, 0)
+    w.map.blocks_shots = lambda x, y: False
+    assert wave.update(w, 1)
+    wave.recall()
+    # At full width the neighboring points are 1.33 tiles apart. A Baby is only 0.85 wide.
+    baby = registry.spawn(w, "baby_zombie", sim.p.x + 6, sim.p.y + 2 / 3)
+    w.spatial.rebuild([baby])
+    wave.update(w, .25)
+    assert baby.dead
