@@ -295,10 +295,19 @@ class MachineLook:
         every, life = balance.BLEED_DRIP_EVERY, balance.BLEED_DRIP_TIME
         for _cid, d in sorted(world.dots.items()):
             c = d.creature
-            if c.dead or "bleed" not in d.runs:
+            if c.dead:
                 continue
             sx, sy = c.x * px - cam.x, c.y * px - cam.y
             if not (-40 < sx < w + 40 and -40 < sy < h + 40) or not vis.shows(c.x, c.y):
+                continue
+            if "burn" in d.runs:
+                r = max(3, round(c.hitbox * px))
+                for i in range(3):
+                    x = sx + (i - 1) * r / 2
+                    height = r * (1 + 0.3 * math.sin(now * 14 + i + c.id))
+                    pygame.draw.polygon(target, balance.SLIME_FLAME,
+                                        [(x-r/3, sy), (x, sy-height), (x+r/3, sy)])
+            if "bleed" not in d.runs:
                 continue
             for j in range(int(life / every) + 1):
                 start = (math.floor(now / every) - j) * every

@@ -386,6 +386,10 @@ class Overlays:
         keep = balance.DEV_SHOT_TRACE_TIME
         labels = []
         for wave in world.moving_shots:
+            if wave.gun.key == "slime_gun":
+                path = [cam.world_to_screen(x * px, y * px) for x, y in wave.path + [(wave.x, wave.y)]]
+                pygame.draw.lines(target, balance.OVERLAY_SHOT_COLOR, False, path)
+                continue
             for point in wave.points:
                 if point is not None:
                     pygame.draw.circle(target, balance.OVERLAY_SHOT_COLOR,

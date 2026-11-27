@@ -415,11 +415,11 @@ COLOR_PLAYER_DEAD_TINT = (120, 110, 110)    # multiplied into the rig once dead
 
 # Weapons look (doc 12 B2). Held sprites: top view, drawn pointing right (+x), <key>_held.svg; icons
 # (side view, <key>_icon.svg) are for the HUD and menus (slice 9). Sizes in tiles: length, thickness.
-WEAPON_HELD_SIZE = {"pulse_cannon": (1.8, 0.65), "pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
+WEAPON_HELD_SIZE = {"slime_gun": (1.48, 0.64), "pulse_cannon": (1.8, 0.65), "pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
                     "rainbow": (1.95, 0.44), "ray_gun": (1.75, 0.52), "laser": (1.05, 0.38),
                     "knife": (0.9, 0.24), "hammer": (1.55, 0.62), "saber": (1.75, 0.24)}
 # tiles from the sprite's center back to the grip (in the hand)
-WEAPON_HELD_GRIP = {"pulse_cannon": 0.52, "pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
+WEAPON_HELD_GRIP = {"slime_gun": 0.43, "pulse_cannon": 0.52, "pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
                     "laser": 0.25, "knife": 0.3, "hammer": 0.55, "saber": 0.65}
 # Long guns: the left hand holds the barrel / pump this far (forward, sideways) from the right hand (tiles).
 WEAPON_SUPPORT_HAND = {"shotgun": (0.62, 0.03), "sniper": (0.7, 0.03), "rifle": (0.55, 0.03),
@@ -1470,6 +1470,17 @@ HAMMER_STUN_TIME = 1.0          # Hammer U3: every creature hit is stunned this 
 SABER_BLOCK_WINDOW = 0.2        # Saber U2: s after a powered swing lands where front attacks are blocked
 SABER_BLOCK_ARC = 90            # degrees: front arc centered on facing that blocks
 SABER_REFLECT_MULT = 2.0        # Saber U3: blocked attacks deal this x saber damage back to the sender
+SLIME_SPEED = 18.0
+SLIME_RADIUS = 0.18
+SLIME_MAX_BOUNCES = 10
+# Rows are weapon levels, columns are direct / one / two / three or more banks.
+SLIME_DAMAGE = ((30, 55, 75, 90), (41, 74, 101, 121), (51, 92, 126, 151), (60, 110, 150, 180))
+SLIME_BURN_DPS = (0, 10, 15, 20)
+SLIME_BURN_TIME = 3.0
+SLIME_SPREAD_RADIUS = 1.0
+SLIME_COLOR = (115, 218, 59)
+SLIME_CORE = (212, 253, 134)
+SLIME_FLAME = (255, 125, 42)
 PULSE_POINTS = 7
 PULSE_SPEED = 15.0
 PULSE_WIDTH = (1.5, 8.0)
@@ -1516,6 +1527,10 @@ WEAPONS = {
                     {"damage": 23, "total": 450},
                     {"damage": 29, "magazine": 75, "unique": "slow_trail"},
                     {"damage": 34, "total": 540, "unique": "speed_trail"})},
+    "slime_gun": {"type": "gun", "fire_mode": "semi", "shot": "slime", "damage": 30, "fire_interval": 0.4,
+                  "magazine": 8, "reserve": 72, "reload_time": 1.2, "range": 50.0, "pierce": 0, "knockback": 0.0,
+                  "upgrades": ({"damage": 41, "total": 100}, {"damage": 51, "magazine": 10, "unique": "fire"},
+                               {"damage": 60, "total": 120, "unique": "spreading_fire"})},
     "pulse_cannon": {"type": "gun", "fire_mode": "semi", "shot": "pulse", "damage": 60, "fire_interval": 0.70,
                      "magazine": 6, "reserve": 42, "reload_time": 1.2, "range": 8.0, "pierce": 6, "knockback": 2.5,
                      "upgrades": ({"damage": 81, "total": 60},
@@ -1613,7 +1628,7 @@ ENEMIES = {
     "zigzag_bat":         {"hp": 25, "speed": 1.05, "damage": 1.5, "armor_pierce": 0.00, "attack_range": 1.0,
                            "windup": 0.20, "cooldown": 0.9, "kb_resist": 0.00, "barricade_tiles": 1,
                            "hitbox": 0.7, "plank_time": 1.0, "coin_mult": 0.4},
-    "hound":              {"hp": 45, "speed": 1.65, "damage": 0.5, "armor_pierce": 0.25, "attack_range": 1.2,
+    "hound":              {"hp": 45, "speed": 1.65, "damage": 0.5, "armor_pierce": 0.0, "attack_range": 1.2,
                            "windup": 0.15, "cooldown": 1.5, "kb_resist": 0.10, "barricade_tiles": 1,
                            "hitbox": 0.85, "plank_time": 1.0, "coin_mult": 1.0},
 }
@@ -2610,6 +2625,12 @@ def load_checks():
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
     # Poison Zombie & Splasher (slice 29)
+    need(SLIME_SPEED > 0 and SLIME_RADIUS > 0 and SLIME_BURN_TIME > 0 and SLIME_SPREAD_RADIUS > 0
+         and isinstance(SLIME_MAX_BOUNCES, int) and SLIME_MAX_BOUNCES >= 0, "invalid slime projectile settings")
+    need(len(SLIME_DAMAGE) == 4 and all(len(row) == 4 and all(is_num(n) and n > 0 for n in row)
+         and list(row) == sorted(row) for row in SLIME_DAMAGE), "SLIME_DAMAGE needs four increasing bounce values per level")
+    need(len(SLIME_BURN_DPS) == 4 and SLIME_BURN_DPS[0] == 0 and all(is_num(n) and n > 0 for n in SLIME_BURN_DPS[1:]),
+         "SLIME_BURN_DPS needs a direct hit and three bank strengths")
     need(isinstance(PULSE_POINTS, int) and PULSE_POINTS >= 2 and PULSE_POINTS % 2 == 1,
          "PULSE_POINTS must be odd and at least three")
     need(len(PULSE_WIDTH) == 2 and 0 < PULSE_WIDTH[0] <= PULSE_WIDTH[1] and PULSE_SPEED > 0,
@@ -3209,7 +3230,7 @@ def check_weapons(table):
         if w["type"] == "gun":
             if w["fire_mode"] not in ("auto", "semi"):
                 errors.append(f"{where}['fire_mode'] must be 'auto' or 'semi'")
-            if w["shot"] not in ("hitscan", "pulse"):
+            if w["shot"] not in ("hitscan", "pulse", "slime"):
                 errors.append(f"{where}['shot'] has unknown shot kind")
             if not num(w["fire_interval"], strict=True):
                 errors.append(f"{where}['fire_interval'] must be a number > 0")

@@ -133,9 +133,10 @@ def stun_left(c, now: float) -> float:
 # ---- damage over time ---------------------------------------------------------------------------------
 class Dots:
     """The damage-over-time effects on one creature: kind -> {dps: until}; the next tick time per kind."""
-    __slots__ = ("creature", "runs", "next_tick", "source", "ticks", "dealt")
+    __slots__ = ("creature", "runs", "next_tick", "source", "ticks", "dealt", "primary_fire")
 
     def __init__(self, creature):
+        self.primary_fire = {}  # strength -> (expiry, ids ignited by this application)
         self.creature = creature
         self.runs: dict[str, dict[float, float]] = {}      # kind -> {dps: until (inf = until it dies)}
         self.next_tick: dict[str, float] = {}
@@ -167,6 +168,35 @@ def apply_dot(world, c, kind: str, dps: float, seconds: float | None, source: st
     return True
 
 
+def ignite(world, creature, dps, spread=False):
+    if apply_dot(world, creature, "burn", dps, balance.SLIME_BURN_TIME, "slime_gun") and spread:
+        world.dots[creature.id].primary_fire[dps] = (world.time + balance.SLIME_BURN_TIME, set())
+
+
+def spread_fire(world):
+    """Only a direct U3 bank can start a spreading burn. Secondary burns have no outgoing contacts."""
+    from mortui.systems.explosions import sees
+    for dot in list(world.dots.values()):
+        c = dot.creature
+        if c.dead or not dot.primary_fire:
+            continue
+        for dps, (until, ignited) in list(dot.primary_fire.items()):
+            if world.time >= until:
+                del dot.primary_fire[dps]
+                continue
+            reach = c.hitbox + balance.SLIME_SPREAD_RADIUS
+            for other in world.spatial.query(c.x, c.y, reach + world.max_creature_radius):
+                if other is c or other.id in ignited or other.dead or other.in_closet or is_boss(other):
+                    continue
+                if math.hypot(c.x - other.x, c.y - other.y) > reach + other.hitbox:
+                    continue
+                if not sees(world, c.x, c.y, other.x, other.y, other.hitbox):
+                    continue
+                ignited.add(other.id)
+                # An energy shield takes the first damaging tick through the shared hit path.
+                ignite(world, other, dps)
+
+
 def dot_dps(world, c, kind: str) -> float:
     """The strongest live damage over time of `kind` on the creature (0 = none)."""
     d = world.dots.get(c.id)
@@ -194,17 +224,21 @@ def update_dots(world) -> None:
         for kind in sorted(d.runs):
             while d.next_tick.get(kind, math.inf) <= now + eps and not c.dead:
                 at = d.next_tick[kind]
-                live = {dps: until for dps, until in d.runs[kind].items() if at < until - eps}
+                live = {dps: until for dps, until in d.runs[kind].items() if (at <= until + eps if kind == "burn" else at < until - eps)}
                 d.runs[kind] = live
                 if not live:
                     break
-                dps = max(live)
+                # At a handover the still-running burn supplies the tick. If all burns
+                # end exactly here, deliver the final half-second of damage before expiry.
+                dps = max((strength for strength, until in live.items() if at < until - eps), default=max(live))
                 d.next_tick[kind] = at + balance.DOT_TICK
                 hit = combat.CreatureHit(dps * balance.DOT_TICK, kind, dot=True, shot=0)
                 res = combat.hit_creature(world, c, hit)
                 d.ticks += 1
                 if res is not None:
                     d.dealt += res.removed
+            if kind == "burn":
+                d.runs[kind] = {dps: until for dps, until in d.runs[kind].items() if now < until - eps}
             if not d.runs.get(kind):
                 d.runs.pop(kind, None)
                 d.next_tick.pop(kind, None)

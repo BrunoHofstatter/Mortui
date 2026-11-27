@@ -84,6 +84,7 @@ SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_ex
 SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
 SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
+SOUNDS += ("slime_bounce", "burn_start", "burn_tick")
 SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
 SOUNDS += ("specialis_refill", "dragons_wrath", "rota_spin", "rota_win", "rota_lose")
 SOUNDS += ("sniper_crit", "rainbow_trail", "speed_trail_on", "ray_gun_rear", "saber_block", "saber_reflect")
@@ -245,6 +246,8 @@ class MatchScene(Scene):
                 audio.play("saber_reflect")
             elif what == "shot" and ev.data.get("rear"):
                 audio.play("ray_gun_rear")
+            elif what == "bounce":
+                audio.play("slime_bounce")
             elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled"):
                 audio.play(f"{key}_{what}")
             elif what == "switch":
@@ -252,7 +255,7 @@ class MatchScene(Scene):
             elif what == "dry":
                 audio.play("gun_empty")
         elif ev.kind == "hit" and ev.data.get("dot"):
-            audio.play("bleed_tick")
+            audio.play("burn_tick" if ev.data.get("weapon") == "burn" else "bleed_tick")
         elif ev.kind == "hit":
             if not ev.data.get("shield"):
                 audio.play(f"{ev.data['weapon']}_hit" if ev.data.get("melee") else "hit_creature")
@@ -301,7 +304,7 @@ class MatchScene(Scene):
         elif ev.kind == "status" and ev.data.get("what") == "speed_trail":
             audio.play("speed_trail_on")
         elif ev.kind == "status" and ev.data.get("what") == "dot" and not ev.data.get("restarted"):
-            audio.play("bleed_start")
+            audio.play("burn_start" if ev.data.get("dot") == "burn" else "bleed_start")
         elif ev.kind == "machine" and ev.data.get("what") == "upgrade":
             audio.play("upgrade_buy")
         elif ev.kind == "machine" and ev.data.get("what") == "ammo_refill":

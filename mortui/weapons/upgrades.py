@@ -24,7 +24,7 @@ MAX_LEVEL = 3
 # Every unique effect of the 10 built weapons is now built (slice 21: Pistol / Knife; slice 27: Shotgun / Sniper /
 # Rifle / Rainbow; slice 28: Ray Gun / Laser / Hammer / Saber, all in weapons/uniques.py). Future moving-weapon
 # uniques (slices 31-34) join here as they are built.
-BUILT_UNIQUES = frozenset({"double_barrel", "full_second", "light_feet", "stab", "charge", "recall"}) | _uniques.BUILT
+BUILT_UNIQUES = frozenset({"double_barrel", "full_second", "light_feet", "stab", "charge", "recall", "fire", "spreading_fire"}) | _uniques.BUILT
 
 
 def rows(key: str) -> tuple:

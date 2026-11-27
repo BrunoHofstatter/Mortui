@@ -151,6 +151,8 @@ class World:
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
         moving.update(self, dt)
+        if self.dots:
+            status.spread_fire(self)
         sidepanel.update(self, p)              # out of range (+ margin) closes it, before E is read
         interact.update(self, p)
         self.visibility.update(self, dt)

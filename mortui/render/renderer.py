@@ -239,6 +239,13 @@ class Renderer:
     def _draw_moving_shots(self, target, cam):
         px = balance.TILE_PX
         for wave in self.world.moving_shots:
+            if wave.gun.key == "slime_gun":
+                if self.world.visibility.shows(wave.x, wave.y):
+                    pos = cam.world_to_screen(wave.x * px, wave.y * px)
+                    radius = max(2, round(balance.SLIME_RADIUS * px))
+                    pygame.draw.circle(target, balance.SLIME_COLOR, pos, radius + 1)
+                    pygame.draw.circle(target, balance.SLIME_CORE, pos, max(1, radius // 2))
+                continue
             previous = None
             for offset, point in zip(wave.offsets, wave.points):
                 if point is None or not self.world.visibility.shows(*point):

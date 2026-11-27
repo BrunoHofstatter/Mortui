@@ -50,6 +50,7 @@ import math
 import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
 from mortui.systems import perks, sidepanel
+from mortui.weapons.slime import SlimeBall
 from mortui.weapons import hitscan, laser, moving, melee as melee_mod, uniques, upgrades
 
 MELEE = "melee"                 # `held` value while the melee weapon is out
@@ -678,12 +679,15 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None
     overheat = laser.add_shot(gun.heat, s, at) if gun.heat is not None else False
     rng = _shot_range(world, s)
     shot_angle = p.facing if angle is None else angle
-    if s["shot"] == "pulse":
-        held = 0.0 if gun.charge_start is None else world.time - gun.charge_start
-        wave = moving.Pulse(world, gun, s, sid, held)
-        world.moving_shots.append(wave)
+    if s["shot"] in ("pulse", "slime"):
+        if s["shot"] == "pulse":
+            held = 0.0 if gun.charge_start is None else world.time - gun.charge_start
+            projectile = moving.Pulse(world, gun, s, sid, held)
+        else:
+            projectile = SlimeBall(p, gun, s, sid)
+        world.moving_shots.append(projectile)
         lo.last = {"hits": 0, "damage": 0}
-        _emit(world, wave.describe(), what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y,
+        _emit(world, projectile.describe(), what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y,
               x1=p.x, y1=p.y, angle=shot_angle, stop="launch", ammo=used, hits=0, n=gun.shots)
         return
     if s.get("pellets", 1) >= 2:

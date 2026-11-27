@@ -27,6 +27,16 @@ SCENARIOS = {
             # The player starts in the Music Room with STARTING_COINS (200), Pistol and Knife.
         ],
     },
+    "slime_lane": {
+        "name": "Slime Gun bank shot",
+        "about": "Shoot west into the wall. The ball bounces past you, ignites the east target and spreads once.",
+        "difficulty": "easy", "seed": 1042,
+        "setup": ["tp 257 108", "power on instant=on", "weapon slime_gun u3", "aim angle 180",
+                  "dummy hp=500 at=261,108 pin=on", "dummy hp=500 at=261,110 pin=on",
+                  "dummy hp=500 at=261,112 pin=on", "panel player off", "panel weapons on",
+                  "after 0.6 click"],
+        "overlays": ["shots"],
+    },
     "pulse_lane": {
         "name": "Pulse Cannon lane",
         "about": "U3 charges for one second, fires through the lane, then recalls the wave.",

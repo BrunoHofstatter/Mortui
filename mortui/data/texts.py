@@ -101,6 +101,7 @@ WEAPON_NAMES = {
     "sniper": "Sniper",
     "rifle": "Rifle",
     "rainbow": "Rainbow Rifle",
+    "slime_gun": "Slime Gun",
     "pulse_cannon": "Pulse Cannon",
     "ray_gun": "Ray Gun",
     "laser": "Laser Pistol",
