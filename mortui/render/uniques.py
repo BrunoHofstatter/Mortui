@@ -1,9 +1,12 @@
-"""Looks of slice 27's unique upgrades (doc 12 B7). Reads the world and "weapon" events; never changes anything.
+"""Looks of slices 27-28's unique upgrades (doc 12 B7). Reads the world and "weapon" events; never changes anything.
 
 - Rainbow trails: the slow trail is a frost-white shimmer, the speed trail a rainbow shimmer. Two thin edge lines on the
   floor (before the creatures, in the room's light) and twinkling sparkles drifting along the strip after the lighting
   (so they read in dark rooms). A trail shrinks away over its last TRAIL_FADE_TIME.
 - Sniper headshot crit: a bigger white-gold spark (additive, in steps made at load) and a small "CRIT" pop-up rising.
+- Saber U2 / U3 block & reflect: a crimson-white guard arc in front of the player during the 0.2 s block window, a
+  bright parry flash + deflecting sparks when an attack is blocked, and a crimson-white reflect beam back to the sender.
+- Laser U3 heat speed: electric-blue speed wisps orbiting the player's feet while moving faster from heat.
 Every image is made at load (the pop-up text through the text cache), lifetimes run on game time. Only what stands in a
 lit room is drawn (world.visibility.shows).
 """
@@ -32,13 +35,16 @@ def _additive_glow(radius_px: float, k: float, color) -> pygame.Surface:
 
 
 class UniqueLook:
-    NAMES = ("TILE_PX", "CRIT_FLASH_RADIUS", "COLOR_CRIT_FLASH", "FONT_SIZE_CRIT_POPUP")
+    NAMES = ("TILE_PX", "CRIT_FLASH_RADIUS", "COLOR_CRIT_FLASH", "FONT_SIZE_CRIT_POPUP",
+             "SABER_PARRY_RADIUS", "COLOR_SABER_BLOCK")
     FLASH_STEPS = 6
 
     def __init__(self, world, assets):
         self.world = world
         self.assets = assets
         self.crits: deque = deque(maxlen=32)          # (time, x, y, r)
+        self.parries: deque = deque(maxlen=16)        # (time, x, y, angle)
+        self.reflects: deque = deque(maxlen=16)       # (time, x0, y0, x1, y1)
         self.load()
 
     def load(self) -> None:
@@ -46,6 +52,8 @@ class UniqueLook:
         n = self.FLASH_STEPS
         self.flash = [_additive_glow(balance.CRIT_FLASH_RADIUS * px * (0.5 + 0.5 * (i + 1) / n), (i + 1) / n,
                                      balance.COLOR_CRIT_FLASH) for i in range(n)]
+        self.parry_flash = [_additive_glow(balance.SABER_PARRY_RADIUS * px * (0.5 + 0.5 * (i + 1) / n), (i + 1) / n,
+                                           balance.COLOR_SABER_BLOCK) for i in range(n)]
         self.assets.font("ui", balance.FONT_SIZE_CRIT_POPUP)
 
     def refresh(self, changed: list[str]) -> None:
@@ -54,11 +62,20 @@ class UniqueLook:
 
     def on_event(self, ev) -> None:
         d = ev.data
-        if ev.kind == "weapon" and d.get("what") == "crit" and "x" in d:
+        if ev.kind != "weapon":
+            return
+        what = d.get("what")
+        if what == "crit" and "x" in d:
             self.crits.append((ev.time, d["x"], d["y"], d.get("r", 0.8)))
+        elif what == "block" and "x" in d:
+            self.parries.append((ev.time, d["x"], d["y"], d.get("angle", 0.0)))
+        elif what == "reflect" and "x0" in d:
+            self.reflects.append((ev.time, d["x0"], d["y0"], d["x1"], d["y1"]))
 
     def clear(self) -> None:
         self.crits.clear()
+        self.parries.clear()
+        self.reflects.clear()
 
     # ---- trails ---------------------------------------------------------------------------------------
     def _trails(self, now: float):
@@ -117,14 +134,17 @@ class UniqueLook:
                 color = balance.COLOR_TRAIL_SLOW if t.kind == "slow" else colors[(i + int(drift * 2)) % len(colors)]
                 pygame.draw.circle(target, color, (sx, sy), r)
 
-    # ---- the crit ------------------------------------------------------------------------------------------
+    # ---- crits, Saber block / reflect, Laser heat-speed wisps ----------------------------------------------
     def draw_fx(self, target: pygame.Surface, cam, now: float) -> None:
+        px = balance.TILE_PX
+        self._draw_player_uniques(target, cam, now, px)
+        self._draw_parries(target, cam, now, px)
+        self._draw_reflects(target, cam, now, px)
         life = max(balance.CRIT_FLASH_TIME, balance.CRIT_POPUP_TIME)
         while self.crits and now - self.crits[0][0] > life:
             self.crits.popleft()
         if not self.crits:
             return
-        px = balance.TILE_PX
         size = balance.FONT_SIZE_CRIT_POPUP
         for t0, x, y, r in self.crits:
             age = now - t0
@@ -147,3 +167,76 @@ class UniqueLook:
                     img.set_alpha(a)
                     target.blit(img, (pos[0] + dx, pos[1] + dx))
                     img.set_alpha(255)
+
+    def _draw_player_uniques(self, target: pygame.Surface, cam, now: float, px: int) -> None:
+        from mortui.weapons import base as wb, laser, uniques
+        p = self.world.player
+        if p is None or p.dead or getattr(p, "weapons", None) is None:
+            return
+        cx, cy = cam.world_to_screen(p.x * px, p.y * px)
+        if uniques.blocking(p, now):
+            m = p.weapons.melee
+            left = max(0.0, m.block_until - now)
+            k = min(1.0, left / max(1e-6, balance.SABER_BLOCK_WINDOW))
+            r = balance.SABER_BLOCK_RADIUS * px
+            half = math.radians(balance.SABER_BLOCK_ARC) / 2
+            n = 12
+            pts = [(cx + math.cos(p.facing - half + 2 * half * i / n) * r,
+                    cy + math.sin(p.facing - half + 2 * half * i / n) * r) for i in range(n + 1)]
+            gw = max(2, round(balance.SABER_BLOCK_ARC_PX * (0.5 + 0.5 * k)))
+            pygame.draw.lines(target, balance.COLOR_SABER_BLOCK, False, pts, gw)
+            pygame.draw.lines(target, balance.COLOR_SABER_BLOCK_CORE, False, pts, 2)
+        w = p.weapons.held_weapon()
+        if isinstance(w, wb.Gun) and w.heat is not None and balance.LASER_HEAT_AURA_WISPS > 0:
+            s = wb.wstats(w)
+            if uniques.has(s, uniques.HEAT_SPEED):
+                frac = laser.fraction(w.heat, s)
+                if frac > 0.02:
+                    n = balance.LASER_HEAT_AURA_WISPS
+                    rad = (p.hitbox + 0.25) * px
+                    for i in range(n):
+                        ang = now * (3.5 + 3.0 * frac) + i * (2 * math.pi / n)
+                        wx = cx + math.cos(ang) * rad
+                        wy = cy + math.sin(ang) * rad
+                        sz = max(1, round(1.5 + 2.0 * frac))
+                        pygame.draw.circle(target, balance.COLOR_LASER_HEAT_AURA, (round(wx), round(wy)), sz)
+
+    def _draw_parries(self, target: pygame.Surface, cam, now: float, px: int) -> None:
+        life = balance.SABER_PARRY_TIME
+        while self.parries and now - self.parries[0][0] > life:
+            self.parries.popleft()
+        for t0, x, y, ang in self.parries:
+            age = now - t0
+            if age < 0 or age > life:
+                continue
+            f = age / life
+            k = 1.0 - f
+            r = balance.SABER_BLOCK_RADIUS
+            sx, sy = cam.world_to_screen((x + math.cos(ang) * r) * px, (y + math.sin(ang) * r) * px)
+            g = self.parry_flash[min(self.FLASH_STEPS - 1, int(k * self.FLASH_STEPS))]
+            target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+            spread = 0.9
+            slen = balance.SPARK_LENGTH * px * (1.2 - 0.8 * f)
+            reach = balance.SPARK_LENGTH * px * f * 0.7
+            for i in range(5):
+                a = ang + (i - 2) * spread * 0.45
+                x0, y0 = sx + math.cos(a) * reach, sy + math.sin(a) * reach
+                pygame.draw.line(target, balance.COLOR_SABER_BLOCK_CORE, (x0, y0),
+                                 (x0 + math.cos(a) * slen, y0 + math.sin(a) * slen), 2)
+
+    def _draw_reflects(self, target: pygame.Surface, cam, now: float, px: int) -> None:
+        life = balance.SABER_REFLECT_TIME
+        while self.reflects and now - self.reflects[0][0] > life:
+            self.reflects.popleft()
+        for t0, x0, y0, x1, y1 in self.reflects:
+            age = now - t0
+            if age < 0 or age > life:
+                continue
+            k = 1.0 - age / life
+            a = cam.world_to_screen(x0 * px, y0 * px)
+            b = cam.world_to_screen(x1 * px, y1 * px)
+            gw = max(1, round(balance.SABER_REFLECT_GLOW_PX * (0.35 + 0.65 * k)))
+            cw = max(1, round(balance.SABER_REFLECT_CORE_PX * (0.5 + 0.5 * k)))
+            pygame.draw.line(target, balance.COLOR_SABER_REFLECT, a, b, gw)
+            pygame.draw.line(target, balance.COLOR_SABER_REFLECT_CORE, a, b, cw)

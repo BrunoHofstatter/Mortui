@@ -470,7 +470,7 @@ class Effects:
         half = math.radians(d["arc"]) / 2
         sweep = min(1.0, f * 2)                          # sweeps across in the first half, then fades out
         a0 = d["angle"] + half
-        n = 10
+        n = max(10, round(d["arc"] / 15))
         pts = [(cx + math.cos(a0 - 2 * half * sweep * i / n) * r, cy + math.sin(a0 - 2 * half * sweep * i / n) * r)
                for i in range(n + 1)]
         width = max(1, round(balance.SWING_ARC_PX * (1 - max(0.0, f - 0.5) * 2)))

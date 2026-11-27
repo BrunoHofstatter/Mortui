@@ -732,6 +732,16 @@ def _unique_sounds() -> dict[str, list[float]]:
                                            0.4),
                                  _render(0.3, lambda t, d: math.sin(2 * math.pi * (500 + 1800 * t) * t) * 0.16
                                          * _env(t, d, 0.01, 1.4)))
+    # Slice 28: Ray Gun rear shot (deeper reversed alien zap), Saber block (crisp plasma clang), Saber reflect (bright deflection).
+    out["ray_gun_rear"] = _mix(_zap("ray_gun_rear", 240, 1180, 0.28, 0.28), _thud("ray_gun_rear_thump", 110, 0.14, 0.2))
+    r3 = _rng("saber_block")
+    spark = _highpass(_render(0.14, lambda t, d: r3.uniform(-1, 1) * 0.45 * _env(t, d, 0.001, 2.2)), 0.55)
+    clang = _render(0.22, lambda t, d: (math.sin(2 * math.pi * 660.0 * t) * 0.35
+                                        + math.sin(2 * math.pi * 1320.0 * t) * 0.22) * _env(t, d, 0.002, 2.0))
+    out["saber_block"] = _mix(spark, clang)
+    out["saber_reflect"] = _mix(_zap("saber_reflect", 420, 2200, 0.24, 0.2),
+                                _render(0.26, lambda t, d: math.sin(2 * math.pi * 1760.0 * t) * 0.22
+                                        * _env(t, d, 0.002, 1.8)))
     return out
 
 

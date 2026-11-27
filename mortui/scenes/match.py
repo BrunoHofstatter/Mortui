@@ -83,7 +83,7 @@ SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
 SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
 SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
 SOUNDS += ("specialis_refill", "dragons_wrath", "rota_spin", "rota_win", "rota_lose")
-SOUNDS += ("sniper_crit", "rainbow_trail", "speed_trail_on")
+SOUNDS += ("sniper_crit", "rainbow_trail", "speed_trail_on", "ray_gun_rear", "saber_block", "saber_reflect")
 SOUNDS += tuple(f"{k}_{s}" for k in balance.BOSSES for s in ("windup", "attack", "death"))
 SOUNDS += ("queen_drop", "queen_land", "queen_roar", "queen_web_splat", "egg_burst", "boss_lock")
 _BOSS_SOUNDS = {"lockin": "queen_drop", "land": "queen_land", "phase": "queen_roar", "burst": "egg_burst"}
@@ -226,6 +226,12 @@ class MatchScene(Scene):
                 audio.play("sniper_crit")
             elif what == "trail":
                 audio.play("rainbow_trail")
+            elif what == "block":
+                audio.play("saber_block")
+            elif what == "reflect":
+                audio.play("saber_reflect")
+            elif what == "shot" and ev.data.get("rear"):
+                audio.play("ray_gun_rear")
             elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled"):
                 audio.play(f"{key}_{what}")
             elif what == "switch":

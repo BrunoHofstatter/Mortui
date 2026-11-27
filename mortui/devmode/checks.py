@@ -358,9 +358,10 @@ def check_upgrades(report: Report) -> None:
 
 
 def check_uniques(report: Report) -> None:
-    """Slice 27 (doc 05 §6.3-§6.5): every built unique of weapons/uniques.py belongs to a weapon's U2 / U3 row, the U2
-    rows really change what they promise (Shotgun more pellets, Sniper more pierce, Rifle faster), the trail schedule
-    gives both kinds and never on the same burst, the crit and lone-target numbers make sense."""
+    """Slices 27-28 (doc 05 §6.3-§6.5): every built unique of weapons/uniques.py belongs to a weapon's U2 / U3 row,
+    the U2 rows really change what they promise (Shotgun more pellets, Sniper more pierce, Rifle faster, Hammer 360
+    arc), Ray Gun rear shares grow, Laser heat damage / speed & Saber block / reflect constants make sense, the trail
+    schedule gives both kinds and never on the same burst, and the crit and lone-target numbers make sense."""
     from mortui.weapons import uniques, upgrades
     errors = []
     owner = {}
@@ -373,7 +374,7 @@ def check_uniques(report: Report) -> None:
         if u not in owner:
             errors.append(f"built unique {u!r} isn't any weapon's U2 / U3")
     promises = (("more_pellets", "pellets", 1, ">"), ("pierce_more", "pierce", 0, ">"),
-                ("faster_fire", "fire_interval", None, "<"))
+                ("faster_fire", "fire_interval", None, "<"), ("full_swing", "arc", 0, ">"))
     for u, field, default, how in promises:
         if u not in owner:
             continue
@@ -390,13 +391,23 @@ def check_uniques(report: Report) -> None:
         errors.append("lone target: no bonus alone, or a bonus in a crowd")
     if balance.SNIPER_CRIT_MULT <= 1:
         errors.append("SNIPER_CRIT_MULT must be above 1 (a crit hits harder)")
+    r2 = upgrades.level_stats("ray_gun", 2).get("rear", 0)
+    r3 = upgrades.level_stats("ray_gun", 3).get("rear", 0)
+    if not (0 < r2 <= r3):
+        errors.append(f"ray_gun rear shares U2 {r2} / U3 {r3} must satisfy 0 < U2 <= U3")
+    if uniques.heat_damage_mult(0.9) <= 1.0 or uniques.heat_speed_bonus(1.0)[0] <= 0.0:
+        errors.append("laser heat_damage / heat_speed must raise damage and speed with heat")
+    if balance.SABER_REFLECT_MULT <= 1.0 or balance.HAMMER_STUN_TIME <= 0.0:
+        errors.append("SABER_REFLECT_MULT must be > 1 and HAMMER_STUN_TIME > 0")
     report.errors += [f"uniques: {e}" for e in errors]
     if not errors:
         lone = " / ".join(f"{(uniques.lone_mult(n) - 1) * 100:.0f}%" for n in range(4))
-        report.ok.append(f"uniques: {len(uniques.BUILT)} built (Shotgun, Sniper, Rifle, Rainbow U2 / U3) each on its weapon; "
-                         f"U2 rows change what they promise; trails every {balance.RAINBOW_TRAIL_EVERY} bursts (speed "
-                         f"offset {balance.RAINBOW_SPEED_TRAIL_OFFSET}); crit x{balance.SNIPER_CRIT_MULT:g} within "
-                         f"{balance.SNIPER_CRIT_ZONE:g} r; lone target 0-3 near: {lone}")
+        report.ok.append(f"uniques: {len(uniques.BUILT)} built in uniques.py ({len(upgrades.BUILT_UNIQUES)} total: "
+                         f"all 10 weapons U2 / U3); U2 rows ok; trails every {balance.RAINBOW_TRAIL_EVERY} bursts; "
+                         f"crit x{balance.SNIPER_CRIT_MULT:g} within {balance.SNIPER_CRIT_ZONE:g} r; lone 0-3: {lone}; "
+                         f"rear {r2 * 100:.0f}%/{r3 * 100:.0f}%; heat +{balance.LASER_HEAT_DAMAGE * 100:.0f}%; "
+                         f"hammer stun {balance.HAMMER_STUN_TIME:g} s; saber block {balance.SABER_BLOCK_WINDOW:g} s / "
+                         f"reflect x{balance.SABER_REFLECT_MULT:g}")
 
 
 def check_machines(report: Report) -> None:

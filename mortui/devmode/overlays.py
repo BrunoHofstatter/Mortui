@@ -66,9 +66,8 @@ OVERLAYS = {
                 "(blue), selected weapon / card states / the spin; Dragon's Wrath's radius + targets while its panel "
                 "is open; "
                 "stunned creatures (yellow ring + seconds left) and bleeding ones (dark red ring + dps)",
-    "uniques": "slice 27's unique upgrades: every Rainbow trail (strip, slow / speed, #id, seconds left), the crit "
-               "zone on every creature while a Sniper U3 is in your hands, the lone-target ring (3 tiles) on the "
-               "creature you aim at with a Rifle U3 (green: bonus, red: none) with its neighbors and bonus",
+    "uniques": "slices 27-28's unique upgrades: Rainbow trails, Sniper U3 crit zones, Rifle U3 lone-target ring, "
+               "Ray Gun U2/U3 rear aim line, Hammer U2/U3 360-degree reach ring, and Saber U2/U3 front 90-degree block sector",
     "boss": "the Round 10 fight: gates (rule, open / closed) + the lock-in depth, the big-body field's valid tiles "
             "(blue tiles) and root, the queen (hitbox, phase / lock line / mode / steering), her keep band, hug, web and "
             "bite reach, the brood ring (3-8, up to 12 tiles), the last brood spots and the egg sacs",
@@ -388,10 +387,13 @@ class Overlays:
             else:
                 c = cam.world_to_screen(d["x"] * px, d["y"] * px)
                 r = d.get("radius", balance.PLAYER_HITBOX_RADIUS + d["reach"]) * px
-                half = math.radians(d["arc"]) / 2
-                pts = [c] + [(c[0] + math.cos(d["angle"] - half + 2 * half * i / 12) * r,
-                              c[1] + math.sin(d["angle"] - half + 2 * half * i / 12) * r) for i in range(13)] + [c]
-                pygame.draw.lines(target, balance.OVERLAY_MELEE_COLOR, False, pts, 1)
+                if d["arc"] >= 360 - 1e-9:
+                    pygame.draw.circle(target, balance.OVERLAY_MELEE_COLOR, (round(c[0]), round(c[1])), max(1, round(r)), 1)
+                else:
+                    half = math.radians(d["arc"]) / 2
+                    pts = [c] + [(c[0] + math.cos(d["angle"] - half + 2 * half * i / 12) * r,
+                                  c[1] + math.sin(d["angle"] - half + 2 * half * i / 12) * r) for i in range(13)] + [c]
+                    pygame.draw.lines(target, balance.OVERLAY_MELEE_COLOR, False, pts, 1)
             for i, (hx, hy) in enumerate(tr["hits"], 1):
                 hp = cam.world_to_screen(hx * px, hy * px)
                 pygame.draw.circle(target, balance.OVERLAY_SHOT_HIT_COLOR, hp, 4)
@@ -708,31 +710,63 @@ class Overlays:
             target.blit(surf, surf.get_rect(midbottom=pts[0]))
         p = world.player
         g = p.weapons.held_weapon()
-        if not isinstance(g, wb.Gun):
+        if g is None:
             return
         s = wb.wstats(g)
-        if uniques.has(s, uniques.HEADSHOT):
-            w, h = target.get_size()
-            for c in world.creatures:
-                if c.dead:
-                    continue
-                sx, sy = cam.world_to_screen(c.x * px, c.y * px)
-                if -40 < sx < w + 40 and -40 < sy < h + 40:
-                    pygame.draw.circle(target, colors["crit"], (sx, sy),
-                                       max(1, round(c.hitbox * balance.SNIPER_CRIT_ZONE * px)), 1)
-        if uniques.has(s, uniques.LONE_TARGET):
-            r = wb._trace(world, p, p.facing, wb._shot_range(world, s), 0)
-            if r["hits"]:
-                c = r["hits"][0][1]
-                near = uniques.lone_near(world, c)
-                m = uniques.lone_mult(len(near))
-                col = colors["lone"] if m > 1 else colors["lone_off"]
-                cs = cam.world_to_screen(c.x * px, c.y * px)
-                pygame.draw.circle(target, col, cs, round(balance.RIFLE_LONE_RADIUS * px), lw)
-                for o in near:
-                    pygame.draw.line(target, col, cs, cam.world_to_screen(o.x * px, o.y * px), 1)
-                surf = self._label_text(f"lone target +{(m - 1) * 100:.0f}% ({len(near)} near)", col)
-                target.blit(surf, surf.get_rect(midbottom=(cs[0], cs[1] - round(balance.RIFLE_LONE_RADIUS * px))))
+        if isinstance(g, wb.Gun):
+            if uniques.has(s, uniques.HEADSHOT):
+                w, h = target.get_size()
+                for c in world.creatures:
+                    if c.dead:
+                        continue
+                    sx, sy = cam.world_to_screen(c.x * px, c.y * px)
+                    if -40 < sx < w + 40 and -40 < sy < h + 40:
+                        pygame.draw.circle(target, colors["crit"], (sx, sy),
+                                           max(1, round(c.hitbox * balance.SNIPER_CRIT_ZONE * px)), 1)
+            if uniques.has(s, uniques.LONE_TARGET):
+                r = wb._trace(world, p, p.facing, wb._shot_range(world, s), 0)
+                if r["hits"]:
+                    c = r["hits"][0][1]
+                    near = uniques.lone_near(world, c)
+                    m = uniques.lone_mult(len(near))
+                    col = colors["lone"] if m > 1 else colors["lone_off"]
+                    cs = cam.world_to_screen(c.x * px, c.y * px)
+                    pygame.draw.circle(target, col, cs, round(balance.RIFLE_LONE_RADIUS * px), lw)
+                    for o in near:
+                        pygame.draw.line(target, col, cs, cam.world_to_screen(o.x * px, o.y * px), 1)
+                    surf = self._label_text(f"lone target +{(m - 1) * 100:.0f}% ({len(near)} near)", col)
+                    target.blit(surf, surf.get_rect(midbottom=(cs[0], cs[1] - round(balance.RIFLE_LONE_RADIUS * px))))
+            if uniques.has(s, uniques.REAR_SHOT):
+                ra = uniques.rear_angle(p.facing)
+                a = cam.world_to_screen(p.x * px, p.y * px)
+                b = cam.world_to_screen((p.x + math.cos(ra) * 5.0) * px, (p.y + math.sin(ra) * 5.0) * px)
+                pygame.draw.line(target, colors["rear"], a, b, lw)
+                pct = s.get("rear", balance.RAY_REAR_DAMAGE[0]) * 100
+                surf = self._label_text(f"rear {pct:.0f}%", colors["rear"])
+                target.blit(surf, surf.get_rect(center=b))
+        elif isinstance(g, wb.MeleeWeapon):
+            pc = cam.world_to_screen(p.x * px, p.y * px)
+            if uniques.has(s, uniques.FULL_SWING):
+                rr = round((p.hitbox + s["reach"]) * px)
+                pygame.draw.circle(target, colors["hammer"], pc, rr, lw)
+                tag = "360 deg" + (f" · stun {balance.HAMMER_STUN_TIME:g} s" if uniques.has(s, uniques.HAMMER_STUN) else "")
+                surf = self._label_text(tag, colors["hammer"])
+                target.blit(surf, surf.get_rect(midbottom=(pc[0], pc[1] - rr - 3)))
+            if uniques.has(s, uniques.SABER_BLOCK):
+                active = uniques.blocking(p, now)
+                col = colors["block"] if active else colors["block_idle"]
+                br = balance.SABER_BLOCK_RADIUS * px
+                half = math.radians(balance.SABER_BLOCK_ARC) / 2
+                pts = [pc] + [(pc[0] + math.cos(p.facing - half + 2 * half * i / 12) * br,
+                               pc[1] + math.sin(p.facing - half + 2 * half * i / 12) * br) for i in range(13)] + [pc]
+                pygame.draw.lines(target, col, False, pts, lw if active else 1)
+                tag = (f"BLOCK {max(0.0, g.block_until - now):.2f} s" if active
+                       else f"block {balance.SABER_BLOCK_ARC:g} deg")
+                if uniques.has(s, uniques.SABER_REFLECT):
+                    tag += f" · reflect x{balance.SABER_REFLECT_MULT:g}"
+                surf = self._label_text(tag, col)
+                tip = (pc[0] + math.cos(p.facing) * (br + 12), pc[1] + math.sin(p.facing) * (br + 12))
+                target.blit(surf, surf.get_rect(center=tip))
 
     def _draw_specialis_rota(self, target, cam, world) -> None:
         """Slice 23: the Specialis Machine and Rota Fortunae (#id, power, E's range, the open panel's close range,
