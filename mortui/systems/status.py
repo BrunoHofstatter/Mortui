@@ -229,9 +229,11 @@ def describe_dots(world, c) -> str:
 class PlayerPoison:
     """Active poison on the player: ticks every POISON_TICK_INTERVAL for POISON_TICK_DAMAGE x tier until `until`.
     Repeat hits refresh `until` without stacking tick damage and keep the existing tick rhythm."""
-    __slots__ = ("until", "next_tick", "tier", "pierce", "source", "ticks", "dealt", "refreshes", "applied_at")
+    __slots__ = ("until", "next_tick", "tier", "pierce", "source", "ticks", "dealt", "refreshes",
+                 "applied_at", "refreshed_at", "last_tick_at", "custom_duration")
 
-    def __init__(self, until: float, next_tick: float, tier: float, pierce: float, source: str, now: float):
+    def __init__(self, until: float, next_tick: float, tier: float, pierce: float, source: str, now: float,
+                 custom_duration: float | None = None):
         self.until = until
         self.next_tick = next_tick
         self.tier = tier
@@ -241,6 +243,9 @@ class PlayerPoison:
         self.dealt = 0.0
         self.refreshes = 0
         self.applied_at = now
+        self.refreshed_at = now
+        self.last_tick_at = now
+        self.custom_duration = custom_duration
 
 
 def poisoned(p, now: float) -> bool:
@@ -261,12 +266,17 @@ def apply_poison(world, p, source: str = "poison", duration: float | None = None
     if p is None or p.dead:
         return None
     now = world.time
-    dur = balance.POISON_DURATION if duration is None else float(duration)
+    custom = None if duration is None else float(duration)
+    dur = balance.POISON_DURATION if custom is None else custom
     tier = float(tier)
     pierce = float(pierce)
     ps = getattr(p, "poison", None)
     if ps is not None and poisoned(p, now):
-        ps.until = max(ps.until, now + dur)
+        new_until = now + dur
+        if new_until >= ps.until:
+            ps.until = new_until
+            ps.refreshed_at = now
+            ps.custom_duration = custom
         ps.tier = max(ps.tier, tier)
         ps.pierce = max(ps.pierce, pierce)
         ps.source = source
@@ -275,7 +285,7 @@ def apply_poison(world, p, source: str = "poison", duration: float | None = None
         world.emit("status", f"player poison refreshed to {ps.until - now:.1f} s ({source}, x{ps.tier:g} tier)",
                    what="poison_refresh", source=source, x=p.x, y=p.y, duration=dur, until=ps.until, tier=ps.tier)
         return ps
-    ps = PlayerPoison(now + dur, now + balance.POISON_TICK_INTERVAL, tier, pierce, source, now)
+    ps = PlayerPoison(now + dur, now + balance.POISON_TICK_INTERVAL, tier, pierce, source, now, custom_duration=custom)
     p.poison = ps
     p.poison_stats["applied"] += 1
     world.emit("status", f"player poisoned for {dur:g} s ({source}, {balance.POISON_TICK_DAMAGE * tier:g}/tick every "
@@ -293,6 +303,21 @@ def clear_poison(world, p, emit: bool = True) -> bool:
     return True
 
 
+def refresh(world, changed: list[str]) -> None:
+    """F5 balance reload: update active player poison expiry / next-tick schedule while preserving explicit overrides."""
+    if not any(n in changed for n in ("POISON_DURATION", "POISON_TICK_INTERVAL")):
+        return
+    p = getattr(world, "player", None)
+    ps = getattr(p, "poison", None) if p is not None else None
+    if ps is None or p.dead:
+        return
+    if "POISON_DURATION" in changed and ps.custom_duration is None:
+        ps.until = ps.refreshed_at + balance.POISON_DURATION
+    if "POISON_TICK_INTERVAL" in changed:
+        interval = max(balance.POISON_TICK_INTERVAL, balance.TIME_EPSILON * 10.0)
+        ps.next_tick = ps.last_tick_at + interval
+
+
 def update_poison(world, p) -> None:
     """Once per step, before player regen: fire due poison ticks via player.damage_status and expire when done."""
     if p is None or getattr(p, "poison", None) is None:
@@ -304,10 +329,15 @@ def update_poison(world, p) -> None:
     from mortui.systems import player as player_sys
     now = world.time
     eps = balance.TIME_EPSILON
+    interval = max(balance.POISON_TICK_INTERVAL, eps * 10.0)
     ps = p.poison
     while ps.next_tick <= now + eps and ps.next_tick <= ps.until + eps and not p.dead:
         at = ps.next_tick
-        ps.next_tick = at + balance.POISON_TICK_INTERVAL
+        nxt = at + interval
+        if nxt <= at:
+            break
+        ps.last_tick_at = at
+        ps.next_tick = nxt
         raw = balance.POISON_TICK_DAMAGE
         hit = combat.Hit(raw, f"poison ({ps.source})", ps.pierce, origin=None, tier_mult=ps.tier, kind="status")
         dealt = player_sys.damage_status(world, p, hit, status_kind="poison")

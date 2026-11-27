@@ -144,6 +144,77 @@ def ray_tiles(blocked, x0: float, y0: float, dx: float, dy: float, max_dist: flo
             return t
 
 
+def sweep_circle_tiles(blocked: Blocked, x0: float, y0: float, dx: float, dy: float,
+                       max_dist: float, r: float) -> tuple[float, bool]:
+    """Distance along unit ray (dx, dy) from (x0, y0) until a circle of radius r first contacts a blocked tile,
+    plus whether contact occurred within [0, max_dist]. Returns (0.0, True) if already overlapping a blocked tile,
+    and (max_dist, False) when unobstructed."""
+    if r <= 0.0:
+        t = ray_tiles(blocked, x0, y0, dx, dy, max_dist)
+        if t < max_dist:
+            return t, True
+        tx, ty = math.floor(x0 + dx * max_dist), math.floor(y0 + dy * max_dist)
+        return (max_dist, True) if blocked(tx, ty) else (max_dist, False)
+    if overlaps(blocked, x0, y0, r, slack=0.0):
+        return 0.0, True
+    x1, y1 = x0 + dx * max_dist, y0 + dy * max_dist
+    tx0 = math.floor(min(x0, x1) - r - 1e-9)
+    tx1 = math.floor(max(x0, x1) + r + 1e-9)
+    ty0 = math.floor(min(y0, y1) - r - 1e-9)
+    ty1 = math.floor(max(y0, y1) + r + 1e-9)
+    best = max_dist + 1e-9
+    hit = False
+    rr = r * r
+    for ty in range(ty0, ty1 + 1):
+        for tx in range(tx0, tx1 + 1):
+            if not blocked(tx, ty):
+                continue
+            # Flat faces of the tile inflated by r
+            if dx > 1e-12:
+                t = (tx - r - x0) / dx
+                if 0.0 <= t <= best:
+                    y = y0 + dy * t
+                    if ty <= y <= ty + 1:
+                        best, hit = t, True
+            elif dx < -1e-12:
+                t = (tx + 1 + r - x0) / dx
+                if 0.0 <= t <= best:
+                    y = y0 + dy * t
+                    if ty <= y <= ty + 1:
+                        best, hit = t, True
+            if dy > 1e-12:
+                t = (ty - r - y0) / dy
+                if 0.0 <= t <= best:
+                    x = x0 + dx * t
+                    if tx <= x <= tx + 1:
+                        best, hit = t, True
+            elif dy < -1e-12:
+                t = (ty + 1 + r - y0) / dy
+                if 0.0 <= t <= best:
+                    x = x0 + dx * t
+                    if tx <= x <= tx + 1:
+                        best, hit = t, True
+            # Rounded corners: ray against circles of radius r at the 4 tile vertices
+            for cx, cy in ((tx, ty), (tx + 1, ty), (tx, ty + 1), (tx + 1, ty + 1)):
+                ox, oy = x0 - cx, y0 - cy
+                b = ox * dx + oy * dy
+                c = ox * ox + oy * oy - rr
+                if c < -1e-12:
+                    return 0.0, True
+                if b >= 0.0:
+                    continue
+                if c <= 0.0:
+                    best, hit = 0.0, True
+                    continue
+                disc = b * b - c
+                if disc <= 1e-12:
+                    continue
+                t = -b - math.sqrt(disc)
+                if 0.0 <= t <= best:
+                    best, hit = t, True
+    return (min(best, max_dist), True) if hit else (max_dist, False)
+
+
 def walk_clear(blocked: Blocked, x0: float, y0: float, x1: float, y1: float, r: float) -> bool:
     """Can a circle of radius r walk straight from (x0, y0) to (x1, y1)? Three grid walks (the center
     line and both edges of the swept band, WALK_CLEAR_MARGIN inside it so a circle touching a wall still

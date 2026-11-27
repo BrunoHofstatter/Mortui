@@ -42,7 +42,10 @@ class HazardLook:
              "COLOR_MAX_AMMO_GLOW", "MAX_AMMO_GLOW_RADIUS", "ENEMY_SHOT_LOOK", "ENEMY_SHOT_SIZE", "COLOR_ENEMY_SHOT",
              "ENEMY_SHOT_GLOW_RADIUS", "HELD_GLOW_RADIUS", "COLOR_ENERGY_SHIELD", "SHIELD_BUBBLE_SCALE",
              "SHIELD_BUBBLE_ALPHA", "SHIELD_RIM_ALPHA", "SHIELD_RIM_PX", "SHIELD_SHIMMER_LEVELS", "ENEMIES",
-             "RIG_ANGLE_STEP", "COLOR_POISON", "COLOR_POISON_LIGHT", "COLOR_SPLASH_GLASS")
+             "RIG_ANGLE_STEP", "COLOR_POISON", "COLOR_POISON_LIGHT", "COLOR_SPLASH_GLASS", "POISON_BOIL_SPOTS",
+             "POISON_BOIL_PULSE_RANGE", "POISON_DRIP_SPREAD", "POISON_DRIP_OFFSET", "POISON_DRIP_RADIUS_PX",
+             "POISON_BUBBLE_RADIUS_PX", "POISON_BUBBLE_RISE", "SPLASH_RING_WIDTH_PX", "SPLASH_SHARD_LENGTH_PX",
+             "SPLASH_DROP_RADIUS_PX")
 
     def __init__(self, world, assets):
         self.world = world
@@ -179,6 +182,8 @@ class HazardLook:
         """Poison Zombie (doc 12 B3): slowly pulsing toxic-green boils + green drip droplets on attack."""
         vis = self.world.visibility
         period = balance.POISON_BOIL_PERIOD
+        spots = balance.POISON_BOIL_SPOTS
+        lo, hi = balance.POISON_BOIL_PULSE_RANGE
         for c in self.world.creatures:
             if c.dead or c.key != "poison_zombie":
                 continue
@@ -186,11 +191,12 @@ class HazardLook:
             if not (-40 < cx < w + 40 and -40 < cy < h + 40) or not vis.shows(c.x, c.y):
                 continue
             pulse = 0.5 + 0.5 * math.sin((now / period + c.id * 0.23) * 2 * math.pi)
+            scale = lo + (hi - lo) * pulse
             cf, sf = math.cos(c.facing), math.sin(c.facing)
-            for lx, ly, base_r in ((0.14, -0.34, 3.0), (-0.08, 0.36, 3.2), (-0.22, -0.10, 2.4)):
+            for lx, ly, base_r in spots:
                 bx = cx + (lx * cf - ly * sf) * px
                 by = cy + (lx * sf + ly * cf) * px
-                rad = max(1, round(base_r * (0.75 + 0.45 * pulse)))
+                rad = max(1, round(base_r * scale))
                 pygame.draw.circle(target, balance.COLOR_POISON, (bx, by), rad)
                 if pulse > 0.55 and rad >= 2:
                     pygame.draw.circle(target, balance.COLOR_POISON_LIGHT, (bx, by), max(1, rad // 2))
@@ -201,16 +207,19 @@ class HazardLook:
             return
         spd = balance.POISON_DRIP_SPEED
         n = balance.POISON_DRIP_COUNT
+        spread = balance.POISON_DRIP_SPREAD
+        offset = balance.POISON_DRIP_OFFSET
+        r0 = balance.POISON_DRIP_RADIUS_PX
         for t0, x, y, ang in self.drips:
             f = (now - t0) / life
-            if f < 0 or f > 1:
+            if f < 0 or f > 1 or not vis.shows(x, y):
                 continue
             for k in range(n):
-                a = ang + (k - (n - 1) / 2) * 0.28
-                dist = (0.55 + spd * life * f * (0.6 + 0.4 * ((k * 0.37) % 1.0))) * px
+                a = ang + (k - (n - 1) / 2) * spread
+                dist = (offset + spd * life * f * (0.6 + 0.4 * ((k * 0.37) % 1.0))) * px
                 dx = (x * px - cam.x) + math.cos(a) * dist
                 dy = (y * px - cam.y) + math.sin(a) * dist
-                rad = max(1, round(3.0 * (1.0 - 0.65 * f)))
+                rad = max(1, round(r0 * (1.0 - 0.65 * f)))
                 color = balance.COLOR_POISON_LIGHT if k % 2 == 0 else balance.COLOR_POISON
                 pygame.draw.circle(target, color, (dx, dy), rad)
 
@@ -293,7 +302,7 @@ class HazardLook:
         if self.particles_enabled:
             for t0, x, y in self.puffs:
                 f = (now - t0) / life
-                if 0 <= f <= 1:
+                if 0 <= f <= 1 and vis.shows(x, y):
                     pygame.draw.circle(target, balance.COLOR_ENEMY_SHOT, (x * px - cam.x, y * px - cam.y),
                                        max(1, round((0.2 + 0.4 * f) * px)), max(1, round(3 * (1 - f))))
         self._draw_splashes(target, cam, now, px)
@@ -305,17 +314,21 @@ class HazardLook:
             self.splashes.popleft()
         if not self.splashes:
             return
+        vis = self.world.visibility
         purple = balance.COLOR_ENEMY_SHOT
         glass = balance.COLOR_SPLASH_GLASS
         n = balance.SPLASH_SHARD_COUNT
         spd = balance.SPLASH_SHARD_SPEED
+        ring_w = balance.SPLASH_RING_WIDTH_PX
+        shard_len = balance.SPLASH_SHARD_LENGTH_PX
+        drop_r = balance.SPLASH_DROP_RADIUS_PX
         for t0, x, y, radius in self.splashes:
             f = (now - t0) / life
-            if f < 0 or f > 1:
+            if f < 0 or f > 1 or not vis.shows(x, y):
                 continue
             cx, cy = x * px - cam.x, y * px - cam.y
             r_cur = max(2, round(radius * px * (0.25 + 0.75 * (1.0 - (1.0 - f) ** 2))))
-            width = max(1, round(4 * (1.0 - f)))
+            width = max(1, round(ring_w * (1.0 - f)))
             pygame.draw.circle(target, purple, (cx, cy), r_cur, width)
             if f < 0.45:
                 inner = max(2, round(r_cur * 0.55))
@@ -328,12 +341,12 @@ class HazardLook:
                 ex, ey = cx + math.cos(a) * dist, cy + math.sin(a) * dist
                 if k % 3 == 0:
                     # Glass shard streak
-                    seg = max(2, round(5 * (1.0 - f)))
+                    seg = max(2, round(shard_len * (1.0 - f)))
                     pygame.draw.line(target, glass, (ex, ey),
                                      (ex - math.cos(a + 0.3) * seg, ey - math.sin(a + 0.3) * seg), 2)
                 else:
                     # Purple liquid droplet
-                    pygame.draw.circle(target, purple, (ex, ey), max(1, round(3 * (1.0 - 0.6 * f))))
+                    pygame.draw.circle(target, purple, (ex, ey), max(1, round(drop_r * (1.0 - 0.6 * f))))
 
     def draw_player_status(self, target: pygame.Surface, cam, now: float) -> None:
         """Status visuals on the player (doc 12 B7, no screen-edge tints): frost-white slow wisps & toxic-green poison bubbles."""
@@ -356,13 +369,15 @@ class HazardLook:
         if status.poisoned(p, now):
             period = balance.POISON_BUBBLE_PERIOD
             n = balance.POISON_BUBBLE_COUNT
+            b_rad = balance.POISON_BUBBLE_RADIUS_PX
+            rise = balance.POISON_BUBBLE_RISE
             for i in range(n):
                 f = ((now / period) + i / n + 0.17) % 1.0
                 a = i * _GOLDEN + 0.7
                 r = p.hitbox * px * (0.35 + 0.55 * (1.0 - 0.3 * f))
                 x = cx + math.cos(a) * r
-                y = cy + math.sin(a) * r * 0.55 - f * px * 0.85
-                size = max(2, round(3.6 * (1.0 - 0.45 * f)))
+                y = cy + math.sin(a) * r * 0.55 - f * px * rise
+                size = max(2, round(b_rad * (1.0 - 0.45 * f)))
                 pygame.draw.circle(target, balance.COLOR_POISON, (x, y), size)
                 if size >= 2:
                     pygame.draw.circle(target, balance.COLOR_POISON_LIGHT, (x - 1, y - 1), max(1, size // 2))

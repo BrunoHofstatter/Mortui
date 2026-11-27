@@ -2129,17 +2129,20 @@ SCENARIOS = {
             "after 8.8 killall",
             "after 8.85 enemyshots expect wall 1",
             "after 8.85 enemyshots expect hits 2",
-            # 2c. Splasher 20-tile max-range splash (Splasher at 277 throws west -> max range 257; player moved to 257,109.2)
+            # 2c. Splasher 20-tile max-range splash (Splasher at 277 throws west -> max range 257; player moved to 257,109.2;
+            #     bystander Zombie inside the 1.5-tile splash stays at full HP)
             "after 8.9 heal",
             "after 8.9 tp 265 108",
             "after 8.9 spawn splasher at=277,108",
             "after 9.55 tp 257 109.2",
+            "after 10.4 spawn zombie at=257,107.0",
             "after 10.62 shot ps_03_range_splash",
+            "after 10.70 creatures expect zombie full_hp",
             "after 11.0 killall",
             "after 11.05 enemyshots expect range 1",
             "after 11.05 enemyshots expect hits 3",
-            "after 11.05 enemyshots expect splashes 3",
-            # 2d. Saber U3 blocks & reflects Splasher flask (no splash, kills Splasher)
+            "after 11.05 enemyshots expect splashes 3 mode=eq",
+            # 2d. Saber U3 blocks & reflects Splasher flask (no extra splash, kills Splasher)
             "after 11.1 heal",
             "after 11.1 tp 275 108",
             "after 11.1 aim angle 0",
@@ -2148,7 +2151,7 @@ SCENARIOS = {
             "after 11.1 spawn splasher at=281,108",
             "after 11.78 click",
             "after 12.2 enemyshots expect blocked 1",
-            "after 12.2 enemyshots expect splashes 3",
+            "after 12.2 enemyshots expect splashes 3 mode=eq",
             "after 12.2 machines expect alive 0",
         ],
         "overlays": ["hitboxes", "ai"],

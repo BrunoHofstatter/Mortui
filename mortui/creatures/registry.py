@@ -304,6 +304,18 @@ def register_commands(reg) -> None:
             lines.append(f"  ... {len(living) - balance.DEV_LOG_TAIL * 3} more")
         return lines
 
+    def expect_creatures(ctx, key, what):
+        world = ctx.require_world()
+        matches = [c for c in alive(world) if c.key == key]
+        if what == "full_hp":
+            if not matches or any(abs(c.hp - c.max_hp) > 1e-6 for c in matches):
+                detail = "none alive" if not matches else ", ".join(f"#{c.id} {c.hp:g}/{c.max_hp:g}" for c in matches)
+                msg = f"creatures expect {key} full_hp FAILED ({detail})"
+                world.emit("error", msg)
+                raise CommandError(msg)
+            return f"creatures expect {key} full_hp: OK ({len(matches)} alive at full HP)."
+        raise CommandError(f"unknown check {what!r}")
+
     def count_ok(v):
         return None if 1 <= v <= balance.CREATURE_MAX else f"must be 1 to {balance.CREATURE_MAX}"
 
@@ -342,3 +354,7 @@ def register_commands(reg) -> None:
             help="force a look state on the inspected creature (or all) for art checks; off = normal",
             example="anim windup all")
     reg.add("creatures", creatures_, help="list the living creatures")
+    reg.add("creatures expect", expect_creatures,
+            args=[Arg("key", CHOICE, choices=lambda ctx: keys(), what="creature"),
+                  Arg("what", CHOICE, choices=["full_hp"])],
+            help="automation check: assert every living creature of a type matches a condition (e.g. full_hp)")

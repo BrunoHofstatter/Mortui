@@ -1306,13 +1306,23 @@ COLOR_POISON = (0x6A, 0xE6, 0x42)       # toxic-green boils, attack drip, rising
 COLOR_POISON_LIGHT = (0xC0, 0xFF, 0x88)
 POISON_BUBBLE_COUNT = 6                 # bubbles rising from a poisoned player (no screen-edge tint)
 POISON_BUBBLE_PERIOD = 0.85             # s per bubble rise cycle
+POISON_BUBBLE_RADIUS_PX = 3.6           # px starting bubble radius
+POISON_BUBBLE_RISE = 0.85               # tiles bubbles rise above player
 POISON_BOIL_PERIOD = 1.6                # s per slow boil pulse on Poison Zombies
+POISON_BOIL_SPOTS = ((0.14, -0.34, 3.0), (-0.08, 0.36, 3.2), (-0.22, -0.10, 2.4))  # (local x, y tiles, base px r)
+POISON_BOIL_PULSE_RANGE = (0.75, 1.20)  # min / max boil radius multiplier during pulse
 POISON_DRIP_COUNT = 5                   # green droplets flung on a Poison Zombie's attack
 POISON_DRIP_TIME = 0.32                 # s
 POISON_DRIP_SPEED = 3.0                 # tiles / s
+POISON_DRIP_SPREAD = 0.28               # radians between flung drip droplets
+POISON_DRIP_OFFSET = 0.55               # tiles forward from center where drips start
+POISON_DRIP_RADIUS_PX = 3.0             # px starting drip droplet radius
 SPLASH_RING_TIME = 0.32                 # s: Splasher purple splash ring + glass shards
+SPLASH_RING_WIDTH_PX = 4                # px starting splash ring outline width
 SPLASH_SHARD_COUNT = 10                 # glass bits + purple droplets flying from a shattered flask
 SPLASH_SHARD_SPEED = 5.5                # tiles / s
+SPLASH_SHARD_LENGTH_PX = 5              # px starting glass shard streak length
+SPLASH_DROP_RADIUS_PX = 3               # px starting purple splash droplet radius
 COLOR_SPLASH_GLASS = (0xE6, 0xDC, 0xF2)
 MAX_AMMO_LOOK = "max_ammo"
 MAX_AMMO_SIZE = (1.0, 0.72)             # tiles
@@ -2075,6 +2085,9 @@ def load_checks():
     def is_num(v):
         return isinstance(v, (int, float)) and not isinstance(v, bool)
 
+    def is_finite(v):
+        return is_num(v) and v == v and (v - v) == 0
+
     def is_rgb(v):
         return isinstance(v, tuple) and len(v) == 3 and all(is_int(c) and 0 <= c <= 255 for c in v)
 
@@ -2572,15 +2585,31 @@ def load_checks():
     # Poison Zombie & Splasher (slice 29)
     for name in ("POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
                  "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF",
-                 "POISON_BUBBLE_PERIOD", "POISON_BOIL_PERIOD", "POISON_DRIP_TIME", "POISON_DRIP_SPEED",
+                 "POISON_BUBBLE_PERIOD", "POISON_BUBBLE_RADIUS_PX", "POISON_BUBBLE_RISE",
+                 "POISON_BOIL_PERIOD", "POISON_DRIP_TIME", "POISON_DRIP_SPEED",
+                 "POISON_DRIP_SPREAD", "POISON_DRIP_OFFSET", "POISON_DRIP_RADIUS_PX",
                  "SPLASH_RING_TIME", "SPLASH_SHARD_SPEED", "DECAL_SPLASH_RADIUS", "OVERLAY_SPLASH_TIME"):
-        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
-    for name in ("POISON_BUBBLE_COUNT", "POISON_DRIP_COUNT", "SPLASH_SHARD_COUNT"):
+        need(is_finite(g.get(name)) and g[name] > 0, f"{name} must be a finite number > 0")
+    for name in ("POISON_BUBBLE_COUNT", "POISON_DRIP_COUNT", "SPLASH_SHARD_COUNT",
+                 "SPLASH_RING_WIDTH_PX", "SPLASH_SHARD_LENGTH_PX", "SPLASH_DROP_RADIUS_PX"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
-    need(is_rgb(OVERLAY_SPLASH_COLOR), "OVERLAY_SPLASH_COLOR must be an (r, g, b) tuple")
-    need(is_num(POISON_TICK_INTERVAL) and is_num(POISON_DURATION) and POISON_TICK_INTERVAL <= POISON_DURATION,
+    need(is_finite(POISON_TICK_INTERVAL) and POISON_TICK_INTERVAL >= 0.05,
+         "POISON_TICK_INTERVAL must be >= 0.05 s")
+    need(is_finite(POISON_TICK_INTERVAL) and is_finite(POISON_DURATION) and POISON_TICK_INTERVAL <= POISON_DURATION,
          "POISON_TICK_INTERVAL must not be longer than POISON_DURATION")
-    need(is_num(SPLASH_WALL_BACKOFF) and SPLASH_WALL_BACKOFF < 0.5, "SPLASH_WALL_BACKOFF must be < 0.5 tiles")
+    need(is_finite(SPLASH_WALL_BACKOFF) and SPLASH_WALL_BACKOFF < 0.5, "SPLASH_WALL_BACKOFF must be < 0.5 tiles")
+    need(isinstance(POISON_BOIL_SPOTS, tuple) and len(POISON_BOIL_SPOTS) > 0
+         and all(isinstance(s, tuple) and len(s) == 3 and is_finite(s[0]) and is_finite(s[1])
+                 and is_finite(s[2]) and s[2] > 0 for s in POISON_BOIL_SPOTS),
+         "POISON_BOIL_SPOTS must be a non-empty tuple of (x, y, base_px_r > 0)")
+    need(isinstance(POISON_BOIL_PULSE_RANGE, tuple) and len(POISON_BOIL_PULSE_RANGE) == 2
+         and all(is_finite(v) and v > 0 for v in POISON_BOIL_PULSE_RANGE)
+         and POISON_BOIL_PULSE_RANGE[0] <= POISON_BOIL_PULSE_RANGE[1],
+         "POISON_BOIL_PULSE_RANGE must be (min > 0, max >= min)")
+    need(is_rgb(OVERLAY_SPLASH_COLOR), "OVERLAY_SPLASH_COLOR must be an (r, g, b) tuple")
+    need(isinstance(DECAL_COLORS, dict) and "purple_splat" in DECAL_COLORS
+         and all(is_rgb(c) for c in DECAL_COLORS.values()),
+         "DECAL_COLORS must be a dict of RGB tuples including 'purple_splat'")
     # Bombers, Bats, Tank (slice 14)
     for name in ("BOMB_RADIUS", "ZIGZAG_FREQUENCY", "FUSE_FLASH_PERIOD", "BLAST_TIME", "BLAST_SMOKE_TIME"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
@@ -2595,6 +2624,17 @@ def load_checks():
     for name in ("ENEMY_SHOT_LOOK", "ENEMY_SHOT_SIZE", "ENEMY_SHOT_RADIUS"):
         need(isinstance(g.get(name), dict) and set(g[name]) == set(ENEMY_SHOT_KINDS),
              f"{name} needs exactly the shot kinds: {', '.join(ENEMY_SHOT_KINDS)}")
+    for kind in (ENEMY_SHOT_KINDS if isinstance(ENEMY_SHOT_KINDS, tuple) else ()):
+        if isinstance(ENEMY_SHOT_LOOK, dict) and kind in ENEMY_SHOT_LOOK:
+            need(isinstance(ENEMY_SHOT_LOOK[kind], str) and bool(ENEMY_SHOT_LOOK[kind]),
+                 f"ENEMY_SHOT_LOOK[{kind!r}] must be a non-empty look key")
+        if isinstance(ENEMY_SHOT_SIZE, dict) and kind in ENEMY_SHOT_SIZE:
+            sz = ENEMY_SHOT_SIZE[kind]
+            need(isinstance(sz, tuple) and len(sz) == 2 and all(is_finite(v) and v > 0 for v in sz),
+                 f"ENEMY_SHOT_SIZE[{kind!r}] must be (length > 0, thickness > 0)")
+        if isinstance(ENEMY_SHOT_RADIUS, dict) and kind in ENEMY_SHOT_RADIUS:
+            need(is_finite(ENEMY_SHOT_RADIUS[kind]) and ENEMY_SHOT_RADIUS[kind] > 0,
+                 f"ENEMY_SHOT_RADIUS[{kind!r}] must be a finite number > 0")
     need(isinstance(MAX_AMMO_SIZE, tuple) and len(MAX_AMMO_SIZE) == 2 and all(is_num(v) and v > 0 for v in MAX_AMMO_SIZE),
          "MAX_AMMO_SIZE must be (w, h) in tiles")
     need(isinstance(OVERLAY_CHEST_COLORS, dict) and set(OVERLAY_CHEST_COLORS) == {"active", "next", "locked"}

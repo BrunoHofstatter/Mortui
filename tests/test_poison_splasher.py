@@ -293,22 +293,227 @@ def test_splasher_max_range_splash_hurts_only_player_never_creatures():
     assert s2.p.hp == balance.PLAYER_MAX_HP
 
 
-def test_splasher_flask_blocked_by_saber_u2_no_splash_and_reflected_by_u3():
+@pytest.mark.parametrize("level", [2, 3])
+def test_splasher_flask_blocked_by_saber_u2_no_splash_and_reflected_by_u3(level):
     s = Sim(rows=WIDE, start=(10, 5))
     s.world.ai_on = False
     sp = registry.spawn(s.world, "splasher", 16, 5)
-    wb.set_melee(s.world, s.p, "saber", level=3)
+    sp.max_hp = sp.hp = 300.0                                  # > 2x U3 saber (240) so 1x vs 2x is distinguishable
+    wb.set_melee(s.world, s.p, "saber", level=level)
     wb.select(s.world, s.p, "melee")
     s.p.facing = 0.0                                           # facing east toward Splasher
     projectiles.fire(s.world, sp, "flask", s.p.x, s.p.y)
-    # Keep block window open during flight
     for _ in range(30):
         s.p.weapons.melee.block_until = s.world.time + 0.2
         s.step(1)
     assert s.world.splash_stats["blocked"] == 1
     assert s.world.splash_stats["total"] == 0                  # blocked flask NEVER splashes
     assert s.p.hp == balance.PLAYER_MAX_HP
-    assert sp.dead                                             # U3 reflected 2x saber damage (240 > 90 HP)
+    if level == 2:
+        assert sp.hp == pytest.approx(300.0)                   # U2 blocks without reflection
+    else:
+        expected_reflect = 2.0 * wb.wstats(s.p.weapons.melee)["damage"]
+        assert sp.hp == pytest.approx(300.0 - expected_reflect)
+        # Stock 90-HP Splasher is killed outright by U3 reflect
+        s2 = Sim(rows=WIDE, start=(10, 5))
+        s2.world.ai_on = False
+        sp2 = registry.spawn(s2.world, "splasher", 16, 5)
+        wb.set_melee(s2.world, s2.p, "saber", level=3)
+        wb.select(s2.world, s2.p, "melee")
+        s2.p.facing = 0.0
+        projectiles.fire(s2.world, sp2, "flask", s2.p.x, s2.p.y)
+        for _ in range(30):
+            s2.p.weapons.melee.block_until = s2.world.time + 0.2
+            s2.step(1)
+        assert sp2.dead and s2.world.splash_stats["total"] == 0
+
+
+WALL_AT_25 = [
+    "##############################",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaa#aaa#",
+    "##############################",
+]
+
+SINGLE_PILLAR = [
+    "########################################",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaOaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#",
+    "########################################",
+]
+
+
+@pytest.mark.parametrize("fps", [60, 72])
+@pytest.mark.parametrize("exact_edge", [False, True])
+def test_flask_wall_at_exact_max_range_consistent_across_framerates(fps, exact_edge):
+    s = Sim(rows=WALL_AT_25, start=(24, 6))
+    s.world.ai_on = False
+    s.put_player(24.1, 6.5)
+    # Wall tile starts at x=25. exact_edge=False reproduces firing from x=5; exact_edge=True places circle
+    # contact at x = 25 - r - x0 == PROJ_MAX_DISTANCE (20.0) so wall and max-range coincide at the endpoint.
+    x0 = 5.0 - balance.ENEMY_SHOT_RADIUS["flask"] if exact_edge else 5.0
+    sp = registry.spawn(s.world, "splasher", x0, 5.0)
+    sp.x, sp.y = x0, 5.0
+    projectiles.fire(s.world, sp, "flask", 30.0, 5.0)
+    dt = 1.0 / fps
+    for _ in range(int(fps * 1.5)):
+        s.clock.run_steps(s.clock.advance(dt), s.world.update)
+    assert s.world.splash_stats["wall"] == 1
+    assert s.world.splash_stats["range"] == 0
+    assert s.world.splash_stats["hits"] == 1
+    assert s.p.hp == pytest.approx(balance.PLAYER_MAX_HP - balance.ENEMIES["splasher"]["damage"])
+
+
+def test_flask_swept_circle_hits_grazing_obstacle_corner_and_face():
+    # Corner graze: O tile at (14, 5), flask (r=0.22) travels east along y=4.9 (0.12-tile overlap)
+    s = Sim(rows=SINGLE_PILLAR, start=(18, 5))
+    s.world.ai_on = False
+    s.put_player(18.0, 4.9)
+    sp = registry.spawn(s.world, "splasher", 10.0, 4.9)
+    sp.x, sp.y = 10.0, 4.9
+    projectiles.fire(s.world, sp, "flask", 18.0, 4.9)
+    s.run(0.8)
+    assert s.world.splash_stats["wall"] == 1
+    assert s.world.splash_stats["direct"] == 0
+    assert s.world.splash_stats["hits"] == 0
+    assert s.p.hp == balance.PLAYER_MAX_HP
+
+    # Diagonal face graze: at x=14 centerline is at y=4.7786 (clear of corner), then enters top face [14..15] at y=4.78
+    s2 = Sim(rows=SINGLE_PILLAR, start=(18, 5))
+    s2.world.ai_on = False
+    s2.put_player(18.0, 4.95)
+    sp2 = registry.spawn(s2.world, "splasher", 11.0, 4.65)
+    sp2.x, sp2.y = 11.0, 4.65
+    projectiles.fire(s2.world, sp2, "flask", 18.0, 4.95)
+    s2.run(0.8)
+    assert s2.world.splash_stats["wall"] == 1
+    assert s2.world.splash_stats["direct"] == 0
+    assert s2.world.splash_stats["hits"] == 0
+    assert s2.p.hp == balance.PLAYER_MAX_HP
+
+
+def test_f5_reload_refreshes_active_poison_and_airborne_flask(monkeypatch):
+    # Active poison: shortening duration & interval mid-effect takes effect immediately on refresh
+    s = Sim(rows=WIDE, start=(10, 5))
+    s.world.ai_on = False
+    status.apply_poison(s.world, s.p, source="pz#1")
+    s.run(0.4)
+    monkeypatch.setattr(balance, "POISON_DURATION", 2.0)
+    monkeypatch.setattr(balance, "POISON_TICK_INTERVAL", 0.5)
+    status.refresh(s.world, {"POISON_DURATION", "POISON_TICK_INTERVAL"})
+    assert s.p.poison.until == pytest.approx(2.0)
+    assert s.p.poison.next_tick == pytest.approx(0.5)
+    s.run(1.8)                                                 # t = 2.2: 4 ticks at 0.5, 1.0, 1.5, 2.0, then expired
+    assert not status.poisoned(s.p, s.world.time)
+    assert s.p.poison_stats["ticks"] == 4
+
+    # Airborne flask: default shot refreshes splash_radius / speed / max_dist; explicit overrides stay intact
+    s2 = Sim(rows=THIN_WALL, start=(3, 3))
+    s2.world.ai_on = False
+    s2.put_player(12.6, 6.2)                                   # 2.7 tiles south of y=3.5 (outside default 1.5, inside 3.0)
+    sp = registry.spawn(s2.world, "splasher", 6.0, 3.5)
+    default_shot = projectiles.fire(s2.world, sp, "flask", 14.5, 3.5)
+    custom_shot = projectiles.fire(s2.world, sp, "flask", 14.5, 3.5,
+                                   speed=10.0, damage=2.0, max_dist=8.0, splash_radius=0.5)
+    s2.run(0.1)
+    monkeypatch.setattr(balance, "SPLASHER_RADIUS", 3.0)
+    monkeypatch.setattr(balance, "SPLASHER_PROJ_SPEED", 24.0)
+    monkeypatch.setattr(balance, "PROJ_MAX_DISTANCE", 15.0)
+    projectiles.refresh(s2.world, {"SPLASHER_RADIUS", "SPLASHER_PROJ_SPEED", "PROJ_MAX_DISTANCE"})
+    assert default_shot.splash_radius == pytest.approx(3.0)
+    assert default_shot.speed == pytest.approx(24.0)
+    assert default_shot.max_dist == pytest.approx(15.0)
+    assert custom_shot.splash_radius == pytest.approx(0.5)
+    assert custom_shot.speed == pytest.approx(10.0)
+    assert custom_shot.damage == pytest.approx(2.0)
+    assert custom_shot.max_dist == pytest.approx(8.0)
+    s2.run(1.0)
+    assert s2.world.splash_stats["hits"] == 1
+    assert s2.p.hp == pytest.approx(balance.PLAYER_MAX_HP - balance.ENEMIES["splasher"]["damage"])
+
+
+def test_balance_reload_rejects_bad_poison_interval_and_malformed_flask_data(tmp_path, monkeypatch):
+    import shutil
+    from mortui.core import loader, paths
+
+    src = open(paths.BALANCE_FILE, encoding="utf-8", newline="").read()
+    shutil.copy(paths.ROOT + "/design/04-rounds-list.py", tmp_path / "rounds_list.py")
+
+    def try_bad(patch_line: str, needle: str):
+        dst = tmp_path / "balance.py"
+        with open(dst, "w", encoding="utf-8", newline="") as f:
+            f.write(src + "\n" + patch_line + "\n")
+        res = loader.reload_balance(str(dst))
+        assert not res.ok, f"expected reload rejection for {patch_line!r}"
+        assert needle in res.error, f"expected {needle!r} in {res.error!r}"
+
+    try:
+        try_bad("POISON_TICK_INTERVAL = 1e-20", "POISON_TICK_INTERVAL")
+        try_bad('ENEMY_SHOT_SIZE = {**ENEMY_SHOT_SIZE, "flask": (0.5,)}', "ENEMY_SHOT_SIZE")
+        try_bad('ENEMY_SHOT_RADIUS = {**ENEMY_SHOT_RADIUS, "flask": -2.0}', "ENEMY_SHOT_RADIUS")
+        try_bad('DECAL_COLORS = {k: v for k, v in DECAL_COLORS.items() if k != "purple_splat"}', "purple_splat")
+        assert balance.POISON_TICK_INTERVAL == pytest.approx(1.0)
+        assert len(balance.ENEMY_SHOT_SIZE["flask"]) == 2
+        assert balance.ENEMY_SHOT_RADIUS["flask"] > 0
+        assert "purple_splat" in balance.DECAL_COLORS
+    finally:
+        assert loader.reload_balance(paths.BALANCE_FILE).ok
+
+    # Catch-up loop guard: even if interval is forced tiny at runtime under god mode, update_poison never hangs
+    s = Sim(rows=WIDE, start=(10, 5))
+    s.world.ai_on = False
+    s.p.god = True
+    s.run(1.0)
+    status.apply_poison(s.world, s.p, source="test")
+    monkeypatch.setattr(balance, "POISON_TICK_INTERVAL", 1e-20)
+    s.p.poison.next_tick = s.world.time
+    s.run(0.05)
+    assert s.p.poison_stats["ticks"] >= 1
+
+
+def test_flask_shatter_fx_respects_room_visibility():
+    from collections import deque
+    from types import SimpleNamespace
+    import pygame
+    from mortui.render.hazards import HazardLook
+
+    class ToggleVis:
+        def __init__(self, visible: bool):
+            self.visible = visible
+
+        def shows(self, x: float, y: float) -> bool:
+            return self.visible
+
+    vis = ToggleVis(True)
+    look = object.__new__(HazardLook)
+    look.world = SimpleNamespace(visibility=vis)
+    look.splashes = deque([(0.0, 4.0, 4.0, 1.5)])
+    look.particles_enabled = True
+    cam = SimpleNamespace(x=0.0, y=0.0)
+    surf = pygame.Surface((256, 256))
+
+    # Visible room: splash ring + shards draw non-black pixels
+    surf.fill((0, 0, 0))
+    look._draw_splashes(surf, cam, 0.05, 32)
+    assert pygame.mask.from_threshold(surf, (0, 0, 0), (1, 1, 1)).count() < 256 * 256
+
+    # Room visibility turns off (e.g. gate closes): same active splash draws nothing
+    vis.visible = False
+    surf.fill((0, 0, 0))
+    look._draw_splashes(surf, cam, 0.08, 32)
+    assert pygame.mask.from_threshold(surf, (0, 0, 0), (1, 1, 1)).count() == 256 * 256
 
 
 def test_rounds_11_and_14_have_zero_standins():

@@ -182,7 +182,7 @@ def _player_panel(app) -> dict | list:
     if last:
         info["last hit"] = (f"{last['source']} pierce {last['pierce']:g} -> {last['reduction'] * 100:.0f}% "
                             f"blocked, final {last['final']:.2f}")
-    # statuses: slows (slice 13: webs), poison (slice 29), unique boosts; Hound drain joins in slice 30
+    # statuses: slows (slice 13: webs), unique boosts; poison gets its own row (slice 29) so slows never truncate it
     from mortui.systems import interact, status
     from mortui.weapons import uniques
     parts = []
@@ -191,13 +191,13 @@ def _player_panel(app) -> dict | list:
         parts.append(slow_txt)
     if p.on_web:
         parts.append("on a cobweb")
-    poison_txt = status.describe_poison(p, now)
-    if poison_txt:
-        parts.append(poison_txt)
     boost = uniques.describe_player(p, now)
     if boost:
         parts.append(boost)
     info["statuses"] = "  ·  ".join(parts) if parts else "-"
+    poison_txt = status.describe_poison(p, now)
+    if poison_txt:
+        info["poison"] = poison_txt
     info["interact"] = interact.describe(world, p)
     from mortui.systems import perks
     info["perks"] = perks.describe(world, p)

@@ -40,6 +40,7 @@ from mortui.systems import player as player_sys
 from mortui.systems import power as power_sys
 from mortui.systems import spawner
 from mortui.systems import stats as stats_mod
+from mortui.systems import status as status_sys
 from mortui.ui import widgets
 from mortui.ui.clue_panel import CluePanel
 from mortui.ui.hud import Hud
@@ -54,6 +55,7 @@ from mortui.ui.messages import Messages
 from mortui.ui.minimap import Minimap
 from mortui.ui.prompts import Prompts
 from mortui.weapons import base as weapons
+from mortui.weapons import projectiles as projectiles_sys
 from mortui.world.mapstate import MapState
 from mortui.world.spatial import SpatialHash
 from mortui.world.world import World
@@ -205,6 +207,8 @@ class MatchScene(Scene):
         creature_base.refresh(self.world, changed)
         spawner.refresh(self.world, changed)
         boss_sys.refresh(self.world, changed)
+        status_sys.refresh(self.world, changed)
+        projectiles_sys.refresh(self.world, changed)
         if "DUMMY_HITBOX_RADIUS" in changed or "BOSSES" in changed:
             self.world.max_creature_radius = creature_base.max_radius()
         if "SPATIAL_CELL" in changed:

@@ -29,7 +29,7 @@ from mortui.systems import explosions
 from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.weapons.hitscan import ray_circle
-from mortui.world.physics import ray_tiles
+from mortui.world.physics import sweep_circle_tiles
 
 
 def new_splash_stats() -> dict:
@@ -38,14 +38,16 @@ def new_splash_stats() -> dict:
 
 class EnemyShot:
     """One flying enemy shot."""
-    __slots__ = ("id", "kind", "owner", "owner_name", "owner_ref", "x", "y", "x0", "y0", "dx", "dy", "speed",
-                 "travelled", "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time", "state_time",
-                 "slow", "patch", "splash_radius")
+    __slots__ = ("id", "kind", "owner", "owner_key", "owner_name", "owner_ref", "x", "y", "x0", "y0", "dx", "dy",
+                 "speed", "travelled", "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time",
+                 "state_time", "slow", "patch", "splash_radius",
+                 "_custom_speed", "_custom_damage", "_custom_max_dist", "_custom_splash")
 
     def __init__(self, sid: int, kind: str, owner, x: float, y: float, angle: float, speed: float, now: float):
         self.id = sid
         self.kind = kind
         self.owner = owner.id
+        self.owner_key = getattr(owner, "key", "")
         self.owner_name = owner.name
         self.owner_ref = owner
         self.x, self.y = x, y
@@ -66,6 +68,10 @@ class EnemyShot:
         self.slow: tuple | None = None          # (amount, seconds, source): slows the player it hits (Queen web)
         self.patch = False                      # leaves a cobweb patch where it stops (Queen web)
         self.splash_radius = balance.SPLASHER_RADIUS if kind == "flask" else 0.0   # >0: splashes on end (Splasher)
+        self._custom_speed = False
+        self._custom_damage = False
+        self._custom_max_dist = False
+        self._custom_splash = False
 
     # ---- what other systems read ----------------------------------------------------------------
     @property
@@ -113,14 +119,19 @@ def fire(world, owner, kind: str, tx: float, ty: float, speed: float | None = No
     angle = math.atan2(dy, dx)
     shot = EnemyShot(world.next_id(), kind, owner, owner.x, owner.y, angle,
                      speed_of(kind) if speed is None else speed, world.time)
+    if speed is not None:
+        shot._custom_speed = True
     if damage is not None:
         shot.damage = damage
+        shot._custom_damage = True
     if max_dist is not None:
         shot.max_dist = max_dist
+        shot._custom_max_dist = True
     shot.slow = slow
     shot.patch = patch
     if splash_radius is not None:
         shot.splash_radius = float(splash_radius)
+        shot._custom_splash = True
     world.projectiles.append(shot)
     if len(world.projectiles) > balance.ENEMY_SHOTS_MAX:
         del world.projectiles[0:len(world.projectiles) - balance.ENEMY_SHOTS_MAX]
@@ -130,19 +141,43 @@ def fire(world, owner, kind: str, tx: float, ty: float, speed: float | None = No
     return shot
 
 
+def refresh(world, changed: set[str]) -> None:
+    """Re-apply balance tuning to airborne enemy shots on F5 reload while keeping explicit per-shot overrides."""
+    if not world.projectiles:
+        return
+    watch = {"SKELETON_PROJ_SPEED", "SPLASHER_PROJ_SPEED", "PROJ_MAX_DISTANCE", "SPLASHER_RADIUS", "ENEMIES"}
+    if not (changed & watch):
+        return
+    for s in world.projectiles:
+        if s.dead:
+            continue
+        if not s._custom_speed and s.kind in ("bone", "flask"):
+            s.speed = speed_of(s.kind)
+        if not s._custom_max_dist and "PROJ_MAX_DISTANCE" in changed:
+            s.max_dist = balance.PROJ_MAX_DISTANCE
+        if not s._custom_splash and s.kind == "flask" and "SPLASHER_RADIUS" in changed:
+            s.splash_radius = balance.SPLASHER_RADIUS
+        if "ENEMIES" in changed and s.owner_key in balance.ENEMIES:
+            stats = balance.ENEMIES[s.owner_key]
+            if not s._custom_damage:
+                s.damage = stats["damage"]
+            s.pierce = stats["armor_pierce"]
+
+
 def step_shot(world, s: EnemyShot, dt: float) -> None:
-    """Move one shot for dt with swept tests: the player first (if their circle comes before the wall), then the
-    wall, then the range limit."""
+    """Move one shot for dt with swept tests: circle vs shot-blocking tiles and swept circle vs player.
+    Player wins if contacted strictly before the obstacle; wall contact takes precedence over range expiry
+    when both occur at the max-range endpoint."""
     s.state_time += dt
     step = min(s.speed * dt, s.max_dist - s.travelled)
     if step <= 0:
         _end(world, s, "range")
         return
-    wall = ray_tiles(world.map.blocks_shots, s.x, s.y, s.dx, s.dy, step)
+    wall, hit_wall = sweep_circle_tiles(world.map.blocks_shots, s.x, s.y, s.dx, s.dy, step, s.hitbox)
     p = world.player
     if p is not None and not p.dead:
         t = ray_circle(s.x, s.y, s.dx, s.dy, p.x, p.y, p.hitbox + s.hitbox)
-        if t is not None and t <= min(step, wall):
+        if t is not None and (t < wall if hit_wall else t <= step):
             s.x += s.dx * t
             s.y += s.dy * t
             s.travelled += t
@@ -165,7 +200,7 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
                 owner.landed += 1
             _end(world, s, "player")
             return
-    if wall < step:
+    if hit_wall:
         s.x += s.dx * wall
         s.y += s.dy * wall
         s.travelled += wall
@@ -205,11 +240,12 @@ def _end(world, s: EnemyShot, why: str) -> None:
         else:
             splash_r = s.splash_radius
             if why == "wall":
-                # Pull slightly off the wall face onto the open tile so LOS reaches a player beside the wall,
-                # while still blocking a player standing on the far side of the wall.
+                # Keep splash origin cleanly off the wall face onto the open tile so LOS reaches a player beside
+                # the wall, while still blocking a player standing on the far side of the wall.
                 back = min(s.travelled, balance.SPLASH_WALL_BACKOFF)
-                s.x -= s.dx * back
-                s.y -= s.dy * back
+                bx, by = s.x - s.dx * back, s.y - s.dy * back
+                if not world.map.blocks_shots(math.floor(bx), math.floor(by)):
+                    s.x, s.y = bx, by
             owner = _owner(world, s)
             if owner is not None and hasattr(owner, "splashes"):
                 owner.splashes += 1
@@ -272,20 +308,24 @@ def register_commands(reg) -> None:
             f"  #{s.id} {s.kind} by {s.owner_name} at {s.x:.1f},{s.y:.1f} · {s.travelled:.1f}/{s.max_dist:g} tiles"
             for s in world.projectiles[:balance.DEV_LOG_TAIL]]
 
-    def expect(ctx, what, count):
+    def expect(ctx, what, count, mode="min"):
         world = ctx.require_world()
         st = getattr(world, "splash_stats", {})
         key = "total" if what == "splashes" else what
         actual = st.get(key, 0)
-        if actual < count:
-            msg = f"enemyshots expect {what} {count} FAILED (got {actual})"
+        ok = (actual == count) if mode == "eq" else (actual >= count)
+        op = "==" if mode == "eq" else ">="
+        if not ok:
+            msg = f"enemyshots expect {what} {count} (mode={mode}) FAILED (got {actual}, need {op} {count})"
             world.emit("error", msg)
             raise CommandError(msg)
-        return f"enemyshots expect {what}: OK ({actual} >= {count})."
+        return f"enemyshots expect {what}: OK ({actual} {op} {count})."
 
     reg.add("enemyshots", shots, args=[Arg("what", CHOICE, optional=True, choices=["clear"])],
             help="list the enemy shots in the air and splash counts (clear: remove them)")
     reg.add("enemyshots expect", expect,
             args=[Arg("what", CHOICE, choices=["splashes", "direct", "wall", "range", "hits", "blocked"]),
                   Arg("count", INT, check=lambda v: None if v >= 0 else "must be >= 0")],
-            help="automation check: assert minimum Splasher flask splash / hit / block counts")
+            options=[Arg("mode", CHOICE, default="min", choices=["min", "eq"],
+                         help="min (default: >= count) or eq (exact match)")],
+            help="automation check: assert Splasher flask splash / hit / block counts")
