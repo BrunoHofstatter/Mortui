@@ -803,10 +803,17 @@ SCENARIOS = {
         ],
         "overlays": ["objects", "ai"],
     },
+    "hounds5": {
+        "name": "Five Latching Hounds",
+        "about": "Three hounds latch and two circle. Walk, aim, shoot or knife them off.",
+        "difficulty": "easy", "seed": 1042,
+        "setup": ["buddha on", "tp 275 108", "power on instant=on", "spawn hound 5 at=ring:5"],
+        "overlays": ["ai", "hitboxes"],
+    },
     "closet_lab": {
         "name": "Closet lab",
-        "about": "Dining Room: a Tank and a Zombie inside the 4-wide #24 break side by side (each its own half); "
-                 "a Baby Zombie and a Bomb Skeleton (1-tile openings, stand-ins) inside the 2-wide #22. Each "
+        "about": "Dining Room: a Tank and a Carrier inside the 4-wide #24 break side by side (each its own half); "
+                 "a Baby Zombie and a Bomb Skeleton (1-tile openings) inside the 2-wide #22. Each "
                  "closet is full (try 'spawn zombie at=closet:#24'). God on.",
         "difficulty": "easy",
         "seed": 1042,
@@ -814,7 +821,7 @@ SCENARIOS = {
             "god on",
             "tp 259 62",
             "spawn tank at=closet:#24",
-            "spawn zombie at=closet:#24",
+            "spawn carrier_zombie at=closet:#24",
             "spawn baby_zombie at=closet:#22",
             "spawn bomb_skeleton at=closet:#22",
             "cam zoom 0.6",

@@ -907,6 +907,7 @@ def build_all() -> list[str]:
         "bomb_explosion": _bomb_explosion(),
         "poison_apply": _poison_apply(),
         "poison_tick": _poison_tick(),
+        "hound_tick": _poison_tick(),
         "splasher_splash": _splasher_splash(),
     }
     bank.update(_enemy_sounds())

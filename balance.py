@@ -1192,6 +1192,12 @@ CREATURE_RIGS["bat"] = dict(_BAT_RIG)
 CREATURE_RIGS["zigzag_bat"] = dict(_BAT_RIG, art="zigzag_bat", wing_l="zigzag_bat_wing_torn", flap_uneven=1.1,
                                    tilt=22.0, flap_rate=8.0)
 # Poison Zombie (doc 12 B3, slice 29): same shape as Zombie, greener skin, darker clothes, glowing toxic-green boils.
+CREATURE_RIGS["baby_zombie"] = dict(CREATURE_RIGS["zombie"], body=(0.56, 0.72), head=0.68,
+    arm=(0.52, 0.18), shoulder=(0, 0.29), hands=(0.45, 0.25), stride=0.85, sway=12)
+CREATURE_RIGS["carrier_zombie"] = dict(CREATURE_RIGS["zombie"], body=(1.55, 1.7), head_forward=0.42,
+    back=("baby_zombie_head", (1.12, 0.92), 0.68))
+CREATURE_RIGS["hound"] = dict(CREATURE_RIGS["zombie"], body=(1.45, 0.66), head=0.59, head_forward=0.57,
+    arm=(0.52, 0.16), shoulder=(0.23, 0.27), hands=(0.5, 0.35), stride=1.05, arm_bob=0.26)
 CREATURE_RIGS["poison_zombie"] = dict(CREATURE_RIGS["zombie"], art="poison_zombie")
 # Splasher "Apothecary" (doc 12 B3, slice 29): plague-doctor alchemist drawn noticeably bigger (1.6-tile hitbox),
 # raising a glowing purple flask in its throwing hand during wind-up.
@@ -1592,10 +1598,16 @@ ENEMIES = {
     "zigzag_bat":         {"hp": 25, "speed": 1.05, "damage": 1.5, "armor_pierce": 0.00, "attack_range": 1.0,
                            "windup": 0.20, "cooldown": 0.9, "kb_resist": 0.00, "barricade_tiles": 1,
                            "hitbox": 0.7, "plank_time": 1.0, "coin_mult": 0.4},
-    "hound":              {"hp": 45, "speed": 1.65, "damage": 0.5, "armor_pierce": 0.0, "attack_range": 1.2,
+    "hound":              {"hp": 45, "speed": 1.65, "damage": 0.5, "armor_pierce": 0.25, "attack_range": 1.2,
                            "windup": 0.15, "cooldown": 1.5, "kb_resist": 0.10, "barricade_tiles": 1,
                            "hitbox": 0.85, "plank_time": 1.0, "coin_mult": 1.0},
 }
+HOUND_MAX_LATCHED = 3
+HOUND_LATCH_SLOW_BY_COUNT = (0.20, 0.30, 0.35)
+HOUND_CIRCLE_RADIUS = 4.0
+HOUND_DRAIN_INTERVAL = 0.5
+HOUND_DRAIN_FLASH = 0.14
+HOUND_DRAIN_COLOR = (218, 53, 48)
 STANDIN_COOLDOWN = 1.0          # s: a stand-in whose own row has no cooldown (Bombers) attacks again after this
 STANDIN_MAX_REACH = 1.5         # tiles: a stand-in is a MELEE chaser; ranged rows (Skeleton, Splasher) cap here
 
@@ -2583,7 +2595,11 @@ def load_checks():
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
     # Poison Zombie & Splasher (slice 29)
-    for name in ("POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
+    need(isinstance(HOUND_MAX_LATCHED, int) and HOUND_MAX_LATCHED > 0 and
+         len(HOUND_LATCH_SLOW_BY_COUNT) == HOUND_MAX_LATCHED and
+         all(is_num(n) and 0 <= n < 1 for n in HOUND_LATCH_SLOW_BY_COUNT),
+         "hound latch slots need one fractional slow each")
+    for name in ("HOUND_CIRCLE_RADIUS", "HOUND_DRAIN_INTERVAL", "POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
                  "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF",
                  "POISON_BUBBLE_PERIOD", "POISON_BUBBLE_RADIUS_PX", "POISON_BUBBLE_RISE",
                  "POISON_BOIL_PERIOD", "POISON_DRIP_TIME", "POISON_DRIP_SPEED",

@@ -64,7 +64,8 @@ class WorldEnv:
     def cap_count(self) -> int:
         """What the alive cap counts: not the boss, not her brood (doc 04 §9.1)."""
         return sum(1 for c in self.world.creatures if not c.dead and c.family != "dummy"
-                   and not getattr(c, "boss", False) and not getattr(c, "brood", False))
+                   and not getattr(c, "boss", False) and not getattr(c, "brood", False)
+                   and not getattr(c, "dropped", False))
 
     def barricade_room(self, bid: int) -> str | None:
         obj = self.world.map.barricades.get(bid)

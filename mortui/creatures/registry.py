@@ -25,12 +25,14 @@ from mortui.creatures.spider import Spider, TranslucentSpider, WebSpider
 from mortui.creatures.splasher import Splasher
 from mortui.creatures.standin import StandIn
 from mortui.creatures.tank import Tank
-from mortui.creatures.zombie import PoisonZombie, Zombie
+from mortui.creatures.hound import Hound
+from mortui.creatures.zombie import BabyZombie, CarrierZombie, PoisonZombie, Zombie
 from mortui.systems import barricades
 from mortui.world import physics
 
 CLASSES: dict[str, type[Creature]] = {"zombie": Zombie, "poison_zombie": PoisonZombie, "spider": Spider,
                                       "web_spider": WebSpider, "translucent_spider": TranslucentSpider,
+                                      "baby_zombie": BabyZombie, "carrier_zombie": CarrierZombie, "hound": Hound,
                                       "skeleton": Skeleton, "splasher": Splasher,
                                       "bomb_skeleton": BombSkeleton, "volatile_bomber": VolatileBomber, "bat": Bat,
                                       "zigzag_bat": ZigzagBat, "tank": Tank}
@@ -128,7 +130,8 @@ def kill(world, c, cause: str = "dev") -> bool:
 
 def killall(world, cause: str = "killall", closets: bool = False) -> int:
     """Every creature outside; with closets=True also the ones inside barricades."""
-    return sum(kill(world, c, cause) for c in alive(world) if closets or c.barricade is None)
+    return sum(kill(world, c, cause) for c in world.creatures if not c.dead and c.family != "dummy"
+               and (closets or c.barricade is None))
 
 
 def set_ai(world, on: bool) -> None:

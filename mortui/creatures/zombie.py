@@ -20,6 +20,26 @@ class Zombie(Creature):
     family = "zombie"
 
 
+class BabyZombie(Zombie):
+    family = "baby_zombie"
+    dropped = False
+
+
+class CarrierZombie(Zombie):
+    family = "carrier_zombie"
+
+    def die(self, world, cause):
+        if self.dead:
+            return
+        closet = self.barricade
+        super().die(world, cause)
+        from mortui.creatures import registry
+        for _ in range(balance.CARRIER_BABIES):
+            baby = registry.spawn(world, "baby_zombie", self.x, self.y, origin=self.name,
+                                  barricade=closet, tier=(self.tier_hp, self.tier_dmg))
+            baby.dropped = True
+
+
 class PoisonZombie(Zombie):
     family = "poison_zombie"
 

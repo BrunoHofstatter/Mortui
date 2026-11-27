@@ -92,8 +92,9 @@ def describe(p, now: float) -> str:
     if not live:
         return "-"
     amount, src = slow_of(p, now)
-    parts = [f"slow {a * 100:.0f}% ({s}, {max(0.0, u - now):.1f} s)" + (" <- counts" if s == src else "")
-             for a, s, u in sorted(live, key=lambda t: (-t[0], t[1]))]
+    parts = [f"slow {a * 100:.0f}% ({s}, {duration})" + (" <- counts" if s == src else "")
+             for a, s, u in sorted(live, key=lambda t: (-t[0], t[1]))
+             for duration in ["attached" if u == math.inf else f"{max(0.0, u - now):.1f} s"]]
     return " · ".join(parts)
 
 

@@ -171,6 +171,11 @@ class HazardLook:
         if blits:
             target.fblits(blits)
         self._draw_creature_slows(target, cam, now, px, w, h)
+        for hound in world.latched_hounds.values():
+            if now - hound.last_drain <= balance.HOUND_DRAIN_FLASH:
+                pygame.draw.line(target, balance.HOUND_DRAIN_COLOR,
+                                 (world.player.x * px - cam.x, world.player.y * px - cam.y),
+                                 (hound.x * px - cam.x, hound.y * px - cam.y))
         self._draw_poison_zombies(target, cam, now, px, w, h)
         for hx, hy in held:
             g = self.held_glow

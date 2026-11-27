@@ -284,6 +284,16 @@ class CreatureRig:
         if back is not None:                         # Bomb Skeletons: the bomb on their back (slice 14)
             look, (bl, bw_), _off = back
             base["back"] = self.assets.image(look, (max(1, round(bl * px)), max(1, round(bw_ * px))))
+            if self.key == "carrier_zombie":
+                baby = balance.CREATURE_RIGS["baby_zombie"]
+                bundle = pygame.Surface((round(bl * px), round(bw_ * px)), pygame.SRCALPHA)
+                for part, size, center in (("arm", baby["arm"], (0.64, 0.15)),
+                                           ("arm", baby["arm"], (0.64, 0.85)),
+                                           ("body", baby["body"], (0.35, 0.5)),
+                                           ("head", (baby["head"], baby["head"]), (0.65, 0.5))):
+                    img = self.assets.image(f"baby_zombie_{part}", tuple(round(n * px) for n in size))
+                    bundle.blit(img, img.get_rect(center=(round(center[0] * bl * px), round(center[1] * bw_ * px))))
+                base["back"] = bundle
         self.step = balance.RIG_ANGLE_STEP
         self.n_angles = 360 // self.step
         self.cache: dict[tuple, pygame.Surface] = {}
@@ -354,6 +364,8 @@ class CreatureRig:
             k = math.sin(math.pi * min(1.0, t / balance.ATTACK_STRIKE_TIME))
             right[0] += spec["strike_reach"] * k
             left[0] += spec["strike_reach"] * k
+        if self.key == "hound" and state == "latched" and now - c.last_drain < balance.HOUND_DRAIN_FLASH:
+            sway = spec["sway"] * math.sin((now - c.last_drain) * math.tau / balance.HOUND_DRAIN_FLASH)
         lean = 0.0
         if state == "knocked":                          # preview: a full push from its left side
             kbx, kby = -math.sin(c.facing), math.cos(c.facing)
@@ -412,8 +424,15 @@ class CreatureRig:
                 arm_r_angle = math.degrees(ang)
         img = self._img("body", pose["body"], white)
         out.append((img, _topleft(img, to_screen(c.x, c.y))))
-        if "back" in spec:
-            off = _rot((-spec["back"][2], 0.0), body)
+        if self.key == "hound":
+            for side, name in ((1, "arm_r"), (-1, "arm_l")):
+                rear = _rot((-sx - pose["hands"][name][0] + spec["hands"][0], side * sy), body)
+                leg = self._img(name, pose["body"] + 180, white)
+                out.insert(0, (leg, _topleft(leg, to_screen(c.x + rear[0], c.y + rear[1]))))
+        if "back" in spec and not (self.key == "carrier_zombie" and c.dead):
+            wiggle = (spec["arm_bob"] * math.sin(c.state_time * math.tau / spec["stride"])
+                      if self.key == "carrier_zombie" else 0.0)
+            off = _rot((-spec["back"][2], wiggle), body)
             img = self._img("back", pose["body"], white or pose.get("back_white", False))
             out.append((img, _topleft(img, to_screen(c.x + off[0], c.y + off[1]))))
         head = _rot((spec["head_forward"], 0.0), body)

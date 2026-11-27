@@ -292,7 +292,7 @@ def block_by_creatures(world, p: Player) -> None:
         return
     reach = p.hitbox + world.max_creature_radius
     others = [(c.x, c.y, c.hitbox) for c in spatial.query(p.x, p.y, reach)
-              if not c.dead and c.family != "dummy"]
+              if not c.dead and c.family != "dummy" and c.state != "latched"]
     if others:
         x, y = physics.push_from_circles(p.x, p.y, p.hitbox, others)
         if (x, y) != (p.x, p.y):

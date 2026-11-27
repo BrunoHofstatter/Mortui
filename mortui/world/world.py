@@ -52,6 +52,7 @@ from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy
                             pickups, power, rounds, sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
+from mortui.creatures.hound import assign_pounces
 from mortui.weapons import projectiles, uniques
 from mortui.world import flowfield, lights
 from mortui.world.mapstate import FLYER_WALKABLE, MapState
@@ -79,6 +80,7 @@ class World:
         self.trails: list = []                  # Rainbow trails on the floor (weapons/uniques.py, slice 27)
         self.unique_counts = uniques.new_counts()   # crits, glancing stuns, trails, boosts (checks)
         self.pickups: list = []                 # Max Ammo on the floor (systems/pickups.py)
+        self.latched_hounds = {}
         self.ai_on = True                       # `ai off`: creatures stand still
         self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
         self.flow.before_start = lambda: self.flow.grid.sync(self.map)
@@ -143,6 +145,8 @@ class World:
         status.update(self, dt)
         uniques.update(self, dt)                 # Rainbow trails: slow creatures, the speed boost (slice 27)
         player_sys.update(self, p, dt)
+        for hound in self.latched_hounds.values():
+            hound.follow(self)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
         sidepanel.update(self, p)              # out of range (+ margin) closes it, before E is read
@@ -173,6 +177,7 @@ class World:
         for c in self.creatures:                 # separation from ONE snapshot of positions (hash in sync)
             if not c.dead and c.family != "dummy":
                 c.separate(self)
+        assign_pounces(self)
         for c in list(self.creatures):
             c.update(self, dt)
         projectiles.update(self, dt)
