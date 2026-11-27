@@ -17,11 +17,13 @@ from __future__ import annotations
 import math
 
 import balance
+from mortui.weapons import uniques as _uniques
 
 MAX_LEVEL = 3
 
-# The unique effects that work (slice 21: Pistol and Knife). Slices 27-28 add the rest.
-BUILT_UNIQUES = frozenset({"double_barrel", "full_second", "light_feet", "stab"})
+# The unique effects that work (slice 21: Pistol and Knife; slice 27: Shotgun, Sniper, Rifle, Rainbow, weapons/uniques.py).
+# Slice 28 adds the rest.
+BUILT_UNIQUES = frozenset({"double_barrel", "full_second", "light_feet", "stab"}) | _uniques.BUILT
 
 
 def rows(key: str) -> tuple:

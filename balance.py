@@ -1028,6 +1028,25 @@ KNIFE_STAB_LENGTH = 1.8                 # tiles from the player's center
 KNIFE_STAB_THRUST = 0.45                # tiles the knife hand pushes forward during a stab (rig)
 COLOR_KNIFE_STAB = (0xF4, 0xEC, 0xE0)
 FONT_SIZE_GOLDEN_POPUP = 22
+# Slice 27 (doc 12 B7): the Sniper crit (a bigger white-gold spark + "CRIT" pop-up) and the Rainbow trails (slow =
+# frost-white shimmer, speed = rainbow shimmer on the floor: edge lines under the creatures, sparkles after the lighting).
+CRIT_FLASH_TIME = 0.3                   # s the white-gold spark lasts
+CRIT_FLASH_RADIUS = 1.1                 # tiles
+COLOR_CRIT_FLASH = (0xFF, 0xEC, 0xA0)
+CRIT_POPUP_TIME = 0.8                   # s the "CRIT" pop-up rises and fades
+CRIT_POPUP_RISE = 0.9                   # tiles it rises
+FONT_SIZE_CRIT_POPUP = 18
+COLOR_CRIT_POPUP = (0xFF, 0xF0, 0xB0)
+TRAIL_SPARKLE_SPACING = 0.45            # tiles between two sparkles along a trail
+TRAIL_SPARKLE_PX = 3                    # px: the biggest sparkle's radius
+TRAIL_SPARKLE_SPEED = 0.7               # sparkle cycles / s
+TRAIL_FADE_TIME = 0.6                   # s: a trail shrinks away over its last part
+TRAIL_EDGE_ALPHA = 90                   # 0..255 the strip's soft fill
+COLOR_TRAIL_SLOW = (0xE8, 0xF4, 0xFF)   # frost-white
+COLOR_TRAIL_SLOW_EDGE = (0x9C, 0xB8, 0xD0)
+TRAIL_SPEED_COLORS = ((0xF0, 0x46, 0x46), (0xF5, 0xA0, 0x3C), (0xF0, 0xE0, 0x46), (0x4C, 0xD8, 0x5A),
+                      (0x4C, 0x82, 0xF5), (0xA0, 0x5A, 0xF0))   # the speed trail's rainbow, cycling along it
+TRAIL_LOOK_MAX = 12                     # trails drawn at most (the newest)
 # Slowed creatures (Slow Bullets): frost-white wisps at their feet, like the player's (COLOR_SLOW_WISP).
 CREATURE_SLOW_WISPS = 4
 SIGNAL_FLASH_HZ = 8.0                   # banner flashes per second during the rule-switch grace
@@ -1358,6 +1377,22 @@ KNIFE_SPEED_BONUS = (0.15, 0.07)    # Knife U2 "light feet": + walk, + sprint wh
 KNIFE_STAB_MULT = 4.0           # Knife U3 stab: x knife damage, one creature, no knockback
 KNIFE_STAB_COOLDOWN = 12.0      # s (separate from the swing)
 KNIFE_BLEED_DPS = 30            # the stab's bleed: damage / s until the creature dies (ticks every DOT_TICK)
+# Slice 27 (doc 05 §6.3-§6.5): the unique upgrades of the Shotgun, Sniper, Rifle and Rainbow Rifle.
+SHOTGUN_STUN_MAX_PELLETS = 2    # Shotgun U3 glancing stun: a creature surviving 1..this many landed pellets of a blast
+SHOTGUN_STUN_TIME = 0.6         # s stunned
+SNIPER_CRIT_ZONE = 0.35         # Sniper U3: the ray passes within this x the creature's radius of its center = crit
+SNIPER_CRIT_MULT = 2.0          # crit damage multiplier (coins still follow the HP removed)
+RIFLE_LONE_BONUS = 0.45         # Rifle U3 lone target: + damage with no other creature near the target
+RIFLE_LONE_PER_NEIGHBOR = 0.15  # - this per other creature near it (3+ = no bonus)
+RIFLE_LONE_RADIUS = 3.0         # tiles, target center to the other creature's center
+RAINBOW_TRAIL_EVERY = 4         # Rainbow U2: every 4th burst of the gun lays a slow trail (bursts 4, 8, 12...)
+RAINBOW_SPEED_TRAIL_OFFSET = 2  # Rainbow U3: the speed trail comes this many bursts after a slow one (2, 6, 10...)
+RAINBOW_TRAIL_WIDTH = 1.0       # tiles (the strip along the burst's first bullet)
+RAINBOW_TRAIL_TIME = 3.0        # s a trail lasts
+RAINBOW_SLOW = 0.30             # slow trail: 30% of the creature's speed removed (strongest slow counts)
+RAINBOW_SLOW_LINGER = 0.25      # s the slow stays after the creature leaves the trail
+RAINBOW_SPEED_BONUS = (0.25, 0.20)  # speed trail: + walk, + sprint while the boost runs
+RAINBOW_SPEED_TIME = 2.0        # s the boost runs, restarted by touching a speed trail again
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
                "magazine": 13, "reserve": 290, "reload_time": None, "range": None, "pierce": 0,
@@ -1371,21 +1406,21 @@ WEAPONS = {
                 "knockback": 0.15, "pellets": 8, "spread_angle": 30,
                 "upgrades": (
                     {"damage": 27, "total": 60},
-                    {"damage": 34, "magazine": 8, "unique": "more_pellets"},
+                    {"damage": 34, "magazine": 8, "unique": "more_pellets", "pellets": 10},
                     {"damage": 40, "total": 72, "unique": "glancing_stun"})},
     "sniper": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 150, "fire_interval": 1.10,
                "magazine": 5, "reserve": 35, "reload_time": None, "range": None, "pierce": 1,
                "knockback": 0.0,
                "upgrades": (
                    {"damage": 201, "total": 50},
-                   {"damage": 251, "magazine": 7, "unique": "pierce_more"},
+                   {"damage": 251, "magazine": 7, "unique": "pierce_more", "pierce": 3},
                    {"damage": 300, "total": 60, "unique": "headshot"})},
     "rifle": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 20, "fire_interval": 0.15,
               "magazine": 30, "reserve": 220, "reload_time": None, "range": None, "pierce": 0,
               "knockback": 0.0,
               "upgrades": (
                   {"damage": 27, "total": 350},
-                  {"damage": 34, "magazine": 40, "unique": "faster_fire"},
+                  {"damage": 34, "magazine": 40, "unique": "faster_fire", "fire_interval": 0.12},   # doc x0.8
                   {"damage": 40, "total": 450, "unique": "lone_target"})},
     "rainbow": {"type": "gun", "fire_mode": "auto", "shot": "hitscan", "damage": 17, "fire_interval": 0.45,
                 "magazine": 60, "reserve": 300, "reload_time": 1.5, "range": None, "pierce": 0,
@@ -2693,6 +2728,31 @@ def load_checks():
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
     for name in ("UPGRADE_SPARKS", "STUN_STARS"):
         need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
+    # Slice 27: the Shotgun / Sniper / Rifle / Rainbow uniques (doc 05 §6.3-§6.5) and their looks.
+    for name in ("SHOTGUN_STUN_TIME", "SNIPER_CRIT_MULT", "RIFLE_LONE_RADIUS", "RAINBOW_TRAIL_WIDTH",
+                 "RAINBOW_TRAIL_TIME", "RAINBOW_SLOW_LINGER", "RAINBOW_SPEED_TIME", "CRIT_FLASH_TIME",
+                 "CRIT_FLASH_RADIUS", "CRIT_POPUP_TIME", "CRIT_POPUP_RISE", "TRAIL_SPARKLE_SPACING",
+                 "TRAIL_SPARKLE_SPEED", "TRAIL_FADE_TIME"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("SHOTGUN_STUN_MAX_PELLETS", "RAINBOW_TRAIL_EVERY", "FONT_SIZE_CRIT_POPUP", "TRAIL_SPARKLE_PX",
+                 "TRAIL_LOOK_MAX"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_num(SNIPER_CRIT_ZONE) and 0 < SNIPER_CRIT_ZONE <= 1, "SNIPER_CRIT_ZONE must be a fraction of the radius, "
+                                                                  "0 < zone <= 1")
+    need(is_num(RIFLE_LONE_BONUS) and is_num(RIFLE_LONE_PER_NEIGHBOR) and RIFLE_LONE_BONUS >= 0
+         and RIFLE_LONE_PER_NEIGHBOR > 0, "RIFLE_LONE_BONUS must be >= 0 and RIFLE_LONE_PER_NEIGHBOR > 0")
+    need(is_num(RAINBOW_SLOW) and 0 < RAINBOW_SLOW < 1, "RAINBOW_SLOW must be between 0 and 1")
+    need(is_int(RAINBOW_SPEED_TRAIL_OFFSET) and is_int(RAINBOW_TRAIL_EVERY)
+         and 0 < RAINBOW_SPEED_TRAIL_OFFSET < RAINBOW_TRAIL_EVERY,
+         "RAINBOW_SPEED_TRAIL_OFFSET must be a whole number between 0 and RAINBOW_TRAIL_EVERY (the trails never share "
+         "a burst)")
+    need(isinstance(RAINBOW_SPEED_BONUS, tuple) and len(RAINBOW_SPEED_BONUS) == 2
+         and all(is_num(c) and c >= 0 for c in RAINBOW_SPEED_BONUS), "RAINBOW_SPEED_BONUS must be 2 numbers >= 0")
+    need(is_int(TRAIL_EDGE_ALPHA) and 0 <= TRAIL_EDGE_ALPHA <= 255, "TRAIL_EDGE_ALPHA must be 0..255")
+    for name in ("COLOR_CRIT_FLASH", "COLOR_CRIT_POPUP", "COLOR_TRAIL_SLOW", "COLOR_TRAIL_SLOW_EDGE"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    need(isinstance(TRAIL_SPEED_COLORS, tuple) and TRAIL_SPEED_COLORS and all(is_rgb(c) for c in TRAIL_SPEED_COLORS),
+         "TRAIL_SPEED_COLORS must be (r, g, b) tuples")
     for name in ("COLOR_UPGRADE_GAUGE", "COLOR_UPGRADE_SPARK", "COLOR_UPGRADE_BOUGHT", "COLOR_UPGRADE_CHECK",
                  "COLOR_UPGRADE_NEXT", "COLOR_UPGRADE_LOCKED", "COLOR_UPGRADE_MAX", "COLOR_HUD_UPGRADE_PIP",
                  "COLOR_HUD_UPGRADE_PIP_EMPTY", "COLOR_HUD_STAB_BAR", "COLOR_STUN_STAR", "COLOR_BLEED", "COLOR_KNIFE_STAB"):
@@ -2880,7 +2940,7 @@ def check_enemies(table):
 
 
 UPGRADE_FIELDS = {"damage", "total", "magazine", "heat_shots", "knockback", "battery", "unique", "double",
-                  "speed_bonus", "stab"}
+                  "speed_bonus", "stab", "pellets", "pierce", "fire_interval"}     # the last 3: slice 27 U2 rows
 
 
 def check_upgrades(key, w):
@@ -2919,6 +2979,13 @@ def check_upgrades(key, w):
             errors.append(f"{at}: heat_shots must be a whole number >= 1")
         if "battery" in u and not (isinstance(u["battery"], int) and u["battery"] >= 1):
             errors.append(f"{at}: battery must be a whole number of kJ >= 1")
+        if "pellets" in u and not (isinstance(u["pellets"], int) and u["pellets"] > w.get("pellets", 1)):
+            errors.append(f"{at}: pellets must be a whole number above the base row's")
+        if "pierce" in u and not (isinstance(u["pierce"], (int, float)) and u["pierce"] > w.get("pierce", 0)):
+            errors.append(f"{at}: pierce must be above the base row's")
+        if "fire_interval" in u and not (isinstance(u["fire_interval"], (int, float))
+                                         and 0 < u["fire_interval"] < w.get("fire_interval", 0)):
+            errors.append(f"{at}: fire_interval must be > 0 and faster than the base row's")
     return errors
 
 

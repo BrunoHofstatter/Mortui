@@ -73,6 +73,8 @@ class Player:
         self.tour: dict | None = None           # `tour`: teleport through rooms (perf_fullmap)
         self.slows: dict[str, tuple[float, float]] = {}     # source -> (amount, until): systems/status.py
         self.on_web = False                     # standing on a cobweb this step (slice 13)
+        self.speed_trail_until = -1.0           # Rainbow U3 speed trail boost runs until this game time (slice 27)
+        self.speed_trail_on = False             # ... and runs this step (weapons/uniques.update)
         self.perks: list[str] = []              # owned perks in bought order (systems/perks.py, slice 20)
         self.drink: tuple[str, float] | None = None   # (perk, game time): the tonic drink animation (look only)
 
@@ -145,9 +147,10 @@ def approach(vx: float, vy: float, tx: float, ty: float, max_delta: float) -> tu
 
 def speed_multipliers(p: Player) -> dict:
     """Walk / sprint multipliers with every bonus, capped (doc 05 §2). Each bonus is (source, walk, sprint): the
-    Speed perk (slice 20); Knife U2 / Laser U3 / the Rainbow trail join with their upgrades."""
+    Speed perk (slice 20); Knife U2 (slice 21), the Rainbow speed trail (slice 27); Laser U3 joins with its upgrade."""
     from mortui.weapons import base as weapons            # lazy: weapons imports systems that import this
-    return combine_speed(perks.speed_bonuses(p) + weapons.speed_bonuses(p))
+    from mortui.weapons import uniques
+    return combine_speed(perks.speed_bonuses(p) + weapons.speed_bonuses(p) + uniques.speed_bonuses(p))
 
 
 def combine_speed(bonuses: list[tuple[str, float, float]]) -> dict:

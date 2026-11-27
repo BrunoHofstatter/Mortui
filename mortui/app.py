@@ -87,7 +87,7 @@ def build_registry() -> Registry:
     from mortui.ui.menus import chest as chest_menu
     from mortui.world import visibility
     from mortui.weapons import base as weapons
-    from mortui.weapons import projectiles
+    from mortui.weapons import projectiles, uniques
     reg = Registry()
     clock_mod.register_commands(reg)
     rng_mod.register_commands(reg)
@@ -105,6 +105,7 @@ def build_registry() -> Registry:
     player.register_commands(reg)
     economy.register_commands(reg)
     weapons.register_commands(reg)
+    uniques.register_commands(reg)
     dummy.register_commands(reg)
     creatures.register_commands(reg)
     doors.register_commands(reg)

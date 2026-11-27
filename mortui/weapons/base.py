@@ -36,6 +36,11 @@ weapon's EFFECTIVE stats (`wstats`), so damage, magazine, reserve, heat shots, k
 - Knife U3 stab: right click (`press_alt`, click buffer too) while holding the knife: KNIFE_STAB_MULT x knife damage to
   the nearest creature in the swing's arc and reach, no knockback, its own KNIFE_STAB_COOLDOWN (hit or miss); the
   creature then bleeds KNIFE_BLEED_DPS until it dies (systems/status.py; never bosses).
+Slice 27 (weapons/uniques.py): Shotgun U2 10 pellets / Sniper U2 pierce 3 / Rifle U2 fire_interval are data in the U2 row.
+- Shotgun U3: after each blast the creatures 1-2 of whose pellets landed and that live are stunned (`uniques.glancing`).
+- Sniper U3 headshot, Rifle U3 lone target: per hit, in hitscan.apply.
+- Rainbow U2 / U3: every burst is counted (`Gun.bursts`); a trail burst lays its trail along its FIRST bullet's ray.
+`Loadout.last` keeps the last shot's numbers (pellets, hits, the unique multiplier) for the checks.
 """
 
 from __future__ import annotations
@@ -45,7 +50,7 @@ import math
 import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
 from mortui.systems import perks, sidepanel
-from mortui.weapons import hitscan, laser, melee as melee_mod, upgrades
+from mortui.weapons import hitscan, laser, melee as melee_mod, uniques, upgrades
 
 MELEE = "melee"                 # `held` value while the melee weapon is out
 
@@ -96,6 +101,9 @@ class Gun:
         self.burst_next = 0.0                   # game time the next one is due
         self.burst_gap = 0.0                    # s between its bullets (burst_interval, or the Pistol pair's gap)
         self.burst_mult = 1.0                   # damage share of the queued bullets (the Pistol pair's 2nd: 0.5 / 1)
+        self.bursts = 0                         # bursts fired (Rainbow U2 / U3: every 4th lays a trail)
+        self.trail_next: str | None = None      # the running burst's first bullet lays this trail ("slow" / "speed")
+        self.crits = 0                          # Sniper U3 headshots landed
 
     @property
     def reloading(self) -> bool:
@@ -117,6 +125,10 @@ class Gun:
             info["reload left"] = round(self.reload_end - now, 3)
         if self.burst_left:
             info["burst left"] = self.burst_left
+        if s.get("burst"):
+            info["bursts"] = self.bursts
+        if self.crits:
+            info["crits"] = self.crits
         return info
 
 
@@ -176,6 +188,7 @@ class Loadout:
         self.infammo = False
         self.shot_id = 0                         # shots and swings, numbered (lane, `shots` overlay)
         self.dry_logged = False                  # one "click, empty" per press
+        self.last: dict = {}                     # the last shot: pellets, hits, unique multiplier (checks, slice 27)
 
     def held_weapon(self) -> Gun | MeleeWeapon | None:
         if self.held == MELEE:
@@ -544,6 +557,8 @@ def _fire(world, p, gun: Gun, anchor: float) -> None:
         gun.burst_left = s["burst"] - 1
         gun.burst_next = anchor + s["burst_interval"]
         gun.burst_gap, gun.burst_mult = s["burst_interval"], 1.0
+        gun.bursts += 1
+        gun.trail_next = uniques.trail_kind(gun.bursts, s)      # Rainbow U2 / U3: this burst lays a trail
     elif s.get("double") and (gun.mag >= 2 or p.weapons.infammo):
         gun.burst_left = 1
         gun.burst_next = anchor + balance.PISTOL_DOUBLE_GAP
@@ -611,12 +626,17 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0) -> None:
         # Pellets one at a time, left to right: each traced against the creatures still alive (pass-through).
         pellets = []
         hits = 0
+        landed = []
         for a in hitscan.pellet_angles(p.facing, s):
             r = _trace(world, p, a, rng, s["pierce"])
             hitscan.apply(world, p, gun.key, r, sid, blast=True, stats=s)   # pushes along the aim
             hits += len(r["landed"])
+            landed += r["landed"]
             ex, ey = r["end"]
             pellets.append((ex, ey, r["stop"], a))
+        lo.last = {"pellets": len(pellets), "hits": hits, "mult": 1.0}
+        if uniques.has(s, uniques.GLANCING_STUN):
+            _glancing_stun(world, landed)
         mid = pellets[len(pellets) // 2]
         on = sum(1 for pl in pellets if pl[2] == "creature")
         _emit(world, f"{gun.key} shot #{sid}: {len(pellets)} pellets, {on} on creatures, {hits} hit(s), "
@@ -633,9 +653,40 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0) -> None:
               y0=p.y, x1=ex, y1=ey, angle=p.facing, stop=result["stop"], ammo=used, hits=len(result["hits"]),
               n=gun.shots, level=gun.level, share=mult, **extra)
         hitscan.apply(world, p, gun.key, result, sid, stats=s)
+        got = result["landed"]
+        gun.crits += sum(1 for h in got if h.get("crit"))
+        lo.last = {"pellets": 1, "hits": len(got), "mult": got[0]["mult"] if got else 1.0}
+        if gun.trail_next is not None:           # the trail burst's first bullet: its ray is the trail
+            uniques.lay(world, gun.trail_next, p.x, p.y, ex, ey, f"{gun.key} burst {gun.bursts}")
+            gun.trail_next = None
     if overheat:
         _emit(world, f"{gun.key} OVERHEAT: locked {s['overheat_lock']:g} s", what="overheat", weapon=gun.key,
               lock=s["overheat_lock"])
+
+
+def _glancing_stun(world, landed: list[dict]) -> None:
+    """Shotgun U3: the creatures that took 1-2 landed pellets of this blast and live are stunned (doc 05 §6.3)."""
+    from mortui.systems import status
+    if not landed:
+        return
+    by_id = {c.id: c for c in world.creatures}
+    for cid, n in uniques.glancing(landed).items():
+        c = by_id.get(cid)
+        if c is not None and not c.dead and status.stun(world, c, balance.SHOTGUN_STUN_TIME,
+                                                        f"shotgun glancing stun, {n} pellet{'s' if n > 1 else ''}"):
+            world.unique_counts["stuns"] += 1
+
+
+def unique_line(world, p, gun: Gun) -> str:
+    """The unique-effect line of a gun for the panel / `uniques` ("" without one)."""
+    s = wstats(gun)
+    aimed, n = None, None
+    if uniques.has(s, uniques.LONE_TARGET):
+        r = _trace(world, p, p.facing, _shot_range(world, s), 0)
+        if r["hits"]:
+            aimed = r["hits"][0][1]
+            n = uniques.lone_count(world, aimed)
+    return uniques.gun_line(gun, s, aimed, n)
 
 
 def _swing(world, p, m: MeleeWeapon, anchor: float) -> None:
@@ -791,6 +842,9 @@ def describe(world, p) -> list[str]:
         fire_in = gun.next_fire - now
         parts.append(f"fire in {fire_in:.2f} s" if fire_in > 0 else "ready")
         rows.append("  ·  ".join(parts))
+        line = unique_line(world, p, gun)
+        if line:
+            rows.append(f"    {line}")
     m = lo.melee
     mark = ">" if lo.held == MELEE else " "
     cd = m.next_swing - now

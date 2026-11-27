@@ -84,6 +84,7 @@ class CreatureHit:
     blast: bool = False                         # Shotgun pellets: a shield breaking on one absorbs the whole blast
     pays: bool = True                           # False: an enemy's blast (doc 11 §1: only the player's damage pays)
     dot: bool = False                           # a damage-over-time tick (slice 21): Slow Bullets doesn't apply
+    note: str = ""                              # added to the log line (slice 27: "CRIT x2", "lone target +45%")
 
 
 @dataclass
@@ -150,7 +151,8 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     hp_text = f"{_hp(before)}->{_hp(creature.hp)}"
     text = (f"{hit.source} -> {name}: {hit.damage:g} dmg, hp {hp_text}, coins +{coins:g} (x{creature.coin_mult:g})"
             + (", overkill" if killed and removed < hit.damage else "")
-            + (f", {_hp(hit.damage - damage)} stopped by the HP lock" if damage < hit.damage else ""))
+            + (f", {_hp(hit.damage - damage)} stopped by the HP lock" if damage < hit.damage else "")
+            + (f" ({hit.note})" if hit.note else ""))
     dx, dy = hit.direction if hit.direction is not None else (0.0, 0.0)
     world.emit("hit", text, target=creature.id, weapon=hit.source, damage=hit.damage, removed=removed,
                coins=coins, killed=killed, shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y,

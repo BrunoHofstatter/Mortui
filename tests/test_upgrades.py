@@ -125,7 +125,7 @@ def test_upgraded_pistol_keeps_four_hits_per_zombie_on_easy():
 
 def test_unbuilt_unique_shows_general_only_text():
     from mortui.data import texts
-    name, desc, general = machines.text_for("rifle", 2)
+    name, desc, general = machines.text_for("ray_gun", 2)                 # slice 28 (rifle is built since 27)
     assert general and desc == texts.UPGRADE_GENERAL_ONLY["gun"][1] == "Hits harder, bigger magazine."
     assert name == "Upgrade II"
     name, desc, general = machines.text_for("pistol", 2)

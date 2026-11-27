@@ -12,6 +12,8 @@ A shot is a ray from the player's CENTER along the aim, up to the gun's range (G
 - creatures still inside a barricade are never candidates for guns (combat.can_hit).
 Every hit goes through combat.hit_creature. The shot event carries the ray and its hits for the tracer,
 the `shots` overlay and the firing lane.
+Slice 27: `apply` asks weapons/uniques.hit_mult for each hit of a gun with a per-hit unique (Sniper U3 headshot, Rifle U3
+lone target): the damage multiplier, a note for the hit's log line, and whether it is a crit ("weapon" crit event).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ import math
 
 import balance
 from mortui.systems import combat
+from mortui.weapons import uniques
 from mortui.world.physics import ray_tiles  # noqa: F401 - the grid walk lives in physics (creatures use it too)
 
 
@@ -55,7 +58,8 @@ def trace(blocked, creatures, x0: float, y0: float, angle: float, max_range: flo
         length, stop = hits[-1][0], "creature"
     else:
         length, stop = wall, ("range" if wall >= max_range else "wall")
-    return {"end": (x0 + dx * length, y0 + dy * length), "length": length, "stop": stop, "hits": hits}
+    return {"end": (x0 + dx * length, y0 + dy * length), "length": length, "stop": stop, "hits": hits,
+            "origin": (x0, y0), "angle": angle}
 
 
 def gun_range(stats: dict) -> float:
@@ -78,12 +82,21 @@ def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False, s
     if stats is None:
         stats = balance.WEAPONS[key]
     direction = (math.cos(p.facing), math.sin(p.facing))
+    per_hit = uniques.has(stats, uniques.HEADSHOT) or uniques.has(stats, uniques.LONE_TARGET)
+    x0, y0 = result.get("origin", (p.x, p.y))
+    angle = result.get("angle", p.facing)
     landed = []
     for t, c in result["hits"]:
-        hit = combat.CreatureHit(stats["damage"], key, knockback=stats["knockback"], direction=direction, shot=shot_id,
-                                 blast=blast)
+        mult, note, crit = uniques.hit_mult(world, stats, c, x0, y0, angle) if per_hit else (1.0, "", False)
+        hit = combat.CreatureHit(stats["damage"] * mult, key, knockback=stats["knockback"], direction=direction,
+                                 shot=shot_id, blast=blast, note=note)
         res = combat.hit_creature(world, c, hit)
         if res is not None:
-            landed.append({"target": c.id, "t": round(t, 3), "killed": res.killed})
+            landed.append({"target": c.id, "t": round(t, 3), "killed": res.killed, "absorbed": res.absorbed,
+                           "crit": crit and not res.absorbed, "mult": mult})
+            if crit and not res.absorbed:
+                world.unique_counts["crits"] += 1
+                world.emit("weapon", f"{key} CRIT on {c.name}: x{balance.SNIPER_CRIT_MULT:g} ({res.damage:g} dmg)",
+                           what="crit", weapon=key, target=c.id, x=c.x, y=c.y, shot=shot_id, r=c.hitbox)
     result["landed"] = landed
     return landed

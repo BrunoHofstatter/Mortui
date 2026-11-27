@@ -35,6 +35,8 @@ the player is out of range. Later slices add machines...
 Slice 22: the Round 10 boss fight (systems/boss.py, `boss`): gates, lock-in, the Spider Queen (bosses/queen.py), her
 brood eggs and phases, stepped after the creatures (before the director, so a phase's wave starts the same step). The
 BIG-BODY field (`flow_big`, world/flowfield.BigBody) exists only while she lives and shares the per-frame budget.
+Slice 27: the Rainbow trails (weapons/uniques.py, `trails`), stepped right after the statuses (before the player moves:
+the speed trail boost counts this step, creatures on a slow trail are slowed before they walk); `unique_counts`.
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy
                             pickups, power, rounds, sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
-from mortui.weapons import projectiles
+from mortui.weapons import projectiles, uniques
 from mortui.world import flowfield, lights
 from mortui.world.mapstate import FLYER_WALKABLE, MapState
 from mortui.world.spatial import SpatialHash
@@ -73,6 +75,8 @@ class World:
         self.projectiles: list = []             # enemy shots in the air (weapons/projectiles.py)
         self.webs: list = []                    # cobweb patches (systems/status.py), oldest first
         self.dots: dict = {}                    # damage over time on creatures: id -> status.Dots (slice 21)
+        self.trails: list = []                  # Rainbow trails on the floor (weapons/uniques.py, slice 27)
+        self.unique_counts = uniques.new_counts()   # crits, glancing stuns, trails, boosts (checks)
         self.pickups: list = []                 # Max Ammo on the floor (systems/pickups.py)
         self.ai_on = True                       # `ai off`: creatures stand still
         self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
@@ -136,6 +140,7 @@ class World:
             return
         self.spatial.rebuild([c for c in self.creatures if not c.dead])
         status.update(self, dt)
+        uniques.update(self, dt)                 # Rainbow trails: slow creatures, the speed boost (slice 27)
         player_sys.update(self, p, dt)
         weapons.set_trigger(p, p.intent.fire)
         weapons.update(self, p, dt)
@@ -211,7 +216,7 @@ class World:
         return {"seed": self.seed, "difficulty": self.difficulty, "scenario": self.scenario,
                 "map revision": self.map.revision, "creatures": len(self.creatures),
                 "enemy shots": len(self.projectiles), "webs": len(self.webs), "pickups": len(self.pickups),
-                "dots": len(self.dots),
+                "dots": len(self.dots), "trails": len(self.trails),
                 "chest": f"#{self.chest.active} {self.chest.phase} uses {self.chest.uses}",
                 "power": f"{'on' if self.power.on else 'off'} · switch #{self.power.switch} · {self.power.phase}",
                 "clue": f"{self.clue.clue_id or '-'} · {self.clue.branch or '-'} · "
