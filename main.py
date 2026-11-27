@@ -4,6 +4,7 @@
     py main.py --test                   test mode: sandbox, console (~ / F1), dev keys, panels, log file
     py main.py --test --scenario <id>   load that scenario (dev/scenarios.py)
     py main.py --seed 7 --difficulty hard
+    py main.py --presentation           the presentation's part list (rehearsing; add --test for the dev tools)
     Automation (doc 13 §11; implies --test, fixed 1/60 s steps):
     py main.py --test --scenario <id> --run 2 --shots 1,2 --quit --hidden
     py main.py --test --smoke --hidden  every scenario for a few seconds, pass / fail list
@@ -59,6 +60,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--quit", action="store_true", help="automation: quit after --run (exit code 0 / 1)")
     p.add_argument("--smoke", action="store_true", help="automation: every scenario for a few seconds")
     p.add_argument("--cmd", default="", metavar="LINE", help="automation: a command line run after loading")
+    p.add_argument("--presentation", action="store_true", help="open the presentation's part list (slice 25)")
     args = p.parse_args(argv)
     if args.run is not None and args.run < 0:
         p.error("--run must be 0 or more seconds")
@@ -117,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.automation:
             auto = AutoOptions(run=args.run or 0.0, shots=shot_times, quit=args.quit, smoke=args.smoke,
                                cmd=args.cmd)
-        app = App(test_mode=args.test, seed=args.seed, scenario=args.scenario, difficulty=args.difficulty, auto=auto)
+        app = App(test_mode=args.test, seed=args.seed, scenario=args.scenario, difficulty=args.difficulty, auto=auto,
+                  presentation=args.presentation)
         return app.run()
     except Exception:  # noqa: BLE001 - last line of defense, the exe has no console
         import pygame

@@ -28,7 +28,8 @@ import balance
 
 KINDS = ("hit", "hurt", "kill", "coins", "buy", "spawn", "round", "rng", "cmd", "error", "dev", "player", "weapon",
          "creature", "map", "barricade", "refusal", "plan", "announce", "explosion", "boss_slam", "power",
-         "projectile", "pickup", "status", "chest", "boss", "clue", "perk", "panel", "machine", "gamble")
+         "projectile", "pickup", "status", "chest", "boss", "clue", "perk", "panel", "machine", "gamble",
+         "present")
 
 
 @dataclass

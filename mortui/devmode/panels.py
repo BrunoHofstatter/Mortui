@@ -439,10 +439,16 @@ def _settings_panel(app) -> dict:
     return info
 
 
+def _presentation_panel(app):
+    """Slice 25: the presentation's state (part, slide, dev layer, save, problems)."""
+    pres = getattr(app, "presentation", None)
+    return pres.debug_info() if pres is not None else ["no presentation"]
+
+
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
           "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel,
           "chest": _chest_panel, "boss": _boss_panel, "machines": _machines_panel,
-          "settings": _settings_panel}
+          "settings": _settings_panel, "presentation": _presentation_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

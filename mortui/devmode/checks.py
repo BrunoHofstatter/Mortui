@@ -754,6 +754,29 @@ def check_scenarios(report: Report, registry, ctx, scenarios=None, keys=None) ->
     return scenarios
 
 
+def check_presentation(report: Report, registry, ctx, scenarios=None) -> None:
+    """dev/presentation.py (slice 25): parts and slides well formed, base scenarios exist, every slide's setup (with
+    ALWAYS) passes the same command check as a scenario's."""
+    from mortui.core import presentation as pres
+    from mortui.devmode.overlays import OVERLAYS
+    from mortui.scenes.presentation import read_file
+    if scenarios is None:
+        data, _problems = read_dev_file()
+        scenarios = sc_mod.parse_scenarios(data.get("SCENARIOS", {}))[0] if data is not None else {}
+    deck, problems = read_file(set(scenarios))
+    report.errors += [f"presentation: {p}" for p in problems]
+    bad = 0
+    for pi, si, slide in deck.all_slides():
+        sc = pres.slide_scenario(deck, pi, si, scenarios)
+        errors = sc_mod.check(sc, registry, ctx, OVERLAYS)
+        bad += bool(errors)
+        report.errors += [f"presentation slide {pi + 1}.{si + 1} ({slide.name}): {e}" for e in errors]
+    if not deck.parts and not problems:
+        report.warnings.append("presentation: dev/presentation.py has no parts")
+    report.ok.append(f"presentation: {len(deck.parts)} part(s), {deck.slide_count() - bad} of {deck.slide_count()} "
+                     f"slide(s) OK")
+
+
 def required_looks() -> list[str]:
     """Look keys the game draws that must have real art (PNG or SVG), not the labeled-shape fallback."""
     look = balance.PLAYER_LOOK
@@ -1110,6 +1133,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_power(report)
     check_rounds_report(report)
     check_scenarios(report, registry, ctx, scenarios=scenarios)
+    check_presentation(report, registry, ctx, scenarios=scenarios)
     return report
 
 

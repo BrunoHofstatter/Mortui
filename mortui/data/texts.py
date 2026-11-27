@@ -8,6 +8,7 @@ GAME_TITLE = "Mortui"
 
 # Main menu (doc 12 D1, slice 24). Slice 25 adds Presentation.
 MENU_PLAY = "Play"
+MENU_PRESENTATION = "Presentation"
 MENU_SETTINGS = "Settings"
 MENU_CONTROLS = "Controls"
 MENU_QUIT = "Quit"
@@ -15,6 +16,12 @@ MENU_BACK = "Back"
 MENU_PLAY_TITLE = "Choose difficulty"
 MENU_PLAY_EASY = "Easy"
 MENU_PLAY_HARD = "Hard"
+
+# Presentation (slice 25): the part list and a part's slide list (part and slide names come from dev/presentation.py)
+PRESENT_TITLE = "Presentation"
+PRESENT_EMPTY = "No parts in dev/presentation.py"
+PRESENT_PROBLEMS = "{n} problem(s) in dev/presentation.py: open the console (~) to read them"
+PRESENT_SLIDE_FAILED = "That slide didn't load: {error}"
 
 # Settings (doc 12 D4). Keyed like balance.SETTINGS.
 SETTINGS_TITLE = "Settings"

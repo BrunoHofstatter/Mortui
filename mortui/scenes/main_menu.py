@@ -16,7 +16,7 @@ import pygame
 import balance
 from mortui.core import loader, paths
 from mortui.core import scenarios as sc_mod
-from mortui.core.commands import CHOICE, Arg
+from mortui.core.commands import CHOICE, Arg, CommandError
 from mortui.mapdata import MapData
 from mortui.render.camera import Camera
 from mortui.render.renderer import Renderer
@@ -112,6 +112,12 @@ class MainMenuScene(Scene):
         action = self.menu.handle_event(event)
         if action in ("easy", "hard"):
             self.app.start_play(action)
+        elif action and action.startswith("slide:"):
+            pres = self.app.presentation
+            try:
+                pres.load_slide(pres.part, int(action[6:]), "menu")
+            except CommandError:
+                pass                                    # pres.last_error shows under the slide list
         elif action == "quit":
             self.app.running = False
         return True                                     # the menu owns the screen: nothing leaks anywhere
@@ -161,5 +167,6 @@ def register_commands(reg) -> None:
         return f"Main menu: {page} page."
 
     reg.add("menu", menu, args=[Arg("page", CHOICE, optional=True, choices=list(PAGES), what="menu page")],
-            help="open the main menu on a page (main / play / settings / controls); no page = which one shows",
+            help="open the main menu on a page (main / play / settings / controls / present / slides); no page = "
+                 "which one shows",
             example="menu settings")

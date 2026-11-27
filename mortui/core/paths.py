@@ -27,6 +27,7 @@ DEV_DIR = os.path.join(ROOT, "dev")
 LOG_DIR = os.path.join(DEV_DIR, "logs")
 SCREENS_DIR = os.path.join(DEV_DIR, "screens")
 SCENARIOS_FILE = os.path.join(DEV_DIR, "scenarios.py")
+PRESENTATION_FILE = os.path.join(DEV_DIR, "presentation.py")
 CONSOLE_HISTORY_FILE = os.path.join(DEV_DIR, "console_history.txt")
 SAVE_FILE = os.path.join(ROOT, "save.json")
 

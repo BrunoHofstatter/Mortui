@@ -369,6 +369,14 @@ CONTROLS_PANEL_WIDTH = 760              # px
 CONTROLS_ROW_H = 26                     # px per controls row
 CONTROLS_KEY_COL = 330                  # px: where the input column starts inside the panel
 FONT_SIZE_CONTROLS = 17
+# Presentation (slice 25): the part / slide lists (main-menu buttons in columns) and the slide's ◀ ▶ buttons.
+PRESENT_MENU_ROWS = 7                   # buttons per column before a new column starts (Back stays under them)
+PRESENT_MENU_COL_GAP = 18               # px between columns
+PRESENT_ARROW_SIZE = (44, 30)           # px: one ◀ / ▶ button
+PRESENT_ARROW_GAP = 8                   # px between the two
+PRESENT_ARROW_TOP = 10                  # px from the top of the screen (centered horizontally)
+PRESENT_ARROW_ALPHA = 150               # 0-255: the buttons' fill while not hovered (they stay out of the way)
+PRESENT_ARROW_GLYPH = 0.32              # the triangle's half-height as a share of the button height
 FPS_COUNTER_FONT_SIZE = 16              # the FPS counter setting (left of the minimap, top)
 FPS_COUNTER_GAP = 12                    # px left of the minimap
 FPS_SMOOTHING = 0.1                     # weight of the newest frame
@@ -2075,6 +2083,12 @@ def load_checks():
                  "SETTINGS_TOGGLE_W", "FONT_SIZE_SETTINGS", "CONTROLS_PANEL_WIDTH", "CONTROLS_ROW_H",
                  "CONTROLS_KEY_COL", "FONT_SIZE_CONTROLS", "FPS_COUNTER_FONT_SIZE", "FPS_COUNTER_GAP"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    for name in ("PRESENT_MENU_ROWS", "PRESENT_MENU_COL_GAP", "PRESENT_ARROW_GAP", "PRESENT_ARROW_TOP"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(isinstance(PRESENT_ARROW_SIZE, tuple) and len(PRESENT_ARROW_SIZE) == 2
+         and all(is_int(v) and v > 0 for v in PRESENT_ARROW_SIZE), "PRESENT_ARROW_SIZE must be (w, h) in px")
+    need(is_int(PRESENT_ARROW_ALPHA) and 0 <= PRESENT_ARROW_ALPHA <= 255, "PRESENT_ARROW_ALPHA must be 0-255")
+    need(is_num(PRESENT_ARROW_GLYPH) and 0 < PRESENT_ARROW_GLYPH < 0.5, "PRESENT_ARROW_GLYPH must be in (0, 0.5)")
     need(is_int(MENU_BG_SEED), "MENU_BG_SEED must be a whole number")
     need(is_int(MENU_BG_DARKEN) and 0 <= MENU_BG_DARKEN <= 255, "MENU_BG_DARKEN must be a whole number 0-255")
     need(is_num(MENU_BG_FADE_IN) and MENU_BG_FADE_IN >= 0, "MENU_BG_FADE_IN must be a number >= 0")

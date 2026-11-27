@@ -592,10 +592,13 @@ def register_commands(reg) -> None:
                                                  for r in sorted(world.map.data.rooms)))
         return lines
 
-    def power_on_cmd(ctx, room=None):
+    def power_on_cmd(ctx, room=None, instant=None):
         world = ctx.require_world()
-        power_on(world, _room(world, room), source="power on (dev)")
+        quick = instant == "on"
+        power_on(world, _room(world, room), wave=not quick, source="power on (dev)")
         ps = world.power
+        if quick:
+            return "Power on at once (no light wave, no message): a slide or scenario that starts powered."
         return (f"Power on: the lights flicker on from {world.map.data.room_name(ps.origin)} over "
                 f"{balance.POWER_ON_FLICKER_TIME:g} s.")
 
@@ -764,6 +767,7 @@ def register_commands(reg) -> None:
     reg.add("power", power_show, help="power state, the switch, the menu, offer, attempts, the task; room levels")
     reg.add("power on", power_on_cmd,
             args=[Arg("room", STR, optional=True, help="the room the wave starts from (default: the switch room)")],
+            options=[Arg("instant", ONOFF, help="on: lights on at once, no wave and no message (slides, setups)")],
             help="power on through the real power-on (lights from the switch, message, sound)", example="power on")
     reg.add("power off", power_off_cmd, help="test only: lights off, the switch works again (doc 13 §13.8)")
     reg.add("power flicker", power_flicker, help="replay the power-on light wave")

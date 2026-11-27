@@ -17,6 +17,10 @@ The rumor (doc 07 §2): when round POWER_HINT_AFTER_ROUND ends, in the first POW
 until dismissed (E / click: `dismiss_rumor`). Test mode uses an in-memory save, so its matches never count.
 
 `clue browse` (test mode): the panel shows any of the 93 clues (← / → flip) without changing the match's clue.
+
+`clue showcase <room>` (test tool, slice 25 presentation): a note on EVERY clue spot of that room, each with its own
+text (drawn from all 93 clues, no repeats, the `setup` stream). Picking one up shows its text in the panel and
+leaves the others on the floor (branch "showcase": no branch rule). A real match never has more than one note.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from mortui.data import clues as clue_data
 from mortui.world import physics
 
 NOTE_STATES = ("hidden", "shown", "gone", "taken")
+SHOWCASE = "showcase"                    # the branch name of `clue showcase` (test tool)
 
 
 class Note:
@@ -42,6 +47,7 @@ class Note:
         self.dist = math.inf
         self.why = ""              # why it left the floor (picked up / the other room opened / dev)
         self.state_time = 0.0
+        self.clue_id: str | None = None   # its own text (`clue showcase` only); None = the match's clue
 
     @property
     def x(self) -> float:
@@ -65,7 +71,7 @@ class Note:
 class ClueState:
     def __init__(self):
         self.spots: dict[int, object] = {}        # every clue spot by id
-        self.branch: str | None = None            # "start" | "second" | None (no clue this match)
+        self.branch: str | None = None            # "start" | "second" | "showcase" | None (no clue this match)
         self.notes: dict[int, Note] = {}          # the 1 or 2 notes of this match, by spot id
         self.kept_room: str | None = None         # second branch: the room that kept its note (opened first)
         self.clue_id: str | None = None
@@ -226,6 +232,8 @@ def pickable(world, p) -> list[tuple[float, int]]:
 def pick_up(world, note_id: int | None = None, source: str = "E") -> bool:
     """E at a revealed note (or `clue give`): it leaves the floor, the other note too, the panel opens."""
     cs = world.clue
+    if cs.branch == SHOWCASE:
+        return _pick_showcase(world, note_id, source)
     if cs.taken or cs.clue_id is None:
         return False
     alive = [n for n in cs.notes.values() if n.alive]
@@ -241,6 +249,53 @@ def pick_up(world, note_id: int | None = None, source: str = "E") -> bool:
     world.emit("clue", f"clue {cs.clue_id} picked up{where} ({source}): {c['text'] if c else ''}",
                what="pickup", clue=cs.clue_id, source=source)
     return True
+
+
+def _pick_showcase(world, note_id: int | None, source: str) -> bool:
+    """Showcase: only that note leaves the floor; its own text becomes the panel's clue."""
+    cs = world.clue
+    alive = sorted((n for n in cs.notes.values() if n.alive), key=lambda n: (n.id != note_id, n.id))
+    if not alive:
+        return False
+    n = alive[0]
+    _remove(world, n, "taken")
+    cs.clue_id = n.clue_id
+    cs.taken = True
+    cs.taken_at = world.time
+    cs.panel_open = True
+    c = clue(cs.clue_id)
+    world.emit("clue", f"showcase note #{n.id} ({spot_room(world, n.id)}) picked up ({source}): {cs.clue_id} "
+                       f"{c['text'] if c else ''}", what="pickup", clue=cs.clue_id, source=source)
+    return True
+
+
+def showcase(world, room_name: str, source: str = "dev") -> list[int]:
+    """`clue showcase <room>`: a note on every clue spot of the room, each with its own text (no repeats, the
+    `setup` stream, candidates sorted by id). Replaces the match's notes. Returns the spot ids."""
+    cs = world.clue
+    ids = sorted(spots_in(world, room_name))
+    if not ids:
+        raise ValueError(f"no clue spots in the {room_name} (spots are in the {balance.CLUE_START_ROOM} and "
+                         f"{' / '.join(balance.CLUE_BRANCH_ROOMS)})")
+    left = sorted((c["id"] for c in clue_data.CLUES), key=_id_order)
+    notes = {}
+    for sid in ids:
+        cid = world.rng.choice("setup", "clue showcase", left, key=_id_order)
+        left.remove(cid)
+        n = Note(cs.spots[sid])
+        n.clue_id = cid
+        notes[sid] = n
+        if not left:
+            left = sorted((c["id"] for c in clue_data.CLUES), key=_id_order)
+    cs.notes = notes
+    cs.branch = SHOWCASE
+    cs.kept_room = None
+    cs.taken = False
+    cs.taken_at = None
+    cs.panel_open = False
+    world.emit("clue", f"clue showcase in the {room_name} ({source}): " + ", ".join(
+        f"#{sid} {n.clue_id}" for sid, n in notes.items()), what="showcase", spots=ids)
+    return ids
 
 
 def toggle_panel(world, state: bool | None = None, source: str = "C") -> bool:
@@ -375,7 +430,7 @@ def describe(world) -> list[str]:
     for n in cs.notes.values():
         lines.append(f"  note #{n.id} {spot_room(world, n.id)}: {n.state}, alpha {n.alpha:.2f}, "
                      f"{'-' if n.dist == math.inf else f'{n.dist:.2f}'} tiles, sees {n.sees}"
-                     + (f" ({n.why})" if n.why else ""))
+                     + (f" ({n.why})" if n.why else "") + (f", text {n.clue_id}" if n.clue_id else ""))
     if c:
         lines.append(f"  text: {c['text']}")
         if c["solution"]:
@@ -475,6 +530,24 @@ def register_commands(reg) -> None:
     reg.add("clue spot", clue_spot, args=[Arg("spot", STR, optional=True, help="#id of a clue spot")],
             help="list the clue spots, or put the note on one (a branch room: the second branch)",
             example="clue spot #95")
+    def spot_rooms():
+        return (balance.CLUE_START_ROOM,) + tuple(balance.CLUE_BRANCH_ROOMS)
+
+    def rooms_with_spots(ctx):
+        return [r.split()[0].lower() for r in spot_rooms()]          # music, dining, trophy
+
+    def clue_showcase(ctx, room):
+        world = ctx.require_world()
+        name = next((r for r in spot_rooms() if r.split()[0].lower() == room.lower()), room)
+        try:
+            ids = showcase(world, name, "command")
+        except ValueError as e:
+            raise CommandError(str(e)) from None
+        return f"{len(ids)} notes in the {name}, each with its own text (E picks one up, the rest stay)."
+
+    reg.add("clue showcase", clue_showcase, args=[Arg("room", CHOICE, choices=rooms_with_spots, what="room")],
+            help="test tool (presentation): a note on every clue spot of a room, each with its own random text",
+            example="clue showcase dining")
     reg.add("clue give", clue_give, help="pick the note up from anywhere (the panel opens)")
     reg.add("clue panel", clue_panel, args=[Arg("state", ONOFF, optional=True)], help="the C key: panel open / closed")
     reg.add("clue browse", clue_browse, args=[Arg("where", STR, optional=True,

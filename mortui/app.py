@@ -13,6 +13,8 @@ Slice 2: every match starts through `start_match(scenario)`; test mode loads sce
 record on a crash.
 Slice 24: the main menu (`open_main_menu`) and the settings (`apply_settings` / `change_setting`: one way in for
 the Settings page, `settings set` and `save set`), the FPS counter setting.
+Slice 25: `self.presentation` (scenes/presentation.py): its slides are scenarios `load_scenario` finds by id, its
+◀ ▶ buttons are drawn after the scene, `--smoke` loads every slide too, `--presentation` opens the part list.
 """
 
 from __future__ import annotations
@@ -77,7 +79,7 @@ def build_registry() -> Registry:
     """Every command of the game, with no window needed (the App and dev/validate.py both use this)."""
     from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
     from mortui.creatures import dummy, registry as creatures
-    from mortui.scenes import main_menu, match
+    from mortui.scenes import main_menu, match, presentation
     from mortui.systems import (barricades, boss, chest, clue, doors, economy, gamble, interact, machines, perks,
                                 pickups,
                                 player, power, spawner, status)
@@ -99,6 +101,7 @@ def build_registry() -> Registry:
     bugrecord.register_commands(reg)
     match.register_commands(reg)
     main_menu.register_commands(reg)
+    presentation.register_commands(reg)
     player.register_commands(reg)
     economy.register_commands(reg)
     weapons.register_commands(reg)
@@ -131,7 +134,7 @@ def build_registry() -> Registry:
 
 class App:
     def __init__(self, test_mode: bool = False, seed: int | None = None, scenario: str | None = None,
-                 difficulty: str | None = None, auto: AutoOptions | None = None):
+                 difficulty: str | None = None, auto: AutoOptions | None = None, presentation: bool = False):
         pygame.init()
         audio.init()
         loader.add_refresh_hook(audio.refresh)
@@ -171,6 +174,7 @@ class App:
         self.auto_run: automation.Run | None = None
         self.bug_path: str | None = None
         self._crash_next = False
+        self.later: list[tuple[int, int, str]] = []    # `later`: (frame, order, line), kept across scene changes
         pygame.key.stop_text_input()           # text input only while the console is open
         self.events.subscribe(self._on_error, kinds=("error",))
         self.events.subscribe(self._on_cmd, kinds=("cmd",))
@@ -178,6 +182,8 @@ class App:
         self.apply_settings()                  # volumes, fullscreen, shake, FPS, hints from the save (slice 24)
         self.commands = build_registry()
         self.input.add_layer(SceneLayer(self))
+        from mortui.scenes.presentation import Presentation
+        self.presentation = Presentation(self)     # slice 25: on from the main menu (or --presentation)
         if test_mode:
             self.log_file = LogFile(paths.LOG_DIR)
             self.events.subscribe(self.log_file.write)
@@ -186,8 +192,14 @@ class App:
             for problem in self.screen.problems:
                 self.dev.problem(problem)
             self.reload_dev_file()
+            self.presentation.reload()         # its slides are scenarios too (F9, --smoke, `present slide`)
             self.startup_checks()
-            self._first_load(scenario or sc_mod.DEFAULT_ID)
+            if presentation and scenario is None:
+                self.open_presentation("--presentation")
+            else:
+                self._first_load(scenario or sc_mod.DEFAULT_ID)
+        elif presentation:
+            self.open_presentation("--presentation")
         elif difficulty is not None:
             self.start_play(difficulty)
         else:
@@ -341,6 +353,11 @@ class App:
         self.events.emit("dev", f"opened main menu ({page})")
         audio.set_music_mode("menu")
 
+    def open_presentation(self, source: str = "menu") -> None:
+        """The Presentation button / --presentation: the presentation starts and its part list opens."""
+        self.presentation.start(source)
+        self.open_main_menu(page="present")
+
     def open_stats(self, summary, timers=None) -> None:
         """End-of-match stats screen (after Death or Victory, or `screen stats`)."""
         from mortui.scenes.stats import StatsScene
@@ -407,10 +424,12 @@ class App:
         if self.loading:
             raise CommandError("A scenario is loading already (a setup can't load a scenario).")
         base = self.scenarios.get(sid)
+        if base is None:
+            base = self.presentation.lookup(sid)       # a slide (present_<part>_<slide>, slice 25)
         if base is None and sid == sc_mod.DEFAULT_ID:
             base = sc_mod.with_overrides(sc_mod.FALLBACK_SANDBOX, seed=balance.DEV_DEFAULT_SEED)
         if base is None:
-            raise CommandError(did_you_mean(sid, list(self.scenarios), "scenario"))
+            raise CommandError(did_you_mean(sid, list(self.scenarios) + self.presentation.scenario_ids(), "scenario"))
         sc = sc_mod.with_overrides(base, seed if seed is not None else self.seed_override,
                                    difficulty or self.difficulty_override)
         names = list(self._overlay_names())
@@ -522,6 +541,7 @@ class App:
             self._crash_next = False
             raise RuntimeError("Forced crash (the 'crash' command): testing the bug record.")
         t0 = time.perf_counter()
+        self._run_later()
         audio.update_music(real_dt)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -538,6 +558,7 @@ class App:
             scene.update_view(self.clock.last_dt)
             t2 = time.perf_counter()
             scene.draw(self.screen.surface)
+            self.presentation.draw(self.screen.surface)     # the slide's ◀ ▶ buttons (only inside a slide)
             update_s, draw_s = t2 - t1, time.perf_counter() - t2
         if real_dt > 0:
             a = balance.FPS_SMOOTHING
@@ -556,6 +577,16 @@ class App:
         self._take_shots()
         self.screen.present()
         self.frame_count += 1
+
+    def _run_later(self) -> None:
+        """`later` lines due this frame, at the frame's start (outside any scene update, so they may switch scenes:
+        menus, slides)."""
+        while self.later and self.frame_count >= self.later[0][0]:
+            _due, _n, line = self.later.pop(0)
+            ok, out = self.run_command(line, source="later")
+            if self.dev is not None and not ok:
+                for text in out:
+                    self.dev.message(text, balance.COLOR_DEV_ERROR)
 
     def current_scenario_id(self) -> str:
         return getattr(self.scene, "scenario", None) or "match"
@@ -609,6 +640,13 @@ class App:
         finally:
             self.auto_run = None
 
+    def _drive_frames(self, n: int) -> None:
+        """Fixed-step frames, a set number of them (game time may stand still under a pausing menu)."""
+        for _ in range(max(0, n)):
+            if not self.running:
+                return
+            self.frame(balance.DEV_AUTOMATION_STEP)
+
     def _report(self, line: str, kind: str = "dev") -> None:
         print(line, flush=True)
         self.events.emit(kind, line)
@@ -641,13 +679,19 @@ class App:
 
     def _run_smoke(self) -> None:
         results = []
-        for sid in list(self.scenarios):
+        slides = set(self.presentation.scenario_ids())
+        for sid in list(self.scenarios) + self.presentation.scenario_ids():     # every presentation slide too
             before = len(self.errors)
             ok, note = True, ""
+            self.later.clear()                          # one scenario's `later` lines never reach the next
             try:
                 self.load_scenario(sid)
                 self.clock.set_timescale(balance.DEV_SMOKE_TIMESCALE)
-                ok = self._drive(automation.Run(sid, balance.DEV_SMOKE_TIME, timescale=self.clock.timescale))
+                if sid in slides:                       # a slide may open a menu that pauses (a task): count frames
+                    self._drive_frames(round(balance.DEV_SMOKE_TIME
+                                             / (balance.DEV_AUTOMATION_STEP * self.clock.timescale)))
+                else:
+                    ok = self._drive(automation.Run(sid, balance.DEV_SMOKE_TIME, timescale=self.clock.timescale))
             except CommandError as e:
                 ok, note = False, str(e)
             except Exception as e:  # noqa: BLE001 - one broken scenario must not stop the smoke test
@@ -662,6 +706,9 @@ class App:
             results.append(automation.SmokeResult(sid, ok, note))
             if not self.running:
                 break
+        self.later.clear()
+        if self.presentation.active:
+            self.presentation.stop("smoke")
         ok, lines = automation.smoke_report(results, self.startup_errors)
         for line in lines:
             self._report(line)
@@ -830,6 +877,21 @@ def register_app_commands(reg) -> None:
     reg.add("crash", crash, help="crash the game on purpose next frame (tests the bug record)")
     def restart(ctx):
         return ctx.restart_match()
+
+    def later(ctx, n, line):
+        ctx.later.append((ctx.frame_count + n, len(ctx.later) + ctx.frame_count * 1000, line.strip()))
+        ctx.later.sort()
+        return f"'{line.strip()}' runs in {n} frame(s), whatever scene is up then."
+
+    def later_frames_ok(v):
+        return None if v >= 1 else "must be 1 or more"
+
+    def later_line_ok(v):
+        return None if v.strip() else "needs a command line"
+
+    reg.add("later", later, args=[Arg("n", INT, check=later_frames_ok), Arg("line", REST, check=later_line_ok)],
+            help="test tool: run a command n frames later, kept across scene changes (menu / slide automation)",
+            example="later 30 present slide 2 1")
 
     def screen_(ctx, which):
         from mortui.scenes.stats import StatsScene

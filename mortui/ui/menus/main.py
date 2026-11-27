@@ -1,13 +1,17 @@
 """The main menu's pages (doc 12 D1, D2 step 1, D4; slice 24). Replaces the slice 9 start screen.
 
-Pages: main (Play · Settings · Controls · Quit; slice 25 adds Presentation), play (Easy · Hard · Back),
+Pages: main (Play · Presentation · Settings · Controls · Quit), play (Easy · Hard · Back),
 settings (ui/menus/settings.py, shared with the pause menu) and controls (the controls list of doc 00 §2 only).
+Slice 25: present (the presentation's parts) and slides (the open part's slides), plain text buttons in columns of
+PRESENT_MENU_ROWS; Esc / Back goes up one level, and leaving the part list ends the presentation.
 C4 look and controls: mouse click, number keys, Enter = the first button; Esc / Backspace goes back a page
 (on the main page it does nothing: quitting is a button, never an accident). Each page fades in (MENU_OPEN_TIME).
-`handle_event` returns 'easy' | 'hard' | 'quit' for the scene; page changes stay inside.
+`handle_event` returns 'easy' | 'hard' | 'quit' | 'slide:<n>' for the scene; page changes stay inside.
 """
 
 from __future__ import annotations
+
+import math
 
 import pygame
 
@@ -17,11 +21,12 @@ from mortui.data import texts
 from mortui.ui import widgets
 from mortui.ui.menus.settings import LAYOUT_KEYS as SETTINGS_LAYOUT_KEYS, SettingsPage
 
-PAGES = ("main", "play", "settings", "controls")
+PAGES = ("main", "play", "settings", "controls", "present", "slides")
+PRESENT_PAGES = ("present", "slides")
 LAYOUT_KEYS = ("BUTTON_SIZE", "MENU_BUTTON_GAP", "MENU_PAD_PX", "MAIN_MENU_PANEL_WIDTH", "MAIN_MENU_PANEL_Y",
                "MAIN_MENU_TITLE_GAP", "FONT_SIZE_MENU_TITLE", "FONT_SIZE_MENU_BUTTON", "FONT_SIZE_DEATH",
                "CONTROLS_PANEL_WIDTH", "CONTROLS_ROW_H", "CONTROLS_KEY_COL", "FONT_SIZE_CONTROLS",
-               "FONT_SIZE_UI") + SETTINGS_LAYOUT_KEYS
+               "FONT_SIZE_UI", "PRESENT_MENU_ROWS", "PRESENT_MENU_COL_GAP") + SETTINGS_LAYOUT_KEYS
 _BACK = (pygame.K_ESCAPE, pygame.K_BACKSPACE)
 _ENTER = (pygame.K_RETURN, pygame.K_KP_ENTER)
 
@@ -108,6 +113,13 @@ class MainMenu:
     def set_page(self, page: str, sound: bool = True) -> None:
         if page not in PAGES:
             raise ValueError(page)
+        pres = self.app.presentation
+        if page in PRESENT_PAGES and not pres.active:
+            pres.start("menu")
+        elif page not in PRESENT_PAGES and pres.active:
+            pres.stop("menu")                       # the main menu again: normal play has no dev layer
+        if page == "slides" and pres.part is None:
+            page = "present"
         self.page = page
         self.elapsed = 0.0
         if page == "settings":
@@ -126,11 +138,63 @@ class MainMenu:
     def _items(self) -> list[tuple[str, str]]:
         if self.page == "play":
             return [(texts.MENU_PLAY_EASY, "easy"), (texts.MENU_PLAY_HARD, "hard"), (texts.MENU_BACK, "back")]
-        return [(texts.MENU_PLAY, "play"), (texts.MENU_SETTINGS, "settings"), (texts.MENU_CONTROLS, "controls"),
-                (texts.MENU_QUIT, "quit")]
+        if self.page == "present":
+            return [(part.name, f"part:{i}") for i, part in enumerate(self.app.presentation.deck.parts)]
+        if self.page == "slides":
+            pres = self.app.presentation
+            part = pres.deck.parts[pres.part]
+            return [(slide.name, f"slide:{i}") for i, slide in enumerate(part.slides)]
+        return [(texts.MENU_PLAY, "play"), (texts.MENU_PRESENTATION, "present"), (texts.MENU_SETTINGS, "settings"),
+                (texts.MENU_CONTROLS, "controls"), (texts.MENU_QUIT, "quit")]
+
+    def page_title(self) -> str:
+        if self.page == "slides":
+            pres = self.app.presentation
+            return pres.deck.parts[pres.part].name
+        return texts.PRESENT_TITLE
+
+    def notes(self) -> list[tuple[str, tuple]]:
+        """Lines under a presentation page: the last slide that failed, file problems, an empty file."""
+        if self.page not in PRESENT_PAGES:
+            return []
+        pres = self.app.presentation
+        out = []
+        if pres.last_error:
+            out.append((texts.PRESENT_SLIDE_FAILED.format(error=pres.last_error), balance.COLOR_DEV_ERROR))
+        if self.page == "present" and not pres.deck.parts:
+            out.append((texts.PRESENT_EMPTY, balance.COLOR_MENU_MUTED))
+        if self.page == "present" and pres.problems:
+            out.append((texts.PRESENT_PROBLEMS.format(n=len(pres.problems)), balance.COLOR_DEV_ERROR))
+        return out
+
+    def _layout_present(self) -> None:
+        """Columns of plain text buttons (PRESENT_MENU_ROWS each), the page title on top, Back centered below."""
+        bw, bh = balance.BUTTON_SIZE
+        gap, pad, col_gap = balance.MENU_BUTTON_GAP, balance.MENU_PAD_PX, balance.PRESENT_MENU_COL_GAP
+        items = self._items()
+        cols = max(1, math.ceil(len(items) / balance.PRESENT_MENU_ROWS))
+        rows = max(1, math.ceil(len(items) / cols))           # even columns: 8 -> 4 + 4, not 7 + 1
+        head = self.app.assets.font("title", balance.FONT_SIZE_MENU_TITLE).get_linesize() + 10
+        grid_w = cols * bw + (cols - 1) * col_gap
+        grid_h = rows * bh + (rows - 1) * gap if items else 0
+        pw = max(balance.MAIN_MENU_PANEL_WIDTH, grid_w + 2 * pad)
+        ph = pad + head + grid_h + (gap * 2 if items else 0) + bh + pad
+        cx, cy = balance.SCREEN_W // 2, balance.SCREEN_H // 2
+        self.panel_rect = pygame.Rect(cx - pw // 2, cy - ph // 2, pw, ph)
+        left = cx - grid_w // 2
+        top = self.panel_rect.top + pad + head
+        for i, (label, action) in enumerate(items):
+            col, row = divmod(i, rows)
+            rect = pygame.Rect(left + col * (bw + col_gap), top + row * (bh + gap), bw, bh)
+            self.buttons.append(widgets.Button(rect, label, action, key_hint=str(i + 1) if i < 9 else ""))
+        back = pygame.Rect(cx - bw // 2, self.panel_rect.bottom - pad - bh, bw, bh)
+        self.buttons.append(widgets.Button(back, texts.MENU_BACK, "back"))
 
     def _layout(self) -> None:
         self.buttons = []
+        if self.page in PRESENT_PAGES:
+            self._layout_present()
+            return
         if self.page not in ("main", "play"):
             return
         bw, bh = balance.BUTTON_SIZE
@@ -184,7 +248,7 @@ class MainMenu:
             if event.key in _BACK:
                 if self.page != "main":
                     audio.play("ui_click")
-                    self.set_page("main")
+                    self._back()
                 return None
             idx = widgets.NUM_KEYS.get(event.key)
             if idx is None and event.key in _ENTER:
@@ -193,14 +257,24 @@ class MainMenu:
                 return self._run(self.buttons[idx].action)
         return None
 
+    def _back(self) -> None:
+        """One level up: a part's slides -> the part list -> the main page (the presentation ends)."""
+        self.set_page("present" if self.page == "slides" else "main")
+
     def _run(self, action: str) -> str | None:
-        if action in ("play", "settings", "controls"):
+        if action in ("play", "settings", "controls", "present"):
             self.set_page(action)
             return None
         if action == "back":
-            self.set_page("main")
+            self._back()
             return None
-        return action                                   # easy / hard / quit
+        if action.startswith("part:"):
+            pres = self.app.presentation
+            pres.last_error = ""
+            pres.open_part(int(action[5:]), "menu")
+            self.set_page("slides")
+            return None
+        return action                                   # easy / hard / quit / slide:<n>
 
     # ---- drawing ---------------------------------------------------------------------------------------
     def draw(self, target: pygame.Surface) -> None:
@@ -213,6 +287,9 @@ class MainMenu:
             return
         assets = self.app.assets
         sw = target.get_width()
+        if self.page in PRESENT_PAGES:
+            self._draw_present(target, k)
+            return
         text = texts.GAME_TITLE.upper()
         shadow = assets.text("title", balance.FONT_SIZE_DEATH, text, balance.COLOR_OUTLINE)
         title = assets.text("title", balance.FONT_SIZE_DEATH, text, balance.COLOR_TITLE_TEXT)
@@ -225,6 +302,19 @@ class MainMenu:
             target.blit(sub, sub.get_rect(midtop=(self.panel_rect.centerx, self.panel_rect.top + balance.MENU_PAD_PX)))
         for btn in self.buttons:
             btn.draw(target, assets, open_k=k)
+
+    def _draw_present(self, target: pygame.Surface, k: float) -> None:
+        assets = self.app.assets
+        widgets.draw_panel(target, self.panel_rect, open_k=k)
+        title = assets.text("title", balance.FONT_SIZE_MENU_TITLE, self.page_title(), balance.COLOR_TITLE_TEXT)
+        target.blit(title, title.get_rect(midtop=(self.panel_rect.centerx, self.panel_rect.top + balance.MENU_PAD_PX)))
+        for btn in self.buttons:
+            btn.draw(target, assets, open_k=k)
+        y = self.panel_rect.bottom + balance.MENU_BUTTON_GAP
+        for text, color in self.notes():
+            surf = assets.text("ui", balance.FONT_SIZE_UI, text, color)
+            target.blit(surf, surf.get_rect(midtop=(self.panel_rect.centerx, y)))
+            y += surf.get_height() + 4
 
     def debug_info(self) -> dict:
         info = {"menu page": self.page}
