@@ -82,9 +82,11 @@ class TileColors:
 
 
 class MapChunks:
-    def __init__(self, state: ms.MapState, assets=None):
+    def __init__(self, state: ms.MapState, assets=None, region: tuple[int, int, int, int] | None = None):
         self.state = state
         self.assets = assets
+        self.region = region                                # tiles (x0, y0, x1, y1): bake only these chunks
+                                                            # (the main menu's background, slice 24); None = all
         self.props: PropBake | None = None
         self.floors: FloorBake | None = None
         self.fixtures: list[tuple[pygame.Surface, pygame.Rect]] = []
@@ -112,8 +114,13 @@ class MapChunks:
                     per_chunk.setdefault((cx, cy), []).append((surf, (rect.x - cx * cp, rect.y - cy * cp)))
         rug_ids = {id(s) for s, _ in self.floors.rugs}
         self.chunks.clear()
+        n = self.chunk_tiles
         for cy in range(self.rows):
             for cx in range(self.cols):
+                if self.region is not None:
+                    x0, y0, x1, y1 = self.region
+                    if cx * n > x1 or (cx + 1) * n <= x0 or cy * n > y1 or (cy + 1) * n <= y0:
+                        continue
                 surf = self._bake_chunk(cx, cy, colors)
                 if surf is not None:
                     blits = per_chunk.get((cx, cy)) or []

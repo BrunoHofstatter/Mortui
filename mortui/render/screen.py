@@ -75,6 +75,7 @@ class Screen:
             self.surface = pygame.Surface(self.size, depth=32)   # 32-bit: smoothscale needs 24/32
         pygame.display.set_caption(title)
         self._sdl = None
+        self.fullscreen = False                  # the Display setting (set_fullscreen)
         self._set_minimum_size()
         self.fix_scaling()
 
@@ -173,6 +174,39 @@ class Screen:
         else:
             pygame.display.set_mode((w, h), pygame.RESIZABLE)
             self._set_minimum_size()
+
+    def set_fullscreen(self, on: bool) -> bool:
+        """The Display setting (slice 24): desktop fullscreen or back to the window. sdl mode keeps the same
+        1280x720 surface (SDL letterboxes to the screen); manual mode makes a new window. Headless: only remembered.
+        Returns False (and lists a problem) if the system refuses; the game keeps the old mode."""
+        on = bool(on)
+        if on == self.fullscreen:
+            return True
+        if os.environ.get("SDL_VIDEODRIVER") == "dummy":
+            self.fullscreen = on
+            return True
+        try:
+            if self.mode == "sdl":
+                win = self._window()
+                if win is None:
+                    raise pygame.error("no window")
+                if on:
+                    win.set_fullscreen(desktop=True)
+                else:
+                    win.set_windowed()
+                self.fix_scaling()
+            elif on:
+                pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            else:
+                pygame.display.set_mode(self.size, pygame.RESIZABLE)
+                self._set_minimum_size()
+        except (pygame.error, AttributeError, OSError) as e:
+            msg = f"can't switch to {'fullscreen' if on else 'a window'}: {e}"
+            if msg not in self.problems:
+                self.problems.append(msg)
+            return False
+        self.fullscreen = on
+        return True
 
     def window_size(self) -> tuple[int, int]:
         win = self._window()

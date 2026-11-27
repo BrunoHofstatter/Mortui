@@ -1034,6 +1034,7 @@ def check_sounds(report: Report) -> None:
     import mortui.ui.menus.chest  # noqa: F401
     import mortui.ui.menus.power  # noqa: F401
     import mortui.ui.menus.perk  # noqa: F401
+    import mortui.ui.menus.settings  # noqa: F401
     import mortui.ui.panels  # noqa: F401
     import mortui.ui.widgets  # noqa: F401
     missing = audio.missing_known()
@@ -1056,8 +1057,39 @@ def check_music(report: Report) -> None:
         report.warnings.append("music: no menu* track found in assets/music/")
     if not match:
         report.warnings.append("music: no track* match files found in assets/music/")
-    state = "enabled" if balance.AUDIO_MUSIC_ENABLED else "disabled until Slice 24"
+    state = "enabled" if balance.AUDIO_MUSIC_ENABLED else "disabled (AUDIO_MUSIC_ENABLED)"
     report.ok.append(f"music: {len(menu)} menu + {len(match)} match track(s) in assets/music/ ({state})")
+
+
+def check_settings(report: Report) -> None:
+    """Slice 24: every setting has its label, a valid default and a menu row; the controls page has its rows;
+    the background music is on and has its menu loop + match tracks."""
+    from mortui import audio
+    from mortui.core import settings as settings_mod
+    from mortui.data import texts
+    errors = []
+    for key in settings_mod.keys():
+        if not texts.SETTING_LABELS.get(key):
+            errors.append(f"texts.SETTING_LABELS missing {key!r}")
+        default = balance.SAVE_DEFAULTS.get(key)
+        if settings_mod.is_volume(key) and abs(settings_mod.snap(default) - default) > 1e-9:
+            errors.append(f"SAVE_DEFAULTS[{key!r}] = {default} is not on a SETTING_VOLUME_STEP step")
+    if len(settings_mod.keys()) > 8:
+        errors.append("more than 8 settings: the number keys 1-9 can't reach them and Back")
+    if not texts.CONTROLS or any(len(row) != 2 or not all(row) for row in texts.CONTROLS):
+        errors.append("texts.CONTROLS must be (action, input) pairs")
+    rows_h = len(texts.CONTROLS) * balance.CONTROLS_ROW_H + 2 * balance.MENU_PAD_PX + balance.BUTTON_SIZE[1] + 90
+    if rows_h > balance.SCREEN_H:
+        errors.append(f"the controls page is {rows_h} px tall, more than the screen")
+    menu, match = audio.scan_music_dir()
+    if not balance.AUDIO_MUSIC_ENABLED:
+        report.warnings.append("settings: AUDIO_MUSIC_ENABLED is False (no background music)")
+    if not menu or not match:
+        errors.append(f"music: need a menu loop and match tracks in assets/music/ ({len(menu)} menu, {len(match)} match)")
+    report.errors.extend(f"settings: {e}" for e in errors)
+    if not errors:
+        report.ok.append(f"settings: {len(settings_mod.keys())} settings with labels and defaults, "
+                         f"{len(texts.CONTROLS)} controls rows, music {len(menu)} menu + {len(match)} match")
 
 
 def run_all(registry, ctx, scenarios=None) -> Report:
@@ -1069,6 +1101,7 @@ def run_all(registry, ctx, scenarios=None) -> Report:
     check_sounds(report)
     check_music(report)
     check_texts(report)
+    check_settings(report)
     check_props(report)
     check_creatures(report)
     check_barricades(report)

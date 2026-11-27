@@ -190,9 +190,13 @@ class Registry:
         values: dict = {}
         opts = {o.name: o for o in cmd.options}
         positional = []
+        has_rest = any(a.type == REST for a in cmd.args)
         for w in rest:
             key, eq, val = w.partition("=")
-            if eq and key and not any(a.type == REST for a in cmd.args):
+            # Free-text commands take key=value only BEFORE the text, and only known options (slice 24:
+            # `announce kind=hint Hold E to repair.`); after the first word it all belongs to the text.
+            leading_opt = has_rest and not positional and eq and key.lower() in opts
+            if eq and key and (not has_rest or leading_opt):
                 opt = opts.get(key.lower())
                 if opt is None:
                     if not opts:

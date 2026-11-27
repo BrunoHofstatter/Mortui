@@ -338,8 +338,41 @@ BUTTON_SIZE = (240, 48)                 # px
 BUTTON_GAP = 40                         # px between the title and the button
 STATS_PANEL_WIDTH = 480                 # px
 STATS_ROW_GAP = 10                      # px
-START_PANEL_WIDTH = 340                 # px
+MAIN_MENU_PANEL_WIDTH = 340             # px (main menu, play page)
 PAUSE_PANEL_WIDTH = 380                 # px
+
+# Main menu & settings (slice 24, doc 12 D1, D4): the menu background is the dim Music Room drawn by the normal
+# renderer (a world nobody plays in), the camera drifting slowly around the start spot.
+MAIN_MENU_PANEL_Y = 54                  # px: the button panel's center below the screen center
+MAIN_MENU_TITLE_GAP = 80                # px: the title's center above the panel's top
+MENU_BG_SEED = 24                       # the background world's seed (the same room every time)
+MENU_BG_DARKEN = 110                    # 0-255: extra darkness over the background view (it stays dim)
+MENU_BG_FADE_IN = 0.8                   # s: the background fades in from black when the menu opens
+MENU_DRIFT_TILES = (4.0, 2.2)           # tiles: how far the camera sways from the start spot (x, y)
+MENU_DRIFT_PERIOD = (47.0, 31.0)        # s for one full sway (x, y): slow and never quite repeating
+SETTINGS_PANEL_WIDTH = 620              # px
+SETTINGS_ROW_H = 42                     # px per setting row
+SETTINGS_ROW_GAP = 6                    # px between rows
+SETTINGS_VALUE_W = 92                   # px: the value text column (right of the slider / toggle)
+SETTINGS_SLIDER_W = 250                 # px: volume slider track
+SETTINGS_SLIDER_H = 8                   # px
+SETTINGS_KNOB_R = 9                     # px: slider knob radius
+SETTINGS_TOGGLE_W = 120                 # px: the On / Off box
+FONT_SIZE_SETTINGS = 20
+COLOR_SLIDER_TRACK = (0x3A, 0x30, 0x30)
+COLOR_SLIDER_FILL = (0xC3, 0x9A, 0x4C)  # gold (doc 12 C4)
+COLOR_SLIDER_KNOB = (0xF2, 0xD7, 0x8A)
+COLOR_SETTING_ON = (0x8C, 0xC0, 0x6A)
+COLOR_SETTING_OFF = (0x9A, 0x92, 0x88)
+SETTING_VOLUME_STEP = 0.05              # volumes move in these steps (keys, wheel; the mouse snaps to them)
+CONTROLS_PANEL_WIDTH = 760              # px
+CONTROLS_ROW_H = 26                     # px per controls row
+CONTROLS_KEY_COL = 330                  # px: where the input column starts inside the panel
+FONT_SIZE_CONTROLS = 17
+FPS_COUNTER_FONT_SIZE = 16              # the FPS counter setting (left of the minimap, top)
+FPS_COUNTER_GAP = 12                    # px left of the minimap
+FPS_SMOOTHING = 0.1                     # weight of the newest frame
+COLOR_FPS_TEXT = (0xD8, 0xCF, 0xB8)
 
 # Look chain (render/assets.py): SVGs are rasterized at hitbox size x this
 SVG_SCALE = 1.0
@@ -1802,10 +1835,10 @@ BOSSES = {
 # ==================================================================================================
 # AUDIO  (doc 00 §16, doc 12 D4, plan Slice 10 + Slice 24 music setup)
 # ==================================================================================================
-AUDIO_MUSIC_ENABLED = False             # Slice 24 flips True once Settings volume sliders exist (`music on` in --test)
-AUDIO_MASTER_VOLUME = 0.80              # 0..1 master volume
-AUDIO_SFX_VOLUME = 0.85                 # 0..1 sound effects volume
-AUDIO_MUSIC_VOLUME = 0.60               # 0..1 music volume (live via audio.set_volumes / F5)
+AUDIO_MUSIC_ENABLED = True              # background music (slice 24; `music off` in --test)
+AUDIO_MASTER_VOLUME = 0.80              # 0..1 master volume: the DEFAULT of the setting (save.json wins)
+AUDIO_SFX_VOLUME = 0.85                 # 0..1 sound effects volume: the setting's default
+AUDIO_MUSIC_VOLUME = 0.60               # 0..1 music volume: the setting's default
 AUDIO_MIXER_FREQ = 44100                # Hz (44100 keeps MP3 music crisp; WAV SFX resample cleanly)
 AUDIO_MIXER_BUFFER = 1024               # samples (smooth MP3 streaming without crackles)
 AUDIO_MUSIC_GAP = 8.0                   # s quiet breather between match tracks (Minecraft-style)
@@ -1876,7 +1909,18 @@ SAVE_DEFAULTS = {
     "best_round_hard": 0,
     "power_hint_matches": 0,    # matches played with the power hint shown (doc 07 §2)
     "hints_seen": [],           # first-time hints already shown (doc 12 C6)
+    # Settings (doc 12 D4, slice 24): changed in the Settings page, applied at once and saved. An older save.json
+    # simply gains the keys it doesn't have yet (their defaults).
+    "volume_master": AUDIO_MASTER_VOLUME,
+    "volume_music": AUDIO_MUSIC_VOLUME,
+    "volume_sfx": AUDIO_SFX_VOLUME,
+    "fullscreen": False,        # False = a window
+    "hints": True,              # first-time hints (doc 12 C6)
+    "shake": True,              # screen shake (doc 12 D6)
+    "fps": False,               # FPS counter
 }
+# The Settings page, top to bottom (each a SAVE_DEFAULTS key: a 0..1 number = a volume slider, True/False = a toggle).
+SETTINGS = ("volume_master", "volume_music", "volume_sfx", "fullscreen", "hints", "shake", "fps")
 
 
 # ==================================================================================================
@@ -2017,6 +2061,31 @@ def load_checks():
         need(isinstance(value, (bool, int, float, str)) or
              (isinstance(value, list) and all(isinstance(v, str) for v in value)),
              f"SAVE_DEFAULTS[{key!r}] must be a number, text, True/False or a list of texts")
+    # Settings (slice 24)
+    need(isinstance(SETTINGS, tuple) and len(SETTINGS) == len(set(SETTINGS)) and len(SETTINGS) > 0
+         and isinstance(SAVE_DEFAULTS, dict) and all(k in SAVE_DEFAULTS for k in SETTINGS),
+         "SETTINGS must be a tuple of different SAVE_DEFAULTS keys")
+    for key in (SETTINGS if isinstance(SETTINGS, tuple) and isinstance(SAVE_DEFAULTS, dict) else ()):
+        value = SAVE_DEFAULTS.get(key)
+        need(isinstance(value, bool) or (isinstance(value, float) and 0 <= value <= 1),
+             f"SAVE_DEFAULTS[{key!r}] (a setting) must be True/False or a volume 0.0..1.0")
+    need(is_num(SETTING_VOLUME_STEP) and 0 < SETTING_VOLUME_STEP <= 0.5, "SETTING_VOLUME_STEP must be in (0, 0.5]")
+    for name in ("MAIN_MENU_PANEL_Y", "MAIN_MENU_TITLE_GAP", "SETTINGS_PANEL_WIDTH", "SETTINGS_ROW_H",
+                 "SETTINGS_ROW_GAP", "SETTINGS_VALUE_W", "SETTINGS_SLIDER_W", "SETTINGS_SLIDER_H", "SETTINGS_KNOB_R",
+                 "SETTINGS_TOGGLE_W", "FONT_SIZE_SETTINGS", "CONTROLS_PANEL_WIDTH", "CONTROLS_ROW_H",
+                 "CONTROLS_KEY_COL", "FONT_SIZE_CONTROLS", "FPS_COUNTER_FONT_SIZE", "FPS_COUNTER_GAP"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_int(MENU_BG_SEED), "MENU_BG_SEED must be a whole number")
+    need(is_int(MENU_BG_DARKEN) and 0 <= MENU_BG_DARKEN <= 255, "MENU_BG_DARKEN must be a whole number 0-255")
+    need(is_num(MENU_BG_FADE_IN) and MENU_BG_FADE_IN >= 0, "MENU_BG_FADE_IN must be a number >= 0")
+    need(is_num(FPS_SMOOTHING) and 0 < FPS_SMOOTHING <= 1, "FPS_SMOOTHING must be in (0, 1]")
+    need(isinstance(MENU_DRIFT_TILES, tuple) and len(MENU_DRIFT_TILES) == 2
+         and all(is_num(x) and x >= 0 for x in MENU_DRIFT_TILES), "MENU_DRIFT_TILES must be (x, y) numbers >= 0")
+    need(isinstance(MENU_DRIFT_PERIOD, tuple) and len(MENU_DRIFT_PERIOD) == 2
+         and all(is_num(x) and x > 0 for x in MENU_DRIFT_PERIOD), "MENU_DRIFT_PERIOD must be (x, y) numbers > 0")
+    for name in ("COLOR_SLIDER_TRACK", "COLOR_SLIDER_FILL", "COLOR_SLIDER_KNOB", "COLOR_SETTING_ON",
+                 "COLOR_SETTING_OFF", "COLOR_FPS_TEXT"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     # Player, physics, armor (slice 3)
     for name in ("PLAYER_MAX_HP", "REGEN_AMOUNT"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
@@ -2419,7 +2488,7 @@ def load_checks():
     need(is_num(DEATH_SLOWMO_SCALE) and 0 < DEATH_SLOWMO_SCALE <= 1, "DEATH_SLOWMO_SCALE must be in (0, 1]")
     for name in ("MENU_BORDER_PX", "MENU_ORNAMENT_PX", "MENU_PAD_PX", "MENU_BUTTON_GAP",
                  "FONT_SIZE_MENU_TITLE", "FONT_SIZE_MENU_BUTTON", "FONT_SIZE_STATS_VALUE",
-                 "STATS_PANEL_WIDTH", "STATS_ROW_GAP", "START_PANEL_WIDTH", "PAUSE_PANEL_WIDTH",
+                 "STATS_PANEL_WIDTH", "STATS_ROW_GAP", "MAIN_MENU_PANEL_WIDTH", "PAUSE_PANEL_WIDTH",
                  "FONT_SIZE_ROUND", "FONT_SIZE_COINS", "FONT_SIZE_COIN_GAIN", "COIN_ICON_RADIUS",
                  "HUD_HEART_SIZE", "HUD_HEART_GAP", "HUD_SHIELD_SIZE", "HUD_SHIELD_GAP", "HUD_ROW_GAP",
                  "HUD_MAX_HEARTS", "HUD_MAX_SHIELDS", "HUD_SLOT_GAP", "HUD_SLOT_BORDER_PX",

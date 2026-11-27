@@ -180,3 +180,12 @@ def test_dev_keys_file_loads_and_every_line_checks():
         parse_key("F55")
     with pytest.raises(ValueError):
         parse_key("hyper+F5")
+
+
+def test_free_text_commands_take_known_options_only_before_the_text():
+    r = Registry()
+    r.add("say", lambda ctx, text, kind="announce": f"{kind}: {text}", args=[Arg("text", REST)],
+          options=[Arg("kind", CHOICE, default="announce", choices=["announce", "hint"])])
+    assert r.run("say kind=hint Hold E to repair.", None) == ["hint: Hold E to repair."]
+    assert r.run("say Hold E kind=hint", None) == ["announce: Hold E kind=hint"]   # after the text: text
+    assert r.run("say a=b c", None) == ["announce: a=b c"]                         # unknown key: text

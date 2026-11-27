@@ -369,6 +369,12 @@ def _ui_click() -> list[float]:
                    * _env(t, d, 0.002, 2.6))
 
 
+def _ui_slider() -> list[float]:
+    """A short soft tick for a settings slider step (played at the new Effects volume, slice 24)."""
+    return _render(0.045, lambda t, d: (math.sin(2 * math.pi * 980 * t) * 0.45 + math.sin(2 * math.pi * 1960 * t) * 0.15)
+                   * _env(t, d, 0.002, 3.0))
+
+
 def _pause_open() -> list[float]:
     a = _render(0.11, lambda t, d: math.sin(2 * math.pi * 392.0 * t) * 0.4 * _env(t, d, 0.005, 2.0))
     b = _render(0.14, lambda t, d: math.sin(2 * math.pi * 523.25 * t) * 0.4 * _env(t, d, 0.005, 2.0))
@@ -830,6 +836,7 @@ def build_all() -> list[str]:
         "power_off": _power_off(),
         "ui_hover": _ui_hover(),
         "ui_click": _ui_click(),
+        "ui_slider": _ui_slider(),
         "pause_open": _pause_open(),
         "pause_close": _pause_close(),
         "shield_break": _shield_break(),

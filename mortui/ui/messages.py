@@ -131,6 +131,8 @@ class Messages:
                     self.queue.push(texts.fill(texts.ANNOUNCEMENTS["round_start"], {"r": r}), kind="banner")
         elif ev.kind == "announce":
             msg_kind = ev.data.get("msg_kind", "announce")
+            if msg_kind == "hint" and not getattr(self.app, "hints_on", True):
+                return                                   # the Hints setting is off (doc 12 C6, D4)
             key = ev.data.get("key")
             args = ev.data.get("args") or {}
             if key and key in texts.ANNOUNCEMENTS:
@@ -208,4 +210,4 @@ def register_commands(reg) -> None:
             options=[Arg("kind", CHOICE, default="announce", choices=["banner", "announce", "rumor", "hint"],
                          help="message style")],
             help="test tool: push a banner / announcement / rumor / hint into the HUD message queue",
-            example='announce "Max Ammo!"')
+            example='announce kind=hint Hold E to repair.')

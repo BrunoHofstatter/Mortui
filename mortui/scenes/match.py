@@ -756,6 +756,11 @@ def register_commands(reg) -> None:
         pm.show() if on else pm.hide()
         return "Pause menu open (a running power task's clock stops)." if on else "Pause menu closed."
 
+    def pause_settings(ctx):
+        ctx.require_match().pause_menu.show_settings()
+        return "Pause menu open on Settings (Esc / Back returns to the pause menu)."
+
+    reg.add("pause settings", pause_settings, help="open the pause menu's Settings page (what Esc then 2 does)")
     reg.add("afterframes", afterframes, args=[Arg("n", INT, check=frames_ok, help="rendered frames from now"),
                                               Arg("line", REST, check=line_ok, help="one command line")],
             help="test tool: run a command n frames later, also while a menu pauses the game (menu automation)",

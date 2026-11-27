@@ -121,7 +121,7 @@ class StatsScene(Scene):
         if action == "play_again":
             self.app.restart_match(difficulty=self.summary.difficulty, from_play=self.summary.scenario == "play")
         elif action == "main_menu":
-            self.app.open_start_menu()
+            self.app.open_main_menu()
 
     def draw(self, target: pygame.Surface) -> None:
         target.fill(balance.COLOR_BACKGROUND)

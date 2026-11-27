@@ -1747,6 +1747,54 @@ SCENARIOS = {
         ],
         "overlays": [],
     },
+    "settings_flow": {
+        "name": "Settings in a match",
+        "about": "Slice 24: the settings applied at once in a match (test mode: an in-memory save, save.json is never "
+                 "touched). 0.3 s FPS counter on (left of the minimap), shake off, music 30%; a first-time hint shows "
+                 "with Hints on and is dropped with Hints off; the pause menu's Settings page; 'settings reset' puts "
+                 "every default back; at the end the main menu opens. Esc -> 2 opens the same page by hand.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "god on",
+            "panel player off",
+            "panel settings on",
+            "after 0.3 settings set fps on",
+            "after 0.4 settings expect fps on",
+            "after 0.5 shot set_01_fps",
+            "after 0.6 settings set shake off",
+            "after 0.6 damage 5",
+            "after 0.7 settings set volume_music 30%",
+            "after 0.8 settings expect volume_music 30%",
+            "after 0.9 announce kind=hint Hold E to repair. Every plank pays.",
+            "after 1.2 shot set_02_hint",
+            "after 1.3 settings set hints off",
+            "after 1.4 announce kind=hint This hint never shows.",
+            "after 1.5 settings expect hints off",
+            "after 1.6 afterframes 2 pause settings",
+            "after 1.6 afterframes 20 shot set_03_pause_settings",
+            "after 1.6 afterframes 22 pause off",
+            "after 2.0 settings reset",
+            "after 2.1 settings expect fps off",
+            "after 2.1 settings expect volume_music 60%",
+            "after 2.1 settings expect hints on",
+        ],
+        "overlays": [],
+    },
+    "main_menu": {
+        "name": "Main menu",
+        "about": "Slice 24: the main menu over the dim Music Room (the camera drifts slowly). 1 Play -> Easy / Hard, "
+                 "2 Settings (sliders: drag, wheel, Left / Right; toggles: click or their number), 3 Controls, "
+                 "4 Quit; Esc goes back a page. 'menu settings|controls|play|main' switches pages.",
+        "difficulty": "easy",
+        "seed": 1042,
+        "setup": [
+            "panel player off",
+            "panel settings on",
+            "menu main",
+        ],
+        "overlays": [],
+    },
     "map_check": {
         "name": "Map check",
         "about": "Tile kinds and map objects with their #id, zoomed out over the Music Room.",

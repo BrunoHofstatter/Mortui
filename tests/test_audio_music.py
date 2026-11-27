@@ -153,8 +153,8 @@ def test_project_assets_music_present_and_loadable():
     assert len(match) == 10
     assert match[0][0].startswith("track1-")
     assert match[-1][0].startswith("track10-")
-    # Default balance flag keeps music off until Slice 24
-    assert balance.AUDIO_MUSIC_ENABLED is False
+    # Slice 24 turned the background music on
+    assert balance.AUDIO_MUSIC_ENABLED is True
     assert balance.AUDIO_MUSIC_GAP == pytest.approx(8.0)
 
     # Every file in assets/music/ loads cleanly via pygame.mixer.music (dummy driver)

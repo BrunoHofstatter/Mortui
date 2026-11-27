@@ -20,6 +20,7 @@
   and Signal Conflict x 1,000 per difficulty.
 - perks (slice 20): one station per perk (13), each in a room and naming a PERK_ORDER key, whole-coin prices.
 - upgrades (slice 21): one Upgrade Machine in the Kitchen, 3 upgrade rows per weapon (damage steps, prices, texts).
+- settings (slice 24): every setting has a label and a valid default, the controls rows, the music files.
 Later slices add: more task generators (slices 37-40).
 
 Exit code 0 = no error (warnings are listed but don't fail).
@@ -59,6 +60,7 @@ def main() -> int:
     checks.check_sounds(report)
     checks.check_music(report)
     checks.check_texts(report)
+    checks.check_settings(report)
     checks.check_props(report)
     checks.check_lights(report)
     checks.check_creatures(report)

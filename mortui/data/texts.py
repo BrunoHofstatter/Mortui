@@ -6,10 +6,53 @@ Note: Oswald has no Unicode arrow glyphs; use plain ASCII `->` when needed.
 
 GAME_TITLE = "Mortui"
 
-# Start screen (slice 9 basic flow; slice 24 expands to the full Main Menu).
-START_PLAY_EASY = "Play Easy"
-START_PLAY_HARD = "Play Hard"
-START_QUIT = "Quit"
+# Main menu (doc 12 D1, slice 24). Slice 25 adds Presentation.
+MENU_PLAY = "Play"
+MENU_SETTINGS = "Settings"
+MENU_CONTROLS = "Controls"
+MENU_QUIT = "Quit"
+MENU_BACK = "Back"
+MENU_PLAY_TITLE = "Choose difficulty"
+MENU_PLAY_EASY = "Easy"
+MENU_PLAY_HARD = "Hard"
+
+# Settings (doc 12 D4). Keyed like balance.SETTINGS.
+SETTINGS_TITLE = "Settings"
+SETTING_LABELS = {
+    "volume_master": "Master volume",
+    "volume_music": "Music volume",
+    "volume_sfx": "Effects volume",
+    "fullscreen": "Display",
+    "hints": "Hints",
+    "shake": "Screen shake",
+    "fps": "FPS counter",
+}
+SETTING_ON = "On"
+SETTING_OFF = "Off"
+SETTING_VALUES = {"fullscreen": {True: "Fullscreen", False: "Window"}}   # toggles with their own words
+SETTING_PERCENT = "{n}%"
+FPS_COUNTER = "{n} FPS"
+
+# Controls page (doc 12 D1: the controls list only, doc 00 §2). (action, input), top to bottom.
+CONTROLS_TITLE = "Controls"
+CONTROLS = (
+    ("Move", "W A S D"),
+    ("Aim", "Mouse"),
+    ("Shoot / swing", "Left click (hold for automatic guns)"),
+    ("Sprint", "Hold Shift"),
+    ("Reload", "R"),
+    ("Interact", "E (hold to repair, press to buy / open / read)"),
+    ("Weapon slots", "1 / 2 / 3"),
+    ("Melee weapon", "Q (Q again: back to the last gun)"),
+    ("Cycle guns", "Mouse wheel (guns only, not melee)"),
+    ("Expand minimap", "Hold Tab"),
+    ("Weapon right-click actions", "Right click (only for the weapon you're holding)"),
+    ("Dispose rolled weapon", "F (at the lucky chest, while a rolled weapon waits)"),
+    ("Clue panel", "C (after picking up the clue note)"),
+    ("Perk keys", "T (Heaven's TP), B (Bob the Builder?), only with those perks"),
+    ("Pause menu", "Esc"),
+)
+
 DIFFICULTY_NAMES = {
     "easy": "Easy",
     "hard": "Hard",
@@ -18,6 +61,7 @@ DIFFICULTY_NAMES = {
 # Pause menu (doc 12 D2 step 3).
 PAUSE_TITLE = "Paused"
 PAUSE_RESUME = "Resume"
+PAUSE_SETTINGS = "Settings"
 PAUSE_QUIT = "Quit match"
 PAUSE_QUIT_CONFIRM = "Quit this match? It won't be saved."
 CONFIRM_QUIT = "Quit"

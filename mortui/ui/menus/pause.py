@@ -1,8 +1,9 @@
 """Pause menu (doc 12 C4, D2 step 3): centered, game dimmed, pauses with pause owner 'pause'.
 
-Buttons: Resume · Quit match.
+Buttons: Resume · Settings · Quit match (slice 24 adds Settings: the same page as the main menu's,
+ui/menus/settings.py; its Esc / Back returns here, the game stays paused).
 Quit match asks once: "Quit this match? It won't be saved." (Quit · Cancel).
-Esc opens while playing, cancels quit confirmation, or closes the pause menu (eaten by InputRouter).
+Esc opens while playing, leaves Settings, cancels quit confirmation, or closes the pause menu (eaten by InputRouter).
 """
 
 from __future__ import annotations
@@ -15,10 +16,11 @@ import balance
 from mortui import audio
 from mortui.data import texts
 from mortui.ui import widgets
+from mortui.ui.menus.settings import LAYOUT_KEYS as SETTINGS_LAYOUT_KEYS, SettingsPage
 
 audio.register("pause_open", "pause_close")
 
-_NUM_KEYS = {pygame.K_1: 0, pygame.K_2: 1}
+_NUM_KEYS = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}
 _CLOSE_KEYS = (pygame.K_ESCAPE, pygame.K_e)
 _LAYOUT_KEYS = ("BUTTON_SIZE", "MENU_BUTTON_GAP", "MENU_PAD_PX", "PAUSE_PANEL_WIDTH",
                 "FONT_SIZE_MENU_TITLE", "FONT_SIZE_MENU_BUTTON", "FONT_SIZE_UI")
@@ -35,14 +37,17 @@ class PauseMenu:
         self.open = False
         self.closed = False
         self.confirming_quit = False
+        self.view = "main"                    # "main" | "settings"
         self.elapsed = 0.0
         self.panel_rect = pygame.Rect(0, 0, 1, 1)
         self.buttons: list[widgets.Button] = []
         app.assets.font("title", balance.FONT_SIZE_MENU_TITLE)
         app.assets.font("ui", balance.FONT_SIZE_MENU_BUTTON)
+        self.settings = SettingsPage(app)
 
     def refresh(self, changed: list[str]) -> None:
-        if self.open and any(k in changed for k in _LAYOUT_KEYS):
+        self.settings.refresh(changed)
+        if self.open and any(k in changed for k in _LAYOUT_KEYS + SETTINGS_LAYOUT_KEYS):
             self._build_buttons()
 
     def is_open(self) -> bool:
@@ -53,6 +58,7 @@ class PauseMenu:
             return
         self.open = True
         self.confirming_quit = False
+        self.view = "main"
         self.elapsed = 0.0
         self._build_buttons()
         self.app.clock.pause("pause")
@@ -64,6 +70,7 @@ class PauseMenu:
             return
         self.open = False
         self.confirming_quit = False
+        self.view = "main"
         self.app.clock.resume("pause")
         audio.play("pause_close")
         self.app.events.emit("dev", "pause menu closed")
@@ -87,7 +94,8 @@ class PauseMenu:
             items = [(texts.CONFIRM_QUIT, "confirm_quit", "1"), (texts.CONFIRM_CANCEL, "cancel_quit", "2")]
         else:
             msg_h = 0
-            items = [(texts.PAUSE_RESUME, "resume", "1"), (texts.PAUSE_QUIT, "ask_quit", "2")]
+            items = [(texts.PAUSE_RESUME, "resume", "1"), (texts.PAUSE_SETTINGS, "settings", "2"),
+                     (texts.PAUSE_QUIT, "ask_quit", "3")]
         pw = max(balance.PAUSE_PANEL_WIDTH, bw + 2 * pad)
         ph = pad + title_h + 18 + msg_h + len(items) * bh + (len(items) - 1) * gap + pad
         self.panel_rect = pygame.Rect(cx - pw // 2, cy - ph // 2, pw, ph)
@@ -97,10 +105,21 @@ class PauseMenu:
             self.buttons.append(widgets.Button(pygame.Rect(cx - bw // 2, y, bw, bh), label, action, key_hint=key_hint))
             y += bh + gap
 
+    def show_settings(self) -> None:
+        """Settings over the paused game (also the `pause settings` command)."""
+        if not self.is_open():
+            self.show()
+        self.view = "settings"
+        self.settings.open()
+        self.app.events.emit("dev", "pause menu: settings")
+
     def update(self, dt: float) -> None:
         if not self.is_open():
             return
         self.elapsed += dt
+        if self.view == "settings":
+            self.settings.update(dt)
+            return
         _w, mouse = self.app.screen.mouse()
         for btn in self.buttons:
             btn.update_hover(mouse)
@@ -116,6 +135,12 @@ class PauseMenu:
                     return True
             return False
 
+        if self.view == "settings":
+            if self.settings.handle_event(event) == "back":
+                self.view = "main"
+                self.elapsed = 0.0
+                self._build_buttons()
+            return True
         if event.type == pygame.KEYDOWN:
             if event.key in _CLOSE_KEYS:
                 if self.confirming_quit:
@@ -143,6 +168,8 @@ class PauseMenu:
     def _run(self, action: str) -> None:
         if action == "resume":
             self.hide()
+        elif action == "settings":
+            self.show_settings()
         elif action == "ask_quit":
             self.confirming_quit = True
             self._build_buttons()
@@ -151,10 +178,14 @@ class PauseMenu:
             self._build_buttons()
         elif action == "confirm_quit":
             self.hide()
-            self.app.open_start_menu()
+            self.app.open_main_menu()
 
     def draw(self, target: pygame.Surface) -> None:
         if not self.is_open():
+            return
+        if self.view == "settings":
+            widgets.draw_dim(target, round(255 * (1.0 - balance.MENU_DIM)))
+            self.settings.draw(target)
             return
         k = min(1.0, self.elapsed / balance.MENU_OPEN_TIME) if balance.MENU_OPEN_TIME > 0 else 1.0
         widgets.draw_dim(target, round(255 * (1.0 - balance.MENU_DIM) * k))

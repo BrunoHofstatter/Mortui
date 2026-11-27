@@ -8,7 +8,8 @@
   so two running instances don't erase each other's best rounds.
 - Test mode (and presentation mode) ALWAYS uses an in-memory `Save()` (path=None): it starts from defaults
   every launch and never reads or writes `save.json`.
-Commands: `save show`, `save set <key> <value>`, `save reset`.
+Commands: `save show`, `save set <key> <value>`, `save reset` (settings keys apply at once, slice 24).
+Slice 24: the settings live here too (`balance.SETTINGS`, core/settings.py); an older file gains them.
 """
 
 from __future__ import annotations
@@ -283,10 +284,14 @@ def register_commands(reg) -> None:
             got = ctx.save.set_text(key, value)
         except ValueError as e:
             raise CommandError(f"Bad value '{value}' for save key '{key}': {e}.") from None
+        if key in balance.SETTINGS and hasattr(ctx, "apply_settings"):
+            ctx.apply_settings((key,))                  # a setting changed this way applies at once too
         return f"Save {key} = {show_value(got)} ({where(ctx)})."
 
     def reset(ctx):
         ctx.save.reset()
+        if hasattr(ctx, "apply_settings"):
+            ctx.apply_settings()
         return f"Save back to the defaults ({where(ctx)})."
 
     reg.add("save show", show, help="what the save holds")

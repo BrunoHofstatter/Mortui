@@ -11,6 +11,8 @@ Slice 2: every match starts through `start_match(scenario)`; test mode loads sce
 (`load_scenario`: checked, fresh match, setup run, overlays on); startup checks; automation
 (`--run --shots --quit --hidden --smoke`, fixed step, tick budgets, exit codes); screenshots; the bug
 record on a crash.
+Slice 24: the main menu (`open_main_menu`) and the settings (`apply_settings` / `change_setting`: one way in for
+the Settings page, `settings set` and `save set`), the FPS counter setting.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from mortui.core import clock as clock_mod
 from mortui.core import loader, paths
 from mortui.core import rng as rng_mod
 from mortui.core import save as save_mod
+from mortui.core import settings as settings_mod
 from mortui.core import scenarios as sc_mod
 from mortui.core.clock import Clocks
 from mortui.core.commands import Arg, CommandError, INT, REST, Registry, did_you_mean
@@ -74,7 +77,7 @@ def build_registry() -> Registry:
     """Every command of the game, with no window needed (the App and dev/validate.py both use this)."""
     from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
     from mortui.creatures import dummy, registry as creatures
-    from mortui.scenes import match
+    from mortui.scenes import main_menu, match
     from mortui.systems import (barricades, boss, chest, clue, doors, economy, gamble, interact, machines, perks,
                                 pickups,
                                 player, power, spawner, status)
@@ -88,12 +91,14 @@ def build_registry() -> Registry:
     rng_mod.register_commands(reg)
     sc_mod.register_commands(reg)
     save_mod.register_commands(reg)
+    settings_mod.register_commands(reg)
     console.register_commands(reg)
     panels.register_commands(reg)
     overlays.register_commands(reg)
     devlayer.register_commands(reg)
     bugrecord.register_commands(reg)
     match.register_commands(reg)
+    main_menu.register_commands(reg)
     player.register_commands(reg)
     economy.register_commands(reg)
     weapons.register_commands(reg)
@@ -142,6 +147,9 @@ class App:
         self.fx_vignette = True
         self.fx_mood = True                    # dust motes, fireflies, flicker, circuit pulse
         self.show_labels = False
+        self.show_fps = False                  # the FPS counter setting (slice 24)
+        self.hints_on = True                   # the Hints setting (first-time hints, doc 12 C6)
+        self.fps = 0.0                         # smoothed, for the FPS counter
         self.frame_clock = pygame.time.Clock()
         self.clock = Clocks()
         self.events = EventBus(lambda: self.clock.now)
@@ -167,6 +175,7 @@ class App:
         self.events.subscribe(self._on_error, kinds=("error",))
         self.events.subscribe(self._on_cmd, kinds=("cmd",))
 
+        self.apply_settings()                  # volumes, fullscreen, shake, FPS, hints from the save (slice 24)
         self.commands = build_registry()
         self.input.add_layer(SceneLayer(self))
         if test_mode:
@@ -182,7 +191,7 @@ class App:
         elif difficulty is not None:
             self.start_play(difficulty)
         else:
-            self.open_start_menu()
+            self.open_main_menu()
 
     def match_seed(self) -> int:
         """--seed, else a fresh one (normal play; no global random)."""
@@ -232,6 +241,54 @@ class App:
             raise CommandError("Only in test mode (--test).")
         return self.dev
 
+    # ---- settings (doc 12 D4, slice 24) ------------------------------------------------------------
+    def apply_settings(self, keys=None) -> None:
+        """Make the saved settings true now: the Settings page, `settings set`, `save set` and startup all end
+        here. `keys` = only those (None = all)."""
+        vals = settings_mod.values(self.save)
+        todo = set(vals) if keys is None else set(keys)
+        if todo & {"volume_master", "volume_music", "volume_sfx"}:
+            audio.set_volumes(master=vals["volume_master"], sfx=vals["volume_sfx"], music=vals["volume_music"])
+        if "fullscreen" in todo and not self.screen.set_fullscreen(vals["fullscreen"]):
+            if self.dev is not None and self.screen.problems:
+                self.dev.problem(self.screen.problems[-1])
+        if "shake" in todo:
+            self.fx_shake = vals["shake"]
+        if "fps" in todo:
+            self.show_fps = vals["fps"]
+        if "hints" in todo:
+            self.hints_on = vals["hints"]
+        scene = self.scene
+        if scene is not None and hasattr(scene, "sync_fx"):
+            scene.sync_fx()
+
+    def change_setting(self, key: str, value, source: str = "menu"):
+        """THE way a setting changes (menus, commands): clamp, save, apply, log. Returns the stored value."""
+        old = settings_mod.get(self.save, key)
+        new, changed = settings_mod.set(self.save, key, value)
+        if changed:
+            self.apply_settings((key,))
+            self.events.emit("settings", f"setting {key}: {settings_mod.show(key, old)} -> "
+                                         f"{settings_mod.show(key, new)} ({source})", key=key, value=new,
+                             source=source)
+        if self.save.error:
+            self.events.emit("error" if self.test_mode else "dev", f"settings not saved: {self.save.error}")
+        return new
+
+    def reset_settings(self, source: str = "menu") -> list[str]:
+        changed = settings_mod.reset(self.save)
+        self.apply_settings()
+        self.events.emit("settings", f"settings reset ({source}): {', '.join(changed) or 'nothing changed'}",
+                         key="*", source=source)
+        return changed
+
+    def _draw_fps(self, target: pygame.Surface) -> None:
+        """The FPS counter setting: small, top, left of the minimap (doc 12 C1 keeps the corners for the HUD)."""
+        text = texts.FPS_COUNTER.format(n=round(self.fps))
+        surf = self.assets.text("ui", balance.FPS_COUNTER_FONT_SIZE, text, balance.COLOR_FPS_TEXT)
+        x = balance.SCREEN_W - balance.HUD_MARGIN - balance.MINIMAP_SIZE - balance.FPS_COUNTER_GAP
+        target.blit(surf, surf.get_rect(topright=(x, balance.HUD_MARGIN)))
+
     # ---- scenes ----------------------------------------------------------------------------------
     @property
     def scene(self):
@@ -274,14 +331,14 @@ class App:
         self.start_log(sc)
         audio.set_music_mode("match")
 
-    def open_start_menu(self) -> None:
-        """Start screen (Play Easy / Play Hard / Quit)."""
-        from mortui.scenes.start import StartScene
+    def open_main_menu(self, page: str = "main") -> None:
+        """The main menu (doc 12 D1): Play -> Easy / Hard, Settings, Controls, Quit over the dim Music Room."""
+        from mortui.scenes.main_menu import MainMenuScene
         while self.scenes:
             self.pop()
         self.clock.reset_match()
-        self.push(StartScene(self))
-        self.events.emit("dev", "opened start screen")
+        self.push(MainMenuScene(self, page=page))
+        self.events.emit("dev", f"opened main menu ({page})")
         audio.set_music_mode("menu")
 
     def open_stats(self, summary, timers=None) -> None:
@@ -482,6 +539,11 @@ class App:
             t2 = time.perf_counter()
             scene.draw(self.screen.surface)
             update_s, draw_s = t2 - t1, time.perf_counter() - t2
+        if real_dt > 0:
+            a = balance.FPS_SMOOTHING
+            self.fps = (1 - a) * self.fps + a / real_dt if self.fps else 1.0 / real_dt
+        if self.show_fps and scene is not None:
+            self._draw_fps(self.screen.surface)
         work = time.perf_counter() - t0
         if self.auto_run is not None:
             for t in self.auto_run.due_shots(self.clock.game_time):
@@ -772,8 +834,8 @@ def register_app_commands(reg) -> None:
     def screen_(ctx, which):
         from mortui.scenes.stats import StatsScene
         if which == "menu":
-            ctx.open_start_menu()
-            return "Opened start screen."
+            ctx.open_main_menu()
+            return "Opened the main menu."
         if which == "stats":
             if isinstance(ctx.scene, StatsScene):
                 return "Already on the stats screen."
@@ -789,7 +851,7 @@ def register_app_commands(reg) -> None:
     reg.add("restart", restart, help="restart the match (test mode: the scenario again, like F9)")
     reg.add("screen", screen_, args=[Arg("which", CHOICE, choices=["death", "victory", "stats", "menu"],
                                          what="screen")],
-            help="show the death, victory, stats or start screen with the current match's stats",
+            help="show the death, victory, stats screen (with the current match's stats) or the main menu",
             example="screen victory")
     reg.add("audio", audio_show, help="sound system state (device, loaded files, channels, volumes, missing)")
     reg.add("art", art_cmd, args=[Arg("step", CHOICE, optional=True, choices=["auto", "png", "svg", "circle"],

@@ -417,9 +417,32 @@ def _machines_panel(app) -> dict | list:
     return info
 
 
+def _settings_panel(app) -> dict:
+    """Slice 24: every setting, where it's saved, what the window and the music really do."""
+    from mortui import audio
+    from mortui.core import settings as settings_mod
+    info = {k: settings_mod.show(k, v) for k, v in settings_mod.values(app.save).items()}
+    info["save"] = "in memory (test mode)" if app.save.in_memory else (app.save.path or "save.json")
+    w, h = app.screen.window_size()
+    info["window"] = f"{'fullscreen' if app.screen.fullscreen else 'window'} {w} x {h} · {app.screen.mode}"
+    info["applied"] = (f"shake {'on' if app.fx_shake else 'off'} · fps {'on' if app.show_fps else 'off'} · "
+                       f"hints {'on' if app.hints_on else 'off'}")
+    m = audio.music_info()
+    info["music"] = f"{m.get('mode')} · {m.get('state')} · {m.get('track')}"
+    info["music volume"] = m.get("volume", "-")
+    scene = app.scene
+    if hasattr(scene, "menu"):
+        info.update(scene.menu.debug_info())
+    pm = getattr(scene, "pause_menu", None)
+    if pm is not None and pm.is_open():
+        info["pause menu"] = pm.view
+    return info
+
+
 PANELS = {"clock": _clock_panel, "player": _player_panel, "match": _match_panel, "weapons": _weapons_panel,
           "dummy": _dummy_panel, "round": _round_panel, "room": _room_panel, "power": _power_panel,
-          "chest": _chest_panel, "boss": _boss_panel, "machines": _machines_panel}
+          "chest": _chest_panel, "boss": _boss_panel, "machines": _machines_panel,
+          "settings": _settings_panel}
 
 
 # ---- commands ------------------------------------------------------------------------------------

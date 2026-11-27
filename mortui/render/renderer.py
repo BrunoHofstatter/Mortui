@@ -49,11 +49,11 @@ from mortui.world.world import World
 
 
 class Renderer:
-    def __init__(self, world: World, assets: Assets):
+    def __init__(self, world: World, assets: Assets, region: tuple[int, int, int, int] | None = None):
         self.world = world
         self.state = world.map
         self.assets = assets
-        self.chunks = MapChunks(self.state, assets)
+        self.chunks = MapChunks(self.state, assets, region)     # region: the main menu bakes only its corner
         self.chunks_drawn = 0
         self._view: pygame.Surface | None = None       # zoomed view (test mode `cam zoom`)
         self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
@@ -74,6 +74,7 @@ class Renderer:
         self.glows: dict[str, list] = {}
         self.creatures_drawn = 0
         self.show_labels = False
+        self.show_player = True                        # the main menu's background hides the player (slice 24)
         self._label_cache: dict[str, pygame.Surface] = {}
         self.load_creatures()
 
@@ -218,7 +219,7 @@ class Renderer:
         self.perks.draw_bright(target, cam)
         self.machines.draw_bright(target, cam, now)
         p = self.world.player
-        if p is not None:
+        if p is not None and self.show_player:
             self.player_rig.draw(target, cam, p, self.world.time)
             self.hazards.draw_player_status(target, cam, now)
         self.effects.draw(target, cam, self.world.time)
