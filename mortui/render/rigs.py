@@ -256,7 +256,7 @@ def make_rig(assets, key: str):
 
 
 class CreatureRig:
-    NAMES = ("CREATURE_RIGS", "RIG_ANGLE_STEP", "TILE_PX", "SVG_SCALE")
+    NAMES = ("CREATURE_RIGS", "CARRIER_BABY_POSE", "RIG_ANGLE_STEP", "TILE_PX", "SVG_SCALE")
 
     def __init__(self, assets, key: str):
         self.assets = assets
@@ -287,10 +287,8 @@ class CreatureRig:
             if self.key == "carrier_zombie":
                 baby = balance.CREATURE_RIGS["baby_zombie"]
                 bundle = pygame.Surface((round(bl * px), round(bw_ * px)), pygame.SRCALPHA)
-                for part, size, center in (("arm", baby["arm"], (0.64, 0.15)),
-                                           ("arm", baby["arm"], (0.64, 0.85)),
-                                           ("body", baby["body"], (0.35, 0.5)),
-                                           ("head", (baby["head"], baby["head"]), (0.65, 0.5))):
+                for part, center in balance.CARRIER_BABY_POSE:
+                    size = (baby["head"], baby["head"]) if part == "head" else baby[part]
                     img = self.assets.image(f"baby_zombie_{part}", tuple(round(n * px) for n in size))
                     bundle.blit(img, img.get_rect(center=(round(center[0] * bl * px), round(center[1] * bw_ * px))))
                 base["back"] = bundle

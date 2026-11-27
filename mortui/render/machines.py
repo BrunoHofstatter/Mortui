@@ -302,9 +302,9 @@ class MachineLook:
                 continue
             if "burn" in d.runs:
                 r = max(3, round(c.hitbox * px))
-                for i in range(3):
-                    x = sx + (i - 1) * r / 2
-                    height = r * (1 + 0.3 * math.sin(now * 14 + i + c.id))
+                for i in range(balance.SLIME_FLAME_COUNT):
+                    x = sx + (i - (balance.SLIME_FLAME_COUNT - 1) / 2) * r / 2
+                    height = r * (1 + balance.SLIME_FLAME_SWAY * math.sin(now * balance.SLIME_FLAME_SPEED + i + c.id))
                     pygame.draw.polygon(target, balance.SLIME_FLAME,
                                         [(x-r/3, sy), (x, sy-height), (x+r/3, sy)])
             if "bleed" not in d.runs:

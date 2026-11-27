@@ -1316,6 +1316,21 @@ POISON_BUBBLE_RADIUS_PX = 3.6           # px starting bubble radius
 POISON_BUBBLE_RISE = 0.85               # tiles bubbles rise above player
 POISON_BOIL_PERIOD = 1.6                # s per slow boil pulse on Poison Zombies
 POISON_BOIL_SPOTS = ((0.14, -0.34, 3.0), (-0.08, 0.36, 3.2), (-0.22, -0.10, 2.4))  # (local x, y tiles, base px r)
+SLIME_COLOR = (115, 218, 59)
+SLIME_CORE = (212, 253, 134)
+SLIME_FLAME = (255, 125, 42)
+PULSE_COLOR = (80, 215, 255)
+PULSE_CORE = (218, 250, 255)
+PULSE_ARC_DEPTH = 0.42
+HOUND_DRAIN_COLOR = (218, 53, 48)
+HOUND_DRAIN_FLASH = 0.14
+SLIME_FLAME_COUNT = 3
+SLIME_FLAME_SPEED = 14.0
+SLIME_FLAME_SWAY = 0.3
+PULSE_LINE_PX = 4
+PULSE_POINT_PX = 2
+CARRIER_BABY_POSE = (("arm", (0.64, 0.15)), ("arm", (0.64, 0.85)),
+                     ("body", (0.35, 0.5)), ("head", (0.65, 0.5)))
 POISON_BOIL_PULSE_RANGE = (0.75, 1.20)  # min / max boil radius multiplier during pulse
 POISON_DRIP_COUNT = 5                   # green droplets flung on a Poison Zombie's attack
 POISON_DRIP_TIME = 0.32                 # s
@@ -1478,18 +1493,12 @@ SLIME_DAMAGE = ((30, 55, 75, 90), (41, 74, 101, 121), (51, 92, 126, 151), (60, 1
 SLIME_BURN_DPS = (0, 10, 15, 20)
 SLIME_BURN_TIME = 3.0
 SLIME_SPREAD_RADIUS = 1.0
-SLIME_COLOR = (115, 218, 59)
-SLIME_CORE = (212, 253, 134)
-SLIME_FLAME = (255, 125, 42)
 PULSE_POINTS = 7
 PULSE_SPEED = 15.0
 PULSE_WIDTH = (1.5, 8.0)
 PULSE_CHARGE_STAGES = ((0.5, 11.0, 5), (1.0, 14.0, 4))
 PULSE_RECALL_DAMAGE = 0.5
 PULSE_END_WAIT = 0.5
-PULSE_COLOR = (80, 215, 255)
-PULSE_CORE = (218, 250, 255)
-PULSE_ARC_DEPTH = 0.42
 
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
@@ -1637,8 +1646,6 @@ HOUND_MAX_LATCHED = 3
 HOUND_LATCH_SLOW_BY_COUNT = (0.20, 0.30, 0.35)
 HOUND_CIRCLE_RADIUS = 4.0
 HOUND_DRAIN_INTERVAL = 0.5
-HOUND_DRAIN_FLASH = 0.14
-HOUND_DRAIN_COLOR = (218, 53, 48)
 STANDIN_COOLDOWN = 1.0          # s: a stand-in whose own row has no cooldown (Bombers) attacks again after this
 STANDIN_MAX_REACH = 1.5         # tiles: a stand-in is a MELEE chaser; ranged rows (Skeleton, Splasher) cap here
 
@@ -2625,6 +2632,14 @@ def load_checks():
          "WEB_FADE_TIME must not be longer than WEB_DURATION")
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
+    for name in ("PULSE_COLOR", "PULSE_CORE", "SLIME_COLOR", "SLIME_CORE", "SLIME_FLAME", "HOUND_DRAIN_COLOR"):
+        need(is_rgb(g[name]), f"{name} must be an RGB color")
+    for name in ("SLIME_FLAME_COUNT", "PULSE_LINE_PX", "PULSE_POINT_PX"):
+        need(is_int(g[name]) and g[name] > 0, f"{name} must be a positive integer")
+    need(isinstance(CARRIER_BABY_POSE, (list, tuple)) and all(isinstance(row, (list, tuple)) and len(row) == 2
+         and row[0] in ("body", "arm", "head") and isinstance(row[1], (list, tuple)) and len(row[1]) == 2
+         and all(is_finite(n) and 0 <= n <= 1 for n in row[1]) for row in CARRIER_BABY_POSE),
+         "CARRIER_BABY_POSE needs (part, normalized center) pairs")
     need(is_int(SLIME_MAX_BOUNCES) and SLIME_MAX_BOUNCES >= 0, "SLIME_MAX_BOUNCES must be a nonnegative integer")
     need(isinstance(SLIME_DAMAGE, (tuple, list)) and len(SLIME_DAMAGE) == 4
          and all(isinstance(row, (tuple, list)) and len(row) == 4 and all(is_finite(n) and n > 0 for n in row)
@@ -2647,7 +2662,7 @@ def load_checks():
          and len(HOUND_LATCH_SLOW_BY_COUNT) == HOUND_MAX_LATCHED and
          all(is_finite(n) and 0 <= n < 1 for n in HOUND_LATCH_SLOW_BY_COUNT),
          "hound latch slots need one fractional slow each")
-    for name in ("SLIME_SPEED", "SLIME_RADIUS", "SLIME_BURN_TIME", "SLIME_SPREAD_RADIUS", "PULSE_SPEED",
+    for name in ("SLIME_FLAME_SPEED", "SLIME_FLAME_SWAY", "PULSE_ARC_DEPTH", "SLIME_SPEED", "SLIME_RADIUS", "SLIME_BURN_TIME", "SLIME_SPREAD_RADIUS", "PULSE_SPEED",
                  "PULSE_END_WAIT", "HOUND_DRAIN_FLASH", "HOUND_CIRCLE_RADIUS", "HOUND_DRAIN_INTERVAL", "POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
                  "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF",
                  "POISON_BUBBLE_PERIOD", "POISON_BUBBLE_RADIUS_PX", "POISON_BUBBLE_RISE",

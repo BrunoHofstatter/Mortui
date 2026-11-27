@@ -139,7 +139,7 @@ class Renderer:
     # Values that change how already-loaded images look: F5 clears the asset caches for them.
     _ASSET_NAMES = ("SVG_SCALE", "SHAPE_FALLBACK_COLOR", "FONT_FILES", "COLOR_OUTLINE")
     _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX", "ENEMIES", "BOSSES",
-                       "BOSS_RIGS",
+                       "BOSS_RIGS", "CARRIER_BABY_POSE",
                        "CREATURE_RIGS", "RIG_ANGLE_STEP", "STANDIN_COLOR", "STANDIN_LABEL_COLOR", "COLOR_WINDUP_GLOW",
                        "WINDUP_GLOW_SCALE", "WINDUP_GLOW_LEVELS", "STANDIN_FONT_SIZE", "STANDIN_FACING_PX")
     _LABEL_NAMES = ("LABEL_FONT_SIZE", "LABEL_BG_ALPHA", "COLOR_LABEL_TEXT")
@@ -253,9 +253,9 @@ class Renderer:
                     continue
                 bend = balance.PULSE_ARC_DEPTH * (2 * offset) ** 2
                 pos = cam.world_to_screen((point[0] - bend * wave.dx) * px, (point[1] - bend * wave.dy) * px)
-                pygame.draw.circle(target, balance.PULSE_CORE, pos, 2)
+                pygame.draw.circle(target, balance.PULSE_CORE, pos, balance.PULSE_POINT_PX)
                 if previous:
-                    pygame.draw.line(target, balance.PULSE_COLOR, previous, pos, 4)
+                    pygame.draw.line(target, balance.PULSE_COLOR, previous, pos, balance.PULSE_LINE_PX)
                     pygame.draw.line(target, balance.PULSE_CORE, previous, pos)
                 previous = pos
 
