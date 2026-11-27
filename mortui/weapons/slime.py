@@ -3,7 +3,7 @@ import math
 
 import balance
 from mortui.systems import combat, status
-from mortui.weapons.moving import targets
+from mortui.weapons.moving import PlayerShot, targets
 from mortui.world import physics
 
 
@@ -25,21 +25,35 @@ def contact_normal(blocked, x, y, dx, dy, radius):
     return next(iter(normals), None)
 
 
-class SlimeBall:
+class SlimeBall(PlayerShot):
+    state = "fly"
+
+    @property
+    def position(self):
+        return self.x, self.y
+
+    @property
+    def hitbox(self):
+        return balance.SLIME_RADIUS
+
     def __init__(self, player, gun, stats, sid):
         self.gun, self.sid = gun, sid
         self.x, self.y = player.position
         self.dx, self.dy = math.cos(player.facing), math.sin(player.facing)
         self.level = stats["level"]
+        self.direct_damage = stats["damage"]
         self.limit = stats["range"]
         self.distance = 0.0
         self.bounces = 0
         self.path = [player.position]
 
     def refresh(self, changed):
-        self.limit = balance.WEAPONS[self.gun.key]["range"]
+        from mortui.weapons.upgrades import level_stats
+        stats = level_stats(self.gun.key, self.level)
+        self.direct_damage, self.limit = stats["damage"], stats["range"]
 
     def update(self, world, dt):
+        self.state_time += dt
         left = min(balance.SLIME_SPEED * dt, self.limit - self.distance)
         r = balance.SLIME_RADIUS
         blocked = world.map.blocks_shots
@@ -75,7 +89,8 @@ class SlimeBall:
     def land(self, world, creature):
         row = balance.SLIME_DAMAGE[self.level]
         index = min(self.bounces, len(row) - 1)
-        hit = combat.CreatureHit(row[index], self.gun.key, shot=self.sid, direction=(self.dx, self.dy),
+        damage = row[index] if index else self.direct_damage
+        hit = combat.CreatureHit(damage, self.gun.key, shot=self.sid, direction=(self.dx, self.dy),
                                  note=f"{self.bounces} bounces")
         result = combat.hit_creature(world, creature, hit)
         if self.level >= 2 and index and result and result.removed > 0 and not result.killed:

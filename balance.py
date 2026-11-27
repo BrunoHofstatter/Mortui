@@ -1527,10 +1527,11 @@ WEAPONS = {
                     {"damage": 23, "total": 450},
                     {"damage": 29, "magazine": 75, "unique": "slow_trail"},
                     {"damage": 34, "total": 540, "unique": "speed_trail"})},
-    "slime_gun": {"type": "gun", "fire_mode": "semi", "shot": "slime", "damage": 30, "fire_interval": 0.4,
+    "slime_gun": {"type": "gun", "fire_mode": "semi", "shot": "slime", "damage": SLIME_DAMAGE[0][0], "fire_interval": 0.4,
                   "magazine": 8, "reserve": 72, "reload_time": 1.2, "range": 50.0, "pierce": 0, "knockback": 0.0,
-                  "upgrades": ({"damage": 41, "total": 100}, {"damage": 51, "magazine": 10, "unique": "fire"},
-                               {"damage": 60, "total": 120, "unique": "spreading_fire"})},
+                  "upgrades": ({"damage": SLIME_DAMAGE[1][0], "total": 100},
+                               {"damage": SLIME_DAMAGE[2][0], "magazine": 10, "unique": "fire"},
+                               {"damage": SLIME_DAMAGE[3][0], "total": 120, "unique": "spreading_fire"})},
     "pulse_cannon": {"type": "gun", "fire_mode": "semi", "shot": "pulse", "damage": 60, "fire_interval": 0.70,
                      "magazine": 6, "reserve": 42, "reload_time": 1.2, "range": 8.0, "pierce": 6, "knockback": 2.5,
                      "upgrades": ({"damage": 81, "total": 60},
@@ -2624,26 +2625,30 @@ def load_checks():
          "WEB_FADE_TIME must not be longer than WEB_DURATION")
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
-    # Poison Zombie & Splasher (slice 29)
-    need(SLIME_SPEED > 0 and SLIME_RADIUS > 0 and SLIME_BURN_TIME > 0 and SLIME_SPREAD_RADIUS > 0
-         and isinstance(SLIME_MAX_BOUNCES, int) and SLIME_MAX_BOUNCES >= 0, "invalid slime projectile settings")
-    need(len(SLIME_DAMAGE) == 4 and all(len(row) == 4 and all(is_num(n) and n > 0 for n in row)
-         and list(row) == sorted(row) for row in SLIME_DAMAGE), "SLIME_DAMAGE needs four increasing bounce values per level")
-    need(len(SLIME_BURN_DPS) == 4 and SLIME_BURN_DPS[0] == 0 and all(is_num(n) and n > 0 for n in SLIME_BURN_DPS[1:]),
+    need(is_int(SLIME_MAX_BOUNCES) and SLIME_MAX_BOUNCES >= 0, "SLIME_MAX_BOUNCES must be a nonnegative integer")
+    need(isinstance(SLIME_DAMAGE, (tuple, list)) and len(SLIME_DAMAGE) == 4
+         and all(isinstance(row, (tuple, list)) and len(row) == 4 and all(is_finite(n) and n > 0 for n in row)
+                 and list(row) == sorted(row) for row in SLIME_DAMAGE),
+         "SLIME_DAMAGE needs four increasing bounce values per level")
+    need(isinstance(SLIME_BURN_DPS, (tuple, list)) and len(SLIME_BURN_DPS) == 4 and SLIME_BURN_DPS[0] == 0
+         and all(is_finite(n) and n > 0 for n in SLIME_BURN_DPS[1:]),
          "SLIME_BURN_DPS needs a direct hit and three bank strengths")
-    need(isinstance(PULSE_POINTS, int) and PULSE_POINTS >= 2 and PULSE_POINTS % 2 == 1,
+    need(is_int(PULSE_POINTS) and PULSE_POINTS >= 3 and PULSE_POINTS % 2 == 1,
          "PULSE_POINTS must be odd and at least three")
-    need(len(PULSE_WIDTH) == 2 and 0 < PULSE_WIDTH[0] <= PULSE_WIDTH[1] and PULSE_SPEED > 0,
-         "pulse speed and widening widths must be positive")
-    need(0 < PULSE_RECALL_DAMAGE <= 1 and PULSE_END_WAIT > 0, "invalid pulse recall settings")
-    need(len(PULSE_CHARGE_STAGES) == 2 and all(len(row) == 3 and all(v > 0 for v in row)
-         and isinstance(row[2], int) for row in PULSE_CHARGE_STAGES)
+    need(isinstance(PULSE_WIDTH, (tuple, list)) and len(PULSE_WIDTH) == 2
+         and all(is_finite(v) for v in PULSE_WIDTH) and 0 < PULSE_WIDTH[0] <= PULSE_WIDTH[1],
+         "PULSE_WIDTH must widen from a positive initial width")
+    need(is_finite(PULSE_RECALL_DAMAGE) and 0 < PULSE_RECALL_DAMAGE <= 1, "invalid pulse recall damage")
+    need(isinstance(PULSE_CHARGE_STAGES, (tuple, list)) and len(PULSE_CHARGE_STAGES) == 2
+         and all(isinstance(row, (tuple, list)) and len(row) == 3 and all(is_finite(v) and v > 0 for v in row)
+                 and is_int(row[2]) for row in PULSE_CHARGE_STAGES)
          and PULSE_CHARGE_STAGES[0][0] < PULSE_CHARGE_STAGES[1][0], "invalid pulse charge stages")
-    need(isinstance(HOUND_MAX_LATCHED, int) and HOUND_MAX_LATCHED > 0 and
-         len(HOUND_LATCH_SLOW_BY_COUNT) == HOUND_MAX_LATCHED and
-         all(is_num(n) and 0 <= n < 1 for n in HOUND_LATCH_SLOW_BY_COUNT),
+    need(is_int(HOUND_MAX_LATCHED) and HOUND_MAX_LATCHED > 0 and isinstance(HOUND_LATCH_SLOW_BY_COUNT, (tuple, list))
+         and len(HOUND_LATCH_SLOW_BY_COUNT) == HOUND_MAX_LATCHED and
+         all(is_finite(n) and 0 <= n < 1 for n in HOUND_LATCH_SLOW_BY_COUNT),
          "hound latch slots need one fractional slow each")
-    for name in ("HOUND_CIRCLE_RADIUS", "HOUND_DRAIN_INTERVAL", "POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
+    for name in ("SLIME_SPEED", "SLIME_RADIUS", "SLIME_BURN_TIME", "SLIME_SPREAD_RADIUS", "PULSE_SPEED",
+                 "PULSE_END_WAIT", "HOUND_DRAIN_FLASH", "HOUND_CIRCLE_RADIUS", "HOUND_DRAIN_INTERVAL", "POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
                  "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF",
                  "POISON_BUBBLE_PERIOD", "POISON_BUBBLE_RADIUS_PX", "POISON_BUBBLE_RISE",
                  "POISON_BOIL_PERIOD", "POISON_DRIP_TIME", "POISON_DRIP_SPEED",
