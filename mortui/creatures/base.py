@@ -549,7 +549,7 @@ class Creature:
         if edge <= reach and not blocked:
             self.landed += 1
             player_sys.queue_hit(p, Hit(s["damage"], self.name, s["armor_pierce"], (self.x, self.y), self.tier_dmg,
-                                        kind="melee", sender=self.id))
+                                        kind="melee", sender=self.id, sender_ref=self))
             world.emit("creature", f"{self.name} attack lands (player {edge:.2f} <= {reach:g} tiles)", what="attack",
                        target=self.id, key=self.key, landed=True)
         else:

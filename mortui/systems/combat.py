@@ -29,6 +29,7 @@ class Hit:
     knockback: float | None = None              # start speed of the push; None = balance.HIT_KNOCKBACK
     kind: str = "other"                         # "melee" | "projectile" | "explosion" | "dev" | "other"
     sender: int | None = None                   # creature id of the attacker (Saber U3 reflect)
+    sender_ref: object | None = None            # optional direct creature reference (avoids scanning world.creatures)
 
 
 def reduction(defense: float, pierce: float = 0.0) -> float:

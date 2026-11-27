@@ -400,3 +400,123 @@ def test_saber_u3_reflects_bone_and_melee_for_2x_damage_and_skips_dead_sender(ma
     assert w.unique_counts["blocks"] == 4
     assert w.unique_counts["reflects"] == 3            # no reflect on a dead sender
     assert events(w, "weapon", "reflect_dead")
+
+
+# ---- review regression tests (Astra 6.2 high findings) ---------------------------------------------------
+def test_grazing_queen_web_outside_front_arc_is_never_double_checked(map_data):
+    """Finding #1: a Queen web arriving from 60 deg off facing (outside 45 deg half-arc) hits once: HP drops, slow &
+    cobweb apply, and Saber does NOT block or reflect it in resolve_hits."""
+    w = make_world(map_data)
+    p = w.player
+    hold_melee(w, "saber", 3)
+    aim(w, PX + 10.0, PY)                              # facing east (0 deg)
+    ang = math.radians(60.0)                           # 60 deg south-east: outside front 90 deg (+/-45 deg)
+    q = queen_mod.Queen(w.next_id(), queen_mod.KEY, PX + math.cos(ang) * 5.2, PY + math.sin(ang) * 5.2)
+    w.creatures.append(q)
+    steps(w, 2)
+    hp0 = p.hp
+    q_hp0 = q.hp
+    # Aim slightly off-center (grazing the front rim of the player's hitbox)
+    projectiles.fire(w, q, "web", p.x + 0.45, p.y, speed=20.0, damage=6.0, max_dist=13.0,
+                     slow=(0.30, 2.0, queen_mod.WEB_SLOW_SOURCE), patch=True)
+    steps(w, 6)
+    wb.press_fire(w, p)
+    steps(w, 12)
+    assert p.hp < hp0                                  # damage landed (not blocked)
+    assert status.slow_of(p, w.time)[0] == pytest.approx(0.30)
+    assert len(w.webs) == 1
+    assert w.unique_counts["blocks"] == 0 and w.unique_counts["reflects"] == 0
+    assert q.hp == q_hp0
+
+
+def test_ray_gun_rear_click_buffer_near_end_of_empty_reload(map_data):
+    """Finding #2: a right click inside CLICK_BUFFER of an empty reload finishing fires the rear shot at reload end;
+    a right click outside CLICK_BUFFER is dropped."""
+    w = make_world(map_data)
+    p = w.player
+    hold_gun(w, "ray_gun", 2)
+    aim(w, PX + 10.0, PY)
+    gun = p.weapons.slots[1]
+    # 1. Click outside CLICK_BUFFER (0.25 s left on empty reload) -> dropped
+    gun.mag = 0
+    wb.press_reload(w, p)
+    assert gun.reloading
+    steps(w, round((balance.RELOAD_TIME_DEFAULT - 0.25) * 60))
+    wb.press_alt(w, p)
+    steps(w, 20)                                       # reload finishes
+    assert not gun.reloading and gun.mag == 16 and w.unique_counts["rear_shots"] == 0
+    # 2. Click inside CLICK_BUFFER (0.06 s left on empty reload) -> buffered and fires at reload end!
+    gun.mag = 0
+    wb.press_reload(w, p)
+    steps(w, round((balance.RELOAD_TIME_DEFAULT - 0.06) * 60))
+    wb.press_alt(w, p)
+    steps(w, 6)                                        # reload finishes
+    assert not gun.reloading and gun.mag == 15 and w.unique_counts["rear_shots"] == 1
+
+
+def test_ray_gun_repeated_and_alternating_empty_clicks_emit_dry_each_time(map_data):
+    """Finding #5: repeated right clicks and alternating left/right clicks with 0 ammo each emit a `dry` event."""
+    w = make_world(map_data)
+    p = w.player
+    hold_gun(w, "ray_gun", 2)
+    gun = p.weapons.slots[1]
+    gun.mag = 0
+    gun.reserve = 0
+    for _ in range(3):
+        wb.press_alt(w, p)
+        steps(w, 2)
+    assert len(events(w, "weapon", "dry")) == 3
+    wb.press_fire(w, p)
+    steps(w, 2)
+    wb.press_alt(w, p)
+    steps(w, 2)
+    assert len(events(w, "weapon", "dry")) == 5
+
+
+def test_saber_reflect_carries_positive_shot_id(map_data):
+    """Finding #6: reflected hits get a positive shot_id matching the reflect event so Overlays never leaks _pending[0]."""
+    w = make_world(map_data)
+    p = w.player
+    hold_melee(w, "saber", 3)
+    aim(w, PX + 10.0, PY)
+    sk = creatures.spawn(w, "skeleton", x=PX + 5.0, y=PY)
+    projectiles.fire(w, sk, "bone", p.x, p.y)
+    steps(w, 4)
+    wb.press_fire(w, p)
+    steps(w, 12)
+    ref = events(w, "weapon", "reflect")
+    hits = [e for e in events(w, "hit") if e.data.get("target") == sk.id]
+    assert len(ref) == 1 and ref[0].data["shot"] > 0
+    assert len(hits) == 1 and hits[0].data["shot"] == ref[0].data["shot"]
+
+
+def test_validation_rejects_broken_slice28_data(monkeypatch):
+    """Finding #3: check_uniques and balance.load_checks catch non-360 Hammer U2 arc, missing U3 rear override, and
+    missing OVERLAY_UNIQUE_COLORS keys."""
+    from copy import deepcopy
+    from mortui.devmode import checks
+
+    # 1. Hammer U2 arc = 180 instead of 360
+    bad_weapons = deepcopy(balance.WEAPONS)
+    h_ups = list(bad_weapons["hammer"]["upgrades"])
+    h_ups[1] = dict(h_ups[1], arc=180)
+    bad_weapons["hammer"]["upgrades"] = tuple(h_ups)
+    monkeypatch.setattr(balance, "WEAPONS", bad_weapons)
+    rep = checks.Report()
+    checks.check_uniques(rep)
+    assert any("360" in e for e in rep.errors), rep.errors
+
+    # 2. Missing explicit U3 rear override on Ray Gun
+    bad_weapons2 = deepcopy(balance.WEAPONS)
+    r_ups = list(bad_weapons2["ray_gun"]["upgrades"])
+    r_ups[2] = {k: v for k, v in r_ups[2].items() if k != "rear"}
+    bad_weapons2["ray_gun"]["upgrades"] = tuple(r_ups)
+    monkeypatch.setattr(balance, "WEAPONS", bad_weapons2)
+    rep2 = checks.Report()
+    checks.check_uniques(rep2)
+    assert any("rear" in e for e in rep2.errors), rep2.errors
+
+    # 3. Missing key in OVERLAY_UNIQUE_COLORS (mutate in place so loader-copied load_checks.__globals__ sees it)
+    monkeypatch.delitem(balance.OVERLAY_UNIQUE_COLORS, "block_idle")
+    assert any("OVERLAY_UNIQUE_COLORS" in e for e in balance.load_checks())
+

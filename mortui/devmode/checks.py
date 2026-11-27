@@ -391,10 +391,20 @@ def check_uniques(report: Report) -> None:
         errors.append("lone target: no bonus alone, or a bonus in a crowd")
     if balance.SNIPER_CRIT_MULT <= 1:
         errors.append("SNIPER_CRIT_MULT must be above 1 (a crit hits harder)")
+    h2 = upgrades.level_stats("hammer", 2).get("arc", 0)
+    h3 = upgrades.level_stats("hammer", 3).get("arc", 0)
+    if h2 != 360 or h3 != 360:
+        errors.append(f"hammer U2/U3 full_swing arc must be 360 (got U2 {h2}, U3 {h3})")
+    ray_rows = upgrades.rows("ray_gun")
+    r2_raw = ray_rows[1].get("rear") if len(ray_rows) >= 2 else None
+    r3_raw = ray_rows[2].get("rear") if len(ray_rows) >= 3 else None
+    if r2_raw != balance.RAY_REAR_DAMAGE[0] or r3_raw != balance.RAY_REAR_DAMAGE[1]:
+        errors.append(f"ray_gun U2/U3 explicit rear shares {r2_raw}/{r3_raw} must match RAY_REAR_DAMAGE "
+                      f"{balance.RAY_REAR_DAMAGE}")
     r2 = upgrades.level_stats("ray_gun", 2).get("rear", 0)
     r3 = upgrades.level_stats("ray_gun", 3).get("rear", 0)
-    if not (0 < r2 <= r3):
-        errors.append(f"ray_gun rear shares U2 {r2} / U3 {r3} must satisfy 0 < U2 <= U3")
+    if not (0 < r2 < r3):
+        errors.append(f"ray_gun rear shares U2 {r2} / U3 {r3} must satisfy 0 < U2 < U3")
     if uniques.heat_damage_mult(0.9) <= 1.0 or uniques.heat_speed_bonus(1.0)[0] <= 0.0:
         errors.append("laser heat_damage / heat_speed must raise damage and speed with heat")
     if balance.SABER_REFLECT_MULT <= 1.0 or balance.HAMMER_STUN_TIME <= 0.0:

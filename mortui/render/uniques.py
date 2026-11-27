@@ -42,6 +42,7 @@ class UniqueLook:
     def __init__(self, world, assets):
         self.world = world
         self.assets = assets
+        self.particles_enabled = True
         self.crits: deque = deque(maxlen=32)          # (time, x, y, r)
         self.parries: deque = deque(maxlen=16)        # (time, x, y, angle)
         self.reflects: deque = deque(maxlen=16)       # (time, x0, y0, x1, y1)
@@ -187,18 +188,21 @@ class UniqueLook:
             pygame.draw.lines(target, balance.COLOR_SABER_BLOCK, False, pts, gw)
             pygame.draw.lines(target, balance.COLOR_SABER_BLOCK_CORE, False, pts, 2)
         w = p.weapons.held_weapon()
-        if isinstance(w, wb.Gun) and w.heat is not None and balance.LASER_HEAT_AURA_WISPS > 0:
+        if (self.particles_enabled and isinstance(w, wb.Gun) and w.heat is not None
+                and balance.LASER_HEAT_AURA_WISPS > 0):
             s = wb.wstats(w)
             if uniques.has(s, uniques.HEAT_SPEED):
                 frac = laser.fraction(w.heat, s)
                 if frac > 0.02:
                     n = balance.LASER_HEAT_AURA_WISPS
-                    rad = (p.hitbox + 0.25) * px
+                    rad = (p.hitbox + balance.LASER_HEAT_AURA_OFFSET) * px
+                    spd0, spd1 = balance.LASER_HEAT_AURA_SPEED
+                    px0, px1 = balance.LASER_HEAT_AURA_PX
                     for i in range(n):
-                        ang = now * (3.5 + 3.0 * frac) + i * (2 * math.pi / n)
+                        ang = now * (spd0 + spd1 * frac) + i * (2 * math.pi / n)
                         wx = cx + math.cos(ang) * rad
                         wy = cy + math.sin(ang) * rad
-                        sz = max(1, round(1.5 + 2.0 * frac))
+                        sz = max(1, round(px0 + px1 * frac))
                         pygame.draw.circle(target, balance.COLOR_LASER_HEAT_AURA, (round(wx), round(wy)), sz)
 
     def _draw_parries(self, target: pygame.Surface, cam, now: float, px: int) -> None:
@@ -216,14 +220,19 @@ class UniqueLook:
             g = self.parry_flash[min(self.FLASH_STEPS - 1, int(k * self.FLASH_STEPS))]
             target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
                         special_flags=pygame.BLEND_RGB_ADD)
-            spread = 0.9
+            if not self.particles_enabled or balance.SABER_PARRY_SPARKS <= 0:
+                continue
+            count = balance.SABER_PARRY_SPARKS
+            spread = balance.SABER_PARRY_SPREAD
             slen = balance.SPARK_LENGTH * px * (1.2 - 0.8 * f)
             reach = balance.SPARK_LENGTH * px * f * 0.7
-            for i in range(5):
-                a = ang + (i - 2) * spread * 0.45
+            mid = (count - 1) / 2.0
+            step = spread / max(1.0, mid)
+            for i in range(count):
+                a = ang + (i - mid) * step
                 x0, y0 = sx + math.cos(a) * reach, sy + math.sin(a) * reach
                 pygame.draw.line(target, balance.COLOR_SABER_BLOCK_CORE, (x0, y0),
-                                 (x0 + math.cos(a) * slen, y0 + math.sin(a) * slen), 2)
+                                 (x0 + math.cos(a) * slen, y0 + math.sin(a) * slen), balance.SABER_PARRY_SPARK_PX)
 
     def _draw_reflects(self, target: pygame.Surface, cam, now: float, px: int) -> None:
         life = balance.SABER_REFLECT_TIME

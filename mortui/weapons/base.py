@@ -202,7 +202,8 @@ class Loadout:
         self.forced_trigger: str | None = None   # test tool `trigger on|spam`
         self.infammo = False
         self.shot_id = 0                         # shots and swings, numbered (lane, `shots` overlay)
-        self.dry_logged = False                  # one "click, empty" per press
+        self.dry_logged = False                  # one "click, empty" per left press
+        self.alt_dry_logged = False              # one "click, empty" per right press (Ray Gun rear shot)
         self.last: dict = {}                     # the last shot: pellets, hits, unique multiplier (checks, slice 27)
 
     def held_weapon(self) -> Gun | MeleeWeapon | None:
@@ -482,11 +483,12 @@ def set_trigger(p, held: bool) -> None:
 
 
 def press_alt(world, p) -> None:
-    """Right click down (doc 01 §8): the Knife U3 stab while holding the knife. Resolved in the next game step (with
-    the click buffer); with nothing to do it is dropped."""
+    """Right click down (doc 01 §8): Knife U3 stab or Ray Gun U2 / U3 rear shot. Resolved in the next game step
+    (with the click buffer); with nothing to do it is dropped."""
     if p.dead:
         return
     p.weapons.alt_time = world.time
+    p.weapons.alt_dry_logged = False
 
 
 def ready_time(lo: Loadout, w) -> float:
@@ -671,7 +673,8 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None
             landed += r["landed"]
             ex, ey = r["end"]
             pellets.append((ex, ey, r["stop"], a))
-        lo.last = {"pellets": len(pellets), "hits": hits, "mult": base_mult, "rear": rear}
+        lo.last = {"pellets": len(pellets), "hits": hits, "mult": base_mult, "rear": rear,
+                   "damage": sum(h["damage"] for h in landed if not h.get("absorbed"))}
         if uniques.has(s, uniques.GLANCING_STUN):
             _glancing_stun(world, landed)
         mid = pellets[len(pellets) // 2]
@@ -693,7 +696,8 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None
         hitscan.apply(world, p, gun.key, result, sid, stats=s, base_mult=base_mult, base_note=base_note)
         got = result["landed"]
         gun.crits += sum(1 for h in got if h.get("crit"))
-        lo.last = {"pellets": 1, "hits": len(got), "mult": got[0]["mult"] if got else base_mult, "rear": rear}
+        lo.last = {"pellets": 1, "hits": len(got), "mult": got[0]["mult"] if got else base_mult, "rear": rear,
+                   "damage": got[0]["damage"] if got else 0.0}
         if gun.trail_next is not None:           # the trail burst's first bullet: its ray is the trail
             uniques.lay(world, gun.trail_next, p.x, p.y, ex, ey, f"{gun.key} burst {gun.bursts}")
             gun.trail_next = None
@@ -775,11 +779,10 @@ def _land_swing(world, p, m: MeleeWeapon) -> None:
 def _hammer_stun(world, landed: list[dict]) -> None:
     """Hammer U3: every surviving unshielded creature hit is stunned HAMMER_STUN_TIME (bosses / dummies immune)."""
     from mortui.systems import status
-    by_id = {c.id: c for c in world.creatures}
     for h in landed:
         if h.get("absorbed") or h.get("killed"):
             continue
-        c = by_id.get(h["target"])
+        c = h.get("creature")
         if c is not None and not c.dead and status.stun(world, c, balance.HAMMER_STUN_TIME, "hammer stun"):
             world.unique_counts["hammer_stuns"] += 1
 
@@ -795,13 +798,12 @@ def _alt(world, p, w, dt: float) -> None:
         if p.sprinting:
             lo.alt_time = None
             return
-        if w.mag <= 0:
+        if w.mag <= 0 and not w.reloading:
             lo.alt_time = None
-            if not w.reloading:
-                why = start_reload(world, p, w)
-                if why is not None and not lo.dry_logged:
-                    lo.dry_logged = True
-                    _emit(world, f"{w.key}: click, empty ({why})", what="dry", weapon=w.key)
+            why = start_reload(world, p, w)
+            if why is not None and not lo.alt_dry_logged:
+                lo.alt_dry_logged = True
+                _emit(world, f"{w.key}: click, empty ({why})", what="dry", weapon=w.key)
             return
         ready = max(w.next_rear, lo.switch_end, w.reload_end if w.reloading else -1.0)
         if now >= ready - eps:

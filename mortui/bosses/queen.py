@@ -415,7 +415,7 @@ class Queen(Creature):
         if edge <= reach and not blocked:
             self.landed += 1
             player_sys.queue_hit(p, Hit(bite["damage"], self.name, self.bstats["armor_pierce"], (self.x, self.y),
-                                        self.tier_dmg, kind="melee", sender=self.id))
+                                        self.tier_dmg, kind="melee", sender=self.id, sender_ref=self))
             world.emit("creature", f"{self.name} bite lands (player {edge:.2f} <= {reach:g} tiles)", what="attack",
                        target=self.id, key=self.key, landed=True, attack="bite")
         else:

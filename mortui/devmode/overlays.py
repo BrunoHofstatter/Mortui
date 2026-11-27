@@ -114,16 +114,16 @@ class Overlays:
     # ---- `shots` traces (events -> what to draw) -------------------------------------------------
     def on_event(self, ev) -> None:
         d = ev.data
-        if ev.kind == "weapon" and d.get("what") in ("shot", "swing_hit"):
-            trace = {"kind": "ray" if d["what"] == "shot" else "arc", "time": ev.time, "data": d, "hits": []}
+        if ev.kind == "weapon" and d.get("what") in ("shot", "swing_hit", "reflect"):
+            trace = {"kind": "arc" if d["what"] == "swing_hit" else "ray", "time": ev.time, "data": d, "hits": []}
             if len(self.traces) == self.traces.maxlen:
                 old = self.traces[0]
                 self._trace_by_shot.pop(old["data"].get("shot"), None)
             self.traces.append(trace)
             self._trace_by_shot[d.get("shot")] = trace
-            for x, y in self._pending.pop(d.get("shot"), []):     # hits that landed before the swing event
+            for x, y in self._pending.pop(d.get("shot"), []):     # hits that landed before the swing / reflect event
                 trace["hits"].append((x, y))
-        elif ev.kind == "hit" and "shot" in d:
+        elif ev.kind == "hit" and d.get("shot", 0) > 0:
             trace = self._trace_by_shot.get(d["shot"])
             if trace is not None and trace["kind"] == "ray":
                 trace["hits"].append((d["x"], d["y"]))

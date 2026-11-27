@@ -67,5 +67,6 @@ def resolve(world, p, key: str, stats: dict, angle: float, swing_id: int) -> dic
                                  interrupts=stats["interrupts"], shot=swing_id)
         res = combat.hit_creature(world, c, hit)
         if res is not None:
-            landed.append({"target": c.id, "killed": res.killed, "absorbed": res.absorbed, "x": c.x, "y": c.y})
+            landed.append({"target": c.id, "creature": c, "killed": res.killed, "absorbed": res.absorbed,
+                           "x": c.x, "y": c.y})
     return {"landed": landed}

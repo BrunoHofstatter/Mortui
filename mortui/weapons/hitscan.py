@@ -99,7 +99,7 @@ def apply(world, p, key: str, result: dict, shot_id: int, blast: bool = False, s
         res = combat.hit_creature(world, c, hit)
         if res is not None:
             landed.append({"target": c.id, "t": round(t, 3), "killed": res.killed, "absorbed": res.absorbed,
-                           "crit": crit and not res.absorbed, "mult": total_mult})
+                           "crit": crit and not res.absorbed, "mult": total_mult, "damage": res.damage})
             if crit and not res.absorbed:
                 world.unique_counts["crits"] += 1
                 world.emit("weapon", f"{key} CRIT on {c.name}: x{balance.SNIPER_CRIT_MULT:g} ({res.damage:g} dmg)",

@@ -30,15 +30,16 @@ from mortui.world.physics import ray_tiles
 
 class EnemyShot:
     """One flying enemy shot."""
-    __slots__ = ("id", "kind", "owner", "owner_name", "x", "y", "x0", "y0", "dx", "dy", "speed", "travelled",
-                 "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time", "state_time", "slow",
-                 "patch")
+    __slots__ = ("id", "kind", "owner", "owner_name", "owner_ref", "x", "y", "x0", "y0", "dx", "dy", "speed",
+                 "travelled", "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time", "state_time",
+                 "slow", "patch")
 
     def __init__(self, sid: int, kind: str, owner, x: float, y: float, angle: float, speed: float, now: float):
         self.id = sid
         self.kind = kind
         self.owner = owner.id
         self.owner_name = owner.name
+        self.owner_ref = owner
         self.x, self.y = x, y
         self.x0, self.y0 = x, y
         self.dx, self.dy = math.cos(angle), math.sin(angle)
@@ -130,12 +131,13 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
             s.y += s.dy * t
             s.travelled += t
             from mortui.weapons import uniques
-            if uniques.try_block(world, p, math.atan2(-s.dy, -s.dx), "projectile", s.owner, s.owner_name):
+            if uniques.try_block(world, p, math.atan2(-s.dy, -s.dx), "projectile", s.owner, s.owner_name,
+                                 sender_obj=s.owner_ref):
                 _end(world, s, "blocked")
                 return
             origin = (s.x - s.dx, s.y - s.dy)           # pushed away along the flight
             player_sys.queue_hit(p, Hit(s.damage, s.owner_name, s.pierce, origin, s.tier,
-                                        kind="projectile", sender=s.owner))
+                                        kind="projectile", sender=s.owner, sender_ref=s.owner_ref))
             if s.slow is not None:                       # the Queen's web: slowed (strongest slow counts)
                 from mortui.systems import status
                 amount, secs, source = s.slow

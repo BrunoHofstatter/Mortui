@@ -326,7 +326,8 @@ def blocking(p, now: float) -> bool:
     return now < getattr(m, "block_until", -1.0) - balance.TIME_EPSILON
 
 
-def try_block(world, p, incoming_angle: float, kind: str, sender_id: int | None, source: str) -> bool:
+def try_block(world, p, incoming_angle: float, kind: str, sender_id: int | None, source: str,
+              sender_obj=None) -> bool:
     """Try to block an incoming melee / projectile attack with the Saber U2 / U3 block window.
     Returns True if blocked (and reflects 2x saber damage back to the living sender at U3)."""
     if kind not in ("melee", "projectile") or not blocking(p, world.time):
@@ -342,19 +343,23 @@ def try_block(world, p, incoming_angle: float, kind: str, sender_id: int | None,
     world.emit("weapon", f"{m.key} blocks {kind} from {source}", what="block", weapon=m.key, hit_kind=kind,
                source=source, sender=sender_id, x=p.x, y=p.y, angle=incoming_angle)
     if has(s, SABER_REFLECT):
-        sender = next((c for c in world.creatures if c.id == sender_id), None) if sender_id is not None else None
+        sender = sender_obj
+        if sender is None and sender_id is not None:
+            sender = next((c for c in world.creatures if c.id == sender_id), None)
         if sender is not None and not sender.dead:
             dmg = s["damage"] * balance.SABER_REFLECT_MULT
+            p.weapons.shot_id += 1
+            sid = p.weapons.shot_id
             hit = combat.CreatureHit(dmg, m.key, melee=True, knockback=0.0, interrupts=False, pays=True,
-                                     note=f"saber reflect x{balance.SABER_REFLECT_MULT:g}")
+                                     shot=sid, note=f"saber reflect x{balance.SABER_REFLECT_MULT:g}")
             res = combat.hit_creature(world, sender, hit)
             world.unique_counts["reflects"] += 1
             m.reflects += 1
             world.emit("weapon", f"{m.key} reflects {kind} back at {sender.name}: {dmg:g} dmg"
                                  + (" (shield absorbed)" if res and res.absorbed else
                                     (" (killed)" if res and res.killed else "")),
-                       what="reflect", weapon=m.key, target=sender.id, damage=dmg, x0=p.x, y0=p.y,
-                       x1=sender.x, y1=sender.y, absorbed=bool(res and res.absorbed),
+                       what="reflect", weapon=m.key, shot=sid, target=sender.id, damage=dmg, x0=p.x, y0=p.y,
+                       x1=sender.x, y1=sender.y, stop="creature", absorbed=bool(res and res.absorbed),
                        killed=bool(res and res.killed))
         else:
             world.emit("weapon", f"{m.key} reflect: {source} already dead (nothing happens)",
@@ -513,6 +518,9 @@ def register_commands(reg) -> None:
             elif words[0] == "mult" and len(words) == 2:
                 now = round(last.get("mult", 1.0), 4)
                 ok = abs(now - float(words[1])) < 1e-4
+            elif words[0] == "last_dmg" and len(words) == 2:
+                now = round(last.get("damage", 0.0), 4)
+                ok = abs(now - float(words[1])) < 1e-3
             elif words[0] == "bursts" and len(words) == 2:
                 now = held.bursts if isinstance(held, wb.Gun) else "-"
                 ok = now == int(words[1])

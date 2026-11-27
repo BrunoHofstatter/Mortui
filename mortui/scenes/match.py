@@ -178,6 +178,7 @@ class MatchScene(Scene):
         self.renderer.effects.particles_enabled = self.app.fx_particles
         self.renderer.barricades.particles_enabled = self.app.fx_particles
         self.renderer.hazards.particles_enabled = self.app.fx_particles
+        self.renderer.uniques.particles_enabled = self.app.fx_particles
         self.renderer.lighting.lights_on = self.app.fx_lights
         self.renderer.lighting.vignette_on = self.app.fx_vignette
         self.renderer.lighting.mood_on = self.app.fx_mood

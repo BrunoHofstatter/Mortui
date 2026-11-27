@@ -1057,12 +1057,18 @@ COLOR_SABER_BLOCK = (0xFF, 0x48, 0x3C)
 COLOR_SABER_BLOCK_CORE = (0xFF, 0xF0, 0xEA)
 SABER_PARRY_TIME = 0.22                 # s parry flash lasts on a blocked attack
 SABER_PARRY_RADIUS = 1.0                # tiles
+SABER_PARRY_SPARKS = 5                  # deflecting spark lines on a blocked attack
+SABER_PARRY_SPREAD = 0.9                # radians: fan spread of parry sparks
+SABER_PARRY_SPARK_PX = 2                # px: parry spark line width
 SABER_REFLECT_TIME = 0.22               # s reflect beam lingers from player to sender
 SABER_REFLECT_GLOW_PX = 7               # px
 SABER_REFLECT_CORE_PX = 2               # px
 COLOR_SABER_REFLECT = (0xFF, 0x32, 0x32)
 COLOR_SABER_REFLECT_CORE = (0xFF, 0xFA, 0xF0)
 LASER_HEAT_AURA_WISPS = 4               # electric-blue speed wisps around the player while Laser U3 heat speed runs
+LASER_HEAT_AURA_OFFSET = 0.25           # tiles outside player hitbox
+LASER_HEAT_AURA_SPEED = (3.5, 3.0)      # rad/s: (base orbit speed, extra at full heat)
+LASER_HEAT_AURA_PX = (1.5, 2.0)         # px radius: (base, extra at full heat)
 COLOR_LASER_HEAT_AURA = (0x5C, 0xB8, 0xFF)
 # Slowed creatures (Slow Bullets): frost-white wisps at their feet, like the player's (COLOR_SLOW_WISP).
 CREATURE_SLOW_WISPS = 4
@@ -2782,19 +2788,27 @@ def load_checks():
     # Slice 28: the Ray Gun / Laser / Hammer / Saber uniques (doc 05 §6.3-§6.5) and their looks.
     for name in ("RAY_REAR_INTERVAL", "LASER_HEAT_DAMAGE", "HAMMER_STUN_TIME", "SABER_BLOCK_WINDOW",
                  "SABER_REFLECT_MULT", "SABER_BLOCK_RADIUS", "SABER_PARRY_TIME", "SABER_PARRY_RADIUS",
-                 "SABER_REFLECT_TIME"):
+                 "SABER_PARRY_SPREAD", "SABER_REFLECT_TIME", "LASER_HEAT_AURA_OFFSET"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
     need(isinstance(RAY_REAR_DAMAGE, tuple) and len(RAY_REAR_DAMAGE) == 2
-         and all(is_num(c) and c > 0 for c in RAY_REAR_DAMAGE), "RAY_REAR_DAMAGE must be 2 numbers > 0")
-    need(isinstance(LASER_HEAT_SPEED, tuple) and len(LASER_HEAT_SPEED) == 2
-         and all(is_num(c) and c >= 0 for c in LASER_HEAT_SPEED), "LASER_HEAT_SPEED must be 2 numbers >= 0")
+         and all(is_num(c) and c > 0 for c in RAY_REAR_DAMAGE) and RAY_REAR_DAMAGE[0] < RAY_REAR_DAMAGE[1],
+         "RAY_REAR_DAMAGE must be 2 numbers > 0 with U2 < U3")
+    for name in ("LASER_HEAT_SPEED", "LASER_HEAT_AURA_SPEED", "LASER_HEAT_AURA_PX"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c >= 0 for c in v),
+             f"{name} must be 2 numbers >= 0")
     need(is_num(SABER_BLOCK_ARC) and 0 < SABER_BLOCK_ARC <= 360, "SABER_BLOCK_ARC must be 0..360 degrees")
-    for name in ("SABER_BLOCK_ARC_PX", "SABER_REFLECT_GLOW_PX", "SABER_REFLECT_CORE_PX"):
+    for name in ("SABER_BLOCK_ARC_PX", "SABER_PARRY_SPARK_PX", "SABER_REFLECT_GLOW_PX", "SABER_REFLECT_CORE_PX"):
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
-    need(is_int(LASER_HEAT_AURA_WISPS) and LASER_HEAT_AURA_WISPS >= 0, "LASER_HEAT_AURA_WISPS must be a whole number >= 0")
+    for name in ("SABER_PARRY_SPARKS", "LASER_HEAT_AURA_WISPS"):
+        need(is_int(g.get(name)) and g[name] >= 0, f"{name} must be a whole number >= 0")
     for name in ("COLOR_SABER_BLOCK", "COLOR_SABER_BLOCK_CORE", "COLOR_SABER_REFLECT", "COLOR_SABER_REFLECT_CORE",
                  "COLOR_LASER_HEAT_AURA"):
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    uq_keys = ("slow", "speed", "crit", "lone", "lone_off", "rear", "hammer", "block", "block_idle")
+    uqc = g.get("OVERLAY_UNIQUE_COLORS")
+    need(isinstance(uqc, dict) and all(k in uqc and is_rgb(uqc[k]) for k in uq_keys),
+         f"OVERLAY_UNIQUE_COLORS must map {', '.join(uq_keys)} to (r, g, b) tuples")
     for name in ("COLOR_UPGRADE_GAUGE", "COLOR_UPGRADE_SPARK", "COLOR_UPGRADE_BOUGHT", "COLOR_UPGRADE_CHECK",
                  "COLOR_UPGRADE_NEXT", "COLOR_UPGRADE_LOCKED", "COLOR_UPGRADE_MAX", "COLOR_HUD_UPGRADE_PIP",
                  "COLOR_HUD_UPGRADE_PIP_EMPTY", "COLOR_HUD_STAB_BAR", "COLOR_STUN_STAR", "COLOR_BLEED", "COLOR_KNIFE_STAB"):
