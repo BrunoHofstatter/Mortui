@@ -73,6 +73,8 @@ class Player:
         self.tour: dict | None = None           # `tour`: teleport through rooms (perf_fullmap)
         self.slows: dict[str, tuple[float, float]] = {}     # source -> (amount, until): systems/status.py
         self.on_web = False                     # standing on a cobweb this step (slice 13)
+        self.poison = None                      # active PlayerPoison (systems/status.py, slice 29)
+        self.poison_stats = {"applied": 0, "refreshes": 0, "ticks": 0, "dealt": 0.0}
         self.speed_trail_until = -1.0           # Rainbow U3 speed trail boost runs until this game time (slice 27)
         self.speed_trail_on = False             # ... and runs this step (weapons/uniques.update)
         self.perks: list[str] = []              # owned perks in bought order (systems/perks.py, slice 20)
@@ -107,7 +109,8 @@ class Player:
                 "pos": (round(self.x, 3), round(self.y, 3)), "facing_deg": round(math.degrees(self.facing), 1),
                 "hp": round(self.hp, 3), "max_hp": self.max_hp, "defense": defense(self), "armor": dict(self.armor),
                 "velocity": (round(self.vx, 3), round(self.vy, 3)), "knockback": (round(self.kbx, 3), round(self.kby, 3)),
-                "flags": flags(self) or "-", "perks": ", ".join(self.perks) or "-", "dead": self.dead}
+                "flags": flags(self) or "-", "perks": ", ".join(self.perks) or "-",
+                "poison": bool(self.poison), "dead": self.dead}
 
 
 # ---- small pure helpers (pytest) -----------------------------------------------------------------
@@ -379,6 +382,42 @@ def _apply(world, p: Player, hit: Hit) -> None:
     world.emit("hurt", combat.hit_line(hit, d, before, p.hp, note), source=hit.source, final=final, hp=p.hp)
     if p.hp <= 0:
         die(world, p, hit.source)
+        return
+    if hit.poison:
+        status.apply_poison(world, p, source=hit.source, tier=hit.tier_mult, pierce=hit.pierce)
+
+
+def damage_status(world, p: Player, hit: Hit, status_kind: str = "poison") -> float:
+    """Periodic status / drain tick on the player (doc 03 §4: Poison, Latching Hound drain).
+    Applies armor / armor_pierce normally, resets the 10 s regen timer, respects god / buddha / DEATH_EPSILON,
+    does NOT check or grant the 0.2 s invulnerability window, never participates in one-hit-per-frame, and applies
+    no knockback or screen shake. Returns the HP removed."""
+    now = world.time
+    if p.dead:
+        return 0.0
+    d = defense(p)
+    before = p.hp
+    final = combat.final_damage(hit, d)
+    note = ""
+    if p.god:
+        note = "god: no damage"
+    else:
+        hp = before - final
+        if p.buddha:
+            hp = max(hp, min(1.0, before))
+            if hp != before - final:
+                note = "buddha: kept at 1"
+        if hp < balance.DEATH_EPSILON:
+            hp = 0.0
+        p.hp = hp
+        p.last_damage = now
+        p.next_regen = now + balance.REGEN_DELAY
+    world.emit("hurt", combat.hit_line(hit, d, before, p.hp, note), source=hit.source, final=final, hp=p.hp,
+               status=True, status_kind=status_kind)
+    removed = max(0.0, before - p.hp)
+    if p.hp <= 0:
+        die(world, p, hit.source)
+    return removed
 
 
 def die(world, p: Player, cause: str) -> None:
@@ -389,6 +428,7 @@ def die(world, p: Player, cause: str) -> None:
     p.death_cause = cause
     p.vx = p.vy = p.kbx = p.kby = 0.0
     p.pending.clear()
+    p.poison = None
     _set_state(p, "dead", 0.0)
     world.emit("player", f"player died ({cause})", what="death", cause=cause)
 

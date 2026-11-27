@@ -22,14 +22,16 @@ from mortui.creatures.bat import Bat, ZigzagBat
 from mortui.creatures.bomber import BombSkeleton, VolatileBomber
 from mortui.creatures.skeleton import Skeleton
 from mortui.creatures.spider import Spider, TranslucentSpider, WebSpider
+from mortui.creatures.splasher import Splasher
 from mortui.creatures.standin import StandIn
 from mortui.creatures.tank import Tank
-from mortui.creatures.zombie import Zombie
+from mortui.creatures.zombie import PoisonZombie, Zombie
 from mortui.systems import barricades
 from mortui.world import physics
 
-CLASSES: dict[str, type[Creature]] = {"zombie": Zombie, "spider": Spider, "web_spider": WebSpider,
-                                      "translucent_spider": TranslucentSpider, "skeleton": Skeleton,
+CLASSES: dict[str, type[Creature]] = {"zombie": Zombie, "poison_zombie": PoisonZombie, "spider": Spider,
+                                      "web_spider": WebSpider, "translucent_spider": TranslucentSpider,
+                                      "skeleton": Skeleton, "splasher": Splasher,
                                       "bomb_skeleton": BombSkeleton, "volatile_bomber": VolatileBomber, "bat": Bat,
                                       "zigzag_bat": ZigzagBat, "tank": Tank}
 _GOLDEN = 2.399963                         # radians between spiral points (no randomness needed)

@@ -19,17 +19,19 @@ import balance
 @dataclass
 class Hit:
     """One attack on the player. `origin` (tiles) = where the attacker's center is (None = no push). `kind`:
-    "melee" | "projectile" | "explosion" | "dev" | "other" (Saber U2 blocks melee and projectile hits from the front);
-    `sender`: creature id that sent the attack (Saber U3 reflects back to it)."""
+    "melee" | "projectile" | "explosion" | "splash" | "status" | "dev" | "other" (Saber U2 blocks melee and
+    projectile hits from the front); `sender`: creature id that sent the attack (Saber U3 reflects back to it);
+    `poison`: landing hit applies poison to the player (Poison Zombie, slice 29)."""
     raw: float
     source: str = "dev"                         # who hit: "zombie#17", "dev", "tech charge"...
     pierce: float = 0.0                         # armor_pierce, 0..1
     origin: tuple[float, float] | None = None
     tier_mult: float = 1.0                      # round tier damage multiplier (slice 7)
     knockback: float | None = None              # start speed of the push; None = balance.HIT_KNOCKBACK
-    kind: str = "other"                         # "melee" | "projectile" | "explosion" | "dev" | "other"
+    kind: str = "other"                         # "melee" | "projectile" | "explosion" | "splash" | "status" | "dev" | "other"
     sender: int | None = None                   # creature id of the attacker (Saber U3 reflect)
     sender_ref: object | None = None            # optional direct creature reference (avoids scanning world.creatures)
+    poison: bool = False                        # Poison Zombie: applies poison when the hit lands (slice 29)
 
 
 def reduction(defense: float, pierce: float = 0.0) -> float:

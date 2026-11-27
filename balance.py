@@ -1263,8 +1263,8 @@ COLOR_BOSS_BAR_TRAIL = (0xE8, 0xC0, 0x88)
 
 # Enemy shots, Energy Shield, cobwebs, Max Ammo, slow wisps (doc 12 A5, B3, B5, B7; slice 13)
 COLOR_ENEMY_SHOT = (0xB0, 0x5C, 0xE8)   # enemy shots & splash: purple (doc 12 A5)
-ENEMY_SHOT_LOOK = {"bone": "skeleton_bone", "web": "queen_web"}   # shot kind -> its look (assets/svg/<look>.svg)
-ENEMY_SHOT_SIZE = {"bone": (0.62, 0.24), "web": (0.7, 0.7)}       # drawn length, thickness (tiles)
+ENEMY_SHOT_LOOK = {"bone": "skeleton_bone", "web": "queen_web", "flask": "splasher_flask"}   # shot kind -> assets/svg/<look>.svg
+ENEMY_SHOT_SIZE = {"bone": (0.62, 0.24), "web": (0.7, 0.7), "flask": (0.48, 0.48)}           # drawn length, thickness (tiles)
 ENEMY_SHOT_SPIN = 900.0                 # degrees / s a thrown bone spins
 ENEMY_SHOT_GLOW_RADIUS = 0.55           # tiles: purple glow around a flying shot (additive)
 HELD_GLOW_RADIUS = 0.5                  # tiles: purple glow of the bone in a winding-up Skeleton's hand
@@ -1571,15 +1571,24 @@ WEB_MAX = 90                    # patches alive at once (the oldest goes first)
 TRANSLUCENT_ALPHA = 0.35        # Translucent Spider opacity (eyes stay fully visible)
 TRANSLUCENT_FLASH_TIME = 0.35   # s it shows at full opacity after taking damage
 
+# Poison Zombie (doc 03 §2, §4, §7; doc 04 §4): landing melee hits poison the player. Ticks scale with tier_dmg,
+# apply armor normally, reset the 10 s regen timer, and never grant / trigger i-frames or knockback.
+POISON_TICK_DAMAGE = 1.0        # raw damage per poison tick (before tier_dmg and armor)
+POISON_TICK_INTERVAL = 1.0      # s between poison ticks
+POISON_DURATION = 4.0           # s duration of poison (refreshed on re-hit, no stacking)
+
 # Ranged creatures & enemy shots (doc 03 §2 Ranged, §5 positioning). They follow the field until the player is
 # within attack_range AND in line of sight (no `#` / `O` / closed door / plank row between), then stand, wind
 # up and throw at where the player IS at the release (no leading). No melee; point-blank they keep shooting.
 SKELETON_PROJ_SPEED = 20.0      # tiles / s: fast, non-homing (a sideways strafe at walk speed dodges it at range)
+SPLASHER_PROJ_SPEED = 18.0      # tiles / s: thrown purple flask (fast, non-homing; splashes on hit / wall / max range)
+SPLASHER_RADIUS = 1.5           # tiles: splash damage radius (edge to edge, player only, never hurts creatures)
+SPLASH_WALL_BACKOFF = 0.05      # tiles pulled back off a wall face so splash LOS stays on the open floor side
 PROJ_MAX_DISTANCE = 20.0        # tiles a Skeleton / Splasher shot flies at most (passes over `+`)
-ENEMY_SHOT_KINDS = ("bone", "web")   # Skeleton bone, Spider Queen web glob (slice 22)
-ENEMY_SHOT_RADIUS = {"bone": 0.18, "web": 0.32}   # collision radius per shot kind (tiles)
+ENEMY_SHOT_KINDS = ("bone", "web", "flask")   # Skeleton bone, Spider Queen web (22), Splasher flask (29)
+ENEMY_SHOT_RADIUS = {"bone": 0.18, "web": 0.32, "flask": 0.22}   # collision radius per shot kind (tiles)
 ENEMY_SHOTS_MAX = 150           # enemy shots alive at once (the oldest goes first)
-RANGED_KEYS = ("skeleton",)     # creatures that shoot instead of striking (the Splasher joins in slice 29)
+RANGED_KEYS = ("skeleton", "splasher")        # creatures that shoot instead of striking
 
 # Bomb Skeletons (doc 03 §2 Hazards, §7). The fuse is the row's `windup` (0.3 s, BOMB_FUSE_TIME in doc 03), the
 # trigger its attack_range (1.5 tiles edge to edge); the blast hits the player with the row's damage / armor_pierce.
@@ -2531,6 +2540,13 @@ def load_checks():
          "WEB_FADE_TIME must not be longer than WEB_DURATION")
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
+    # Poison Zombie & Splasher (slice 29)
+    for name in ("POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
+                 "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(POISON_TICK_INTERVAL) and is_num(POISON_DURATION) and POISON_TICK_INTERVAL <= POISON_DURATION,
+         "POISON_TICK_INTERVAL must not be longer than POISON_DURATION")
+    need(is_num(SPLASH_WALL_BACKOFF) and SPLASH_WALL_BACKOFF < 0.5, "SPLASH_WALL_BACKOFF must be < 0.5 tiles")
     # Bombers, Bats, Tank (slice 14)
     for name in ("BOMB_RADIUS", "ZIGZAG_FREQUENCY", "FUSE_FLASH_PERIOD", "BLAST_TIME", "BLAST_SMOKE_TIME"):
         need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")

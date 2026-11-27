@@ -73,6 +73,7 @@ class World:
         self.wallet = economy.Wallet(balance.STARTING_COINS)
         self.creatures: list = []               # every creature (sorted by id: spawn order)
         self.projectiles: list = []             # enemy shots in the air (weapons/projectiles.py)
+        self.splash_stats = projectiles.new_splash_stats()   # Splasher flask splashes / hits / blocks (slice 29)
         self.webs: list = []                    # cobweb patches (systems/status.py), oldest first
         self.dots: dict = {}                    # damage over time on creatures: id -> status.Dots (slice 21)
         self.trails: list = []                  # Rainbow trails on the floor (weapons/uniques.py, slice 27)

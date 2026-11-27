@@ -225,6 +225,116 @@ def describe_dots(world, c) -> str:
     return " · ".join(parts) + f" · {d.ticks} ticks, {d.dealt:g} dealt"
 
 
+# ---- player poison (doc 03 §2 Poison Zombie, §4 Status & drain ticks; doc 04 §4; slice 29) ---------------
+class PlayerPoison:
+    """Active poison on the player: ticks every POISON_TICK_INTERVAL for POISON_TICK_DAMAGE x tier until `until`.
+    Repeat hits refresh `until` without stacking tick damage and keep the existing tick rhythm."""
+    __slots__ = ("until", "next_tick", "tier", "pierce", "source", "ticks", "dealt", "refreshes", "applied_at")
+
+    def __init__(self, until: float, next_tick: float, tier: float, pierce: float, source: str, now: float):
+        self.until = until
+        self.next_tick = next_tick
+        self.tier = tier
+        self.pierce = pierce
+        self.source = source
+        self.ticks = 0
+        self.dealt = 0.0
+        self.refreshes = 0
+        self.applied_at = now
+
+
+def poisoned(p, now: float) -> bool:
+    """Is the player currently poisoned?"""
+    ps = getattr(p, "poison", None)
+    return ps is not None and not p.dead and now <= ps.until + balance.TIME_EPSILON
+
+
+def poison_left(p, now: float) -> float:
+    ps = getattr(p, "poison", None)
+    return 0.0 if (ps is None or p.dead) else max(0.0, ps.until - now)
+
+
+def apply_poison(world, p, source: str = "poison", duration: float | None = None, tier: float = 1.0,
+                 pierce: float = 0.0) -> PlayerPoison | None:
+    """Apply or refresh poison on the player. Repeat hits refresh duration without stacking tick damage,
+    keeping the tick rhythm and the stronger tier / pierce."""
+    if p is None or p.dead:
+        return None
+    now = world.time
+    dur = balance.POISON_DURATION if duration is None else float(duration)
+    tier = float(tier)
+    pierce = float(pierce)
+    ps = getattr(p, "poison", None)
+    if ps is not None and poisoned(p, now):
+        ps.until = max(ps.until, now + dur)
+        ps.tier = max(ps.tier, tier)
+        ps.pierce = max(ps.pierce, pierce)
+        ps.source = source
+        ps.refreshes += 1
+        p.poison_stats["refreshes"] += 1
+        world.emit("status", f"player poison refreshed to {ps.until - now:.1f} s ({source}, x{ps.tier:g} tier)",
+                   what="poison_refresh", source=source, x=p.x, y=p.y, duration=dur, until=ps.until, tier=ps.tier)
+        return ps
+    ps = PlayerPoison(now + dur, now + balance.POISON_TICK_INTERVAL, tier, pierce, source, now)
+    p.poison = ps
+    p.poison_stats["applied"] += 1
+    world.emit("status", f"player poisoned for {dur:g} s ({source}, {balance.POISON_TICK_DAMAGE * tier:g}/tick every "
+                         f"{balance.POISON_TICK_INTERVAL:g} s)",
+               what="poison_start", source=source, x=p.x, y=p.y, duration=dur, until=ps.until, tier=tier)
+    return ps
+
+
+def clear_poison(world, p, emit: bool = True) -> bool:
+    if p is None or getattr(p, "poison", None) is None:
+        return False
+    p.poison = None
+    if emit:
+        world.emit("status", "player poison cleared", what="poison_end", x=p.x, y=p.y)
+    return True
+
+
+def update_poison(world, p) -> None:
+    """Once per step, before player regen: fire due poison ticks via player.damage_status and expire when done."""
+    if p is None or getattr(p, "poison", None) is None:
+        return
+    if p.dead:
+        p.poison = None
+        return
+    from mortui.systems import combat
+    from mortui.systems import player as player_sys
+    now = world.time
+    eps = balance.TIME_EPSILON
+    ps = p.poison
+    while ps.next_tick <= now + eps and ps.next_tick <= ps.until + eps and not p.dead:
+        at = ps.next_tick
+        ps.next_tick = at + balance.POISON_TICK_INTERVAL
+        raw = balance.POISON_TICK_DAMAGE
+        hit = combat.Hit(raw, f"poison ({ps.source})", ps.pierce, origin=None, tier_mult=ps.tier, kind="status")
+        dealt = player_sys.damage_status(world, p, hit, status_kind="poison")
+        ps.ticks += 1
+        ps.dealt += dealt
+        p.poison_stats["ticks"] += 1
+        p.poison_stats["dealt"] += dealt
+        world.emit("status", f"poison tick #{ps.ticks} ({raw * ps.tier:g} raw, {dealt:.2f} hp)",
+                   what="poison_tick", tick=ps.ticks, raw=raw, tier=ps.tier, dealt=dealt, x=p.x, y=p.y)
+    if p.dead:
+        p.poison = None
+    elif now >= ps.until - eps:
+        ticks = ps.ticks
+        p.poison = None
+        world.emit("status", f"player poison ended ({ticks} tick(s))", what="poison_end", ticks=ticks, x=p.x, y=p.y)
+
+
+def describe_poison(p, now: float) -> str:
+    """Panel text for active player poison ('' when not poisoned)."""
+    if not poisoned(p, now):
+        return ""
+    ps = p.poison
+    raw = balance.POISON_TICK_DAMAGE * ps.tier
+    return (f"poison {max(0.0, ps.until - now):.1f} s (next {max(0.0, ps.next_tick - now):.2f} s · "
+            f"{raw:g}/tick · {ps.ticks} ticks)")
+
+
 # ---- webs ----------------------------------------------------------------------------------------
 def drop_web(world, x: float, y: float, owner: int) -> Web:
     w = Web(world.next_id(), x, y, world.time, owner)
@@ -251,13 +361,19 @@ def clear_webs(world) -> int:
 
 
 def update(world, dt: float) -> None:
-    """Once per step, before the player moves: decayed webs go, a player standing on one is slowed."""
+    """Once per step, before the player moves: decayed webs go, a player standing on one is slowed,
+    and active player poison ticks (resetting regen before player_sys.update checks regen)."""
     now = world.time
     if world.webs:
         if any(now >= w.until - balance.TIME_EPSILON for w in world.webs):
             world.webs[:] = [w for w in world.webs if now < w.until - balance.TIME_EPSILON]
     p = world.player
     if p is None or p.dead:
+        if p is not None and p.poison is not None:
+            p.poison = None
+        return
+    update_poison(world, p)
+    if p.dead:
         return
     web = on_web(world.webs, p.x, p.y) if world.webs else None
     was = p.on_web
@@ -371,6 +487,98 @@ def register_commands(reg) -> None:
     reg.add("slow", slow, args=[Arg("amount", FLOAT, check=amount_ok), Arg("seconds", FLOAT, optional=True, check=secs_ok)],
             help="test tool: slow the player (0.35 = 35% slower) for some seconds; strongest slow wins",
             example="slow 0.5 3")
+
+    def poison_cmd(ctx, what=None, tier=None):
+        world = ctx.require_world()
+        p = world.player
+        if p is None:
+            raise CommandError("No player.")
+        if what is None:
+            st = p.poison_stats
+            cur = describe_poison(p, world.time) or "not poisoned"
+            return f"Poison: {cur} · match: {st['applied']} applied, {st['refreshes']} refreshed, {st['ticks']} ticks, {st['dealt']:.2f} hp."
+        if what in ("clear", "off"):
+            return "Poison cleared." if clear_poison(world, p) else "Player is not poisoned."
+        if what == "on":
+            secs = balance.POISON_DURATION
+        else:
+            try:
+                secs = float(what)
+            except ValueError:
+                raise CommandError("expected seconds (> 0), 'on' or 'clear'") from None
+            if secs <= 0:
+                raise CommandError("seconds must be more than 0")
+        dmg_mult = 1.0
+        if tier is not None:
+            dmg_mult = balance.SCALING_TIERS[tier][world.difficulty]["dmg"]
+        ps = apply_poison(world, p, source="poison command", duration=secs, tier=dmg_mult)
+        if ps is None:
+            raise CommandError("Player is dead.")
+        return f"Poisoned player: {describe_poison(p, world.time)}."
+
+    def poison_expect(ctx, what, value=None):
+        world = ctx.require_world()
+        p = world.player
+        if p is None:
+            raise CommandError("No player.")
+        now = world.time
+        st = p.poison_stats
+        if what == "active":
+            ok = poisoned(p, now)
+            actual = describe_poison(p, now) or "none"
+        elif what == "none":
+            ok = not poisoned(p, now)
+            actual = describe_poison(p, now) or "none"
+        elif what in ("applied", "refreshes", "ticks"):
+            if value is None:
+                raise CommandError(f"'poison expect {what}' needs a minimum count")
+            ok = st[what] >= int(value)
+            actual = st[what]
+        elif what == "hp_below":
+            if value is None:
+                raise CommandError("'poison expect hp_below' needs an HP ceiling")
+            ok = p.hp < value
+            actual = round(p.hp, 3)
+        elif what == "hp_eq":
+            if value is None:
+                raise CommandError("'poison expect hp_eq' needs an HP value")
+            ok = abs(p.hp - value) <= 0.05
+            actual = round(p.hp, 3)
+        elif what == "not_invuln":
+            ok = not p.invulnerable(now)
+            actual = f"invuln_left={max(0.0, p.invuln_until - now):.2f}"
+        elif what == "regen_reset":
+            ok = p.last_damage is not None and (p.next_regen - now) > balance.REGEN_DELAY - 2.0
+            actual = f"next_regen_in={max(0.0, p.next_regen - now):.2f}s"
+        else:
+            raise CommandError(f"unknown check {what!r}")
+        if not ok:
+            msg = f"poison expect {what} {'' if value is None else f'{value:g} '}FAILED (got {actual})"
+            world.emit("error", msg)
+            raise CommandError(msg)
+        return f"poison expect {what}: OK ({actual})."
+
+    def poison_arg_ok(v):
+        if v in ("on", "off", "clear"):
+            return None
+        try:
+            return None if float(v) > 0 else "seconds must be more than 0"
+        except ValueError:
+            return "expected seconds (> 0), 'on' or 'clear'"
+
+    from mortui.core.commands import INT
+    reg.add("poison", poison_cmd, args=[Arg("what", STR, optional=True, check=poison_arg_ok,
+                                            help="seconds, on, or clear")],
+            options=[Arg("tier", INT, check=lambda v: None if v in balance.SCALING_TIERS else
+                         f"must be one of {', '.join(str(t) for t in balance.SCALING_TIERS)}",
+                         help="round tier damage multiplier")],
+            help="show / apply / clear player poison (uses status.apply_poison / clear_poison)",
+            example="poison 4 tier=3")
+    reg.add("poison expect", poison_expect,
+            args=[Arg("what", CHOICE, choices=["active", "none", "applied", "refreshes", "ticks",
+                                               "hp_below", "hp_eq", "not_invuln", "regen_reset"]),
+                  Arg("value", FLOAT, optional=True)],
+            help="automation check: assert player poison state or counts (emits an error on failure)")
 
 
 def web_drop_point(c) -> tuple[float, float]:

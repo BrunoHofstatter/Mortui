@@ -11,10 +11,13 @@ through the player or a thin wall when dt is large:
 - creatures never stop it, and it never hurts them.
 Slice 22: the Spider Queen's web glob ("web"): its own speed / damage / range from balance.BOSSES, it slows the player
 it hits (`slow`, the strongest slow counts) and leaves a cobweb patch where it stops (`patch`).
+Slice 29: the Splasher's flask ("flask"): flies up to PROJ_MAX_DISTANCE and shatters into a SPLASHER_RADIUS
+(1.5-tile) splash on hitting the player, a wall / solid obstacle, or max distance. The splash hurts ONLY the
+player (never other creatures) with line-of-sight check; a Saber U2/U3 block on a direct hit prevents the splash.
 The player's own moving shots (Pulse Cannon, Slime Gun, Tech Charge, Boomerang) join this file later.
 
 Plain functions: fire (the creature's release), update (once per step, after the creatures), clear.
-Events ("projectile"): fire, hit (the player), wall, range.
+Events ("projectile"): fire, hit (the player), blocked, wall, range (flask carries splash_radius + splash_hit).
 """
 
 from __future__ import annotations
@@ -22,17 +25,22 @@ from __future__ import annotations
 import math
 
 import balance
+from mortui.systems import explosions
 from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.weapons.hitscan import ray_circle
 from mortui.world.physics import ray_tiles
 
 
+def new_splash_stats() -> dict:
+    return {"total": 0, "direct": 0, "wall": 0, "range": 0, "hits": 0, "blocked": 0}
+
+
 class EnemyShot:
     """One flying enemy shot."""
     __slots__ = ("id", "kind", "owner", "owner_name", "owner_ref", "x", "y", "x0", "y0", "dx", "dy", "speed",
                  "travelled", "max_dist", "damage", "pierce", "tier", "born", "dead", "end", "end_time", "state_time",
-                 "slow", "patch")
+                 "slow", "patch", "splash_radius")
 
     def __init__(self, sid: int, kind: str, owner, x: float, y: float, angle: float, speed: float, now: float):
         self.id = sid
@@ -52,11 +60,12 @@ class EnemyShot:
         self.tier = owner.tier_dmg
         self.born = now
         self.dead = False
-        self.end = ""                           # "player" | "wall" | "range"
+        self.end = ""                           # "player" | "blocked" | "wall" | "range"
         self.end_time = 0.0
         self.state_time = 0.0
         self.slow: tuple | None = None          # (amount, seconds, source): slows the player it hits (Queen web)
         self.patch = False                      # leaves a cobweb patch where it stops (Queen web)
+        self.splash_radius = balance.SPLASHER_RADIUS if kind == "flask" else 0.0   # >0: splashes on end (Splasher)
 
     # ---- what other systems read ----------------------------------------------------------------
     @property
@@ -80,19 +89,24 @@ class EnemyShot:
         return balance.ENEMY_SHOT_RADIUS[self.kind]
 
     def debug_info(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "by": self.owner_name, "pos": (round(self.x, 2), round(self.y, 2)),
+        info = {"id": self.id, "kind": self.kind, "by": self.owner_name, "pos": (round(self.x, 2), round(self.y, 2)),
                 "speed": self.speed, "travelled": f"{self.travelled:.1f} / {self.max_dist:g}",
                 "damage": f"{self.damage:g} x{self.tier:g} tier, pierce {self.pierce:g}", "state": self.state}
+        if self.splash_radius > 0:
+            info["splash_radius"] = self.splash_radius
+        return info
 
 
 def speed_of(kind: str) -> float:
-    return {"bone": balance.SKELETON_PROJ_SPEED}[kind]
+    return {"bone": balance.SKELETON_PROJ_SPEED, "flask": balance.SPLASHER_PROJ_SPEED}[kind]
 
 
 def fire(world, owner, kind: str, tx: float, ty: float, speed: float | None = None, damage: float | None = None,
-         max_dist: float | None = None, slow: tuple | None = None, patch: bool = False) -> EnemyShot | None:
+         max_dist: float | None = None, slow: tuple | None = None, patch: bool = False,
+         splash_radius: float | None = None) -> EnemyShot | None:
     """Release a shot from `owner` toward the point (tx, ty) (where the player is now). The Spider Queen's web (slice
-    22) passes its own speed / damage / range, a slow for the player it hits and `patch` (a cobweb where it stops)."""
+    22) passes its own speed / damage / range, a slow for the player it hits and `patch` (a cobweb where it stops).
+    The Splasher's flask (slice 29) splashes in SPLASHER_RADIUS on hit, wall or max range."""
     dx, dy = tx - owner.x, ty - owner.y
     if math.hypot(dx, dy) < 1e-9:
         dx, dy = math.cos(owner.facing), math.sin(owner.facing)
@@ -105,6 +119,8 @@ def fire(world, owner, kind: str, tx: float, ty: float, speed: float | None = No
         shot.max_dist = max_dist
     shot.slow = slow
     shot.patch = patch
+    if splash_radius is not None:
+        shot.splash_radius = float(splash_radius)
     world.projectiles.append(shot)
     if len(world.projectiles) > balance.ENEMY_SHOTS_MAX:
         del world.projectiles[0:len(world.projectiles) - balance.ENEMY_SHOTS_MAX]
@@ -144,7 +160,7 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
                 status.set_slow(p, source, amount, world.time + secs)
                 world.emit("status", f"player slowed {amount * 100:.0f}% for {secs:g} s by {s.owner_name}'s {s.kind}",
                            what="slow", source=source, amount=amount, x=p.x, y=p.y)
-            owner = next((c for c in world.creatures if c.id == s.owner), None)
+            owner = _owner(world, s)
             if owner is not None:
                 owner.landed += 1
             _end(world, s, "player")
@@ -162,6 +178,12 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
         _end(world, s, "range")
 
 
+def _owner(world, s: EnemyShot):
+    if s.owner_ref is not None:
+        return s.owner_ref
+    return next((c for c in world.creatures if c.id == s.owner), None)
+
+
 def _end(world, s: EnemyShot, why: str) -> None:
     s.dead = True
     s.end = why
@@ -173,10 +195,50 @@ def _end(world, s: EnemyShot, why: str) -> None:
         else:
             x, y = s.x, s.y
         status.drop_web(world, x, y, s.owner)
+    splash_r = 0.0
+    splash_hit = False
+    stats = getattr(world, "splash_stats", None)
+    if s.splash_radius > 0:
+        if why == "blocked":
+            if stats is not None:
+                stats["blocked"] += 1
+        else:
+            splash_r = s.splash_radius
+            if why == "wall":
+                # Pull slightly off the wall face onto the open tile so LOS reaches a player beside the wall,
+                # while still blocking a player standing on the far side of the wall.
+                back = min(s.travelled, balance.SPLASH_WALL_BACKOFF)
+                s.x -= s.dx * back
+                s.y -= s.dy * back
+            owner = _owner(world, s)
+            if owner is not None and hasattr(owner, "splashes"):
+                owner.splashes += 1
+            if stats is not None:
+                stats["total"] += 1
+                stats["direct" if why == "player" else why] += 1
+            if why == "player":
+                splash_hit = True                    # direct hit already queued above (never double-hit)
+                if stats is not None:
+                    stats["hits"] += 1
+            else:
+                p = world.player
+                if p is not None and not p.dead:
+                    if (math.hypot(p.x - s.x, p.y - s.y) - p.hitbox <= splash_r
+                            and explosions.sees(world, s.x, s.y, p.x, p.y, p.hitbox)):
+                        player_sys.queue_hit(p, Hit(s.damage, s.owner_name, s.pierce, (s.x, s.y), s.tier,
+                                                    kind="splash", sender=s.owner, sender_ref=s.owner_ref))
+                        splash_hit = True
+                        if owner is not None:
+                            owner.landed += 1
+                        if stats is not None:
+                            stats["hits"] += 1
     text = {"player": "hits the player", "blocked": "is blocked by the player", "wall": "hits a wall",
             "range": f"falls after {s.travelled:.1f} tiles"}[why]
+    if splash_r > 0:
+        text += f" and splashes (r {splash_r:g}" + (", hits player" if splash_hit else ", misses player") + ")"
     world.emit("projectile", f"{s.kind} #{s.id} of {s.owner_name} {text}", what=("hit" if why == "player" else why),
-               shot=s.id, shot_kind=s.kind, x=s.x, y=s.y, angle=s.facing, owner=s.owner)
+               shot=s.id, shot_kind=s.kind, x=s.x, y=s.y, angle=s.facing, owner=s.owner,
+               splash_radius=splash_r, splash_hit=splash_hit)
 
 
 def update(world, dt: float) -> None:
@@ -195,17 +257,35 @@ def clear(world) -> int:
 
 
 def register_commands(reg) -> None:
-    from mortui.core.commands import CHOICE, Arg
+    from mortui.core.commands import CHOICE, INT, Arg, CommandError
 
     def shots(ctx, what=None):
         world = ctx.require_world()
         if what == "clear":
             return f"{clear(world)} enemy shot(s) removed."
+        st = getattr(world, "splash_stats", {})
+        summary = (f"Splashes: {st.get('total', 0)} (direct {st.get('direct', 0)}, wall {st.get('wall', 0)}, "
+                   f"range {st.get('range', 0)}, hits {st.get('hits', 0)}, blocked {st.get('blocked', 0)}).")
         if not world.projectiles:
-            return "No enemy shots in the air."
-        return [f"{len(world.projectiles)} enemy shot(s):"] + [
+            return ["No enemy shots in the air.", summary]
+        return [f"{len(world.projectiles)} enemy shot(s):", summary] + [
             f"  #{s.id} {s.kind} by {s.owner_name} at {s.x:.1f},{s.y:.1f} · {s.travelled:.1f}/{s.max_dist:g} tiles"
             for s in world.projectiles[:balance.DEV_LOG_TAIL]]
 
+    def expect(ctx, what, count):
+        world = ctx.require_world()
+        st = getattr(world, "splash_stats", {})
+        key = "total" if what == "splashes" else what
+        actual = st.get(key, 0)
+        if actual < count:
+            msg = f"enemyshots expect {what} {count} FAILED (got {actual})"
+            world.emit("error", msg)
+            raise CommandError(msg)
+        return f"enemyshots expect {what}: OK ({actual} >= {count})."
+
     reg.add("enemyshots", shots, args=[Arg("what", CHOICE, optional=True, choices=["clear"])],
-            help="list the enemy shots in the air (clear: remove them)")
+            help="list the enemy shots in the air and splash counts (clear: remove them)")
+    reg.add("enemyshots expect", expect,
+            args=[Arg("what", CHOICE, choices=["splashes", "direct", "wall", "range", "hits", "blocked"]),
+                  Arg("count", INT, check=lambda v: None if v >= 0 else "must be >= 0")],
+            help="automation check: assert minimum Splasher flask splash / hit / block counts")

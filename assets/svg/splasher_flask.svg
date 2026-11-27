@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- Splasher thrown flask (doc 12 A5, B3): round glass vial of glowing purple alchemical brew. -->
+  <defs>
+    <radialGradient id="brew" cx="42%" cy="40%" r="58%">
+      <stop offset="0%" stop-color="#e8b8ff"/>
+      <stop offset="55%" stop-color="#a84ce6"/>
+      <stop offset="100%" stop-color="#581e8a"/>
+    </radialGradient>
+  </defs>
+  <rect x="20" y="3" width="8" height="7" rx="2" fill="#8c6844" stroke="#1b1216" stroke-width="2"/>
+  <rect x="18" y="9" width="12" height="5" rx="2" fill="#c6b8d4" stroke="#1b1216" stroke-width="2"/>
+  <circle cx="24" cy="28" r="15" fill="url(#brew)" stroke="#1b1216" stroke-width="3"/>
+  <ellipse cx="18" cy="22" rx="4" ry="6" fill="#f6e0ff" opacity="0.6"/>
+  <circle cx="29" cy="32" r="2.5" fill="#f0c8ff" opacity="0.7"/>
+</svg>

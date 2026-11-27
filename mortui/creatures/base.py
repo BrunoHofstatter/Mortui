@@ -536,6 +536,10 @@ class Creature:
         world.emit("creature", f"{self.name} wind-up {self.stats['windup']:g} s (player {self.edge_distance(p):.2f} "
                                f"tiles, edge to edge)", what="windup", target=self.id, key=self.key)
 
+    def _melee_hit(self, s: dict) -> Hit:
+        return Hit(s["damage"], self.name, s["armor_pierce"], (self.x, self.y), self.tier_dmg,
+                   kind="melee", sender=self.id, sender_ref=self)
+
     def _resolve_attack(self, world, p, now: float) -> None:
         """End of the wind-up: the dodge rule (doc 03 §4)."""
         s = self.stats
@@ -548,15 +552,14 @@ class Creature:
         blocked = not self.melee_clear(world, p)
         if edge <= reach and not blocked:
             self.landed += 1
-            player_sys.queue_hit(p, Hit(s["damage"], self.name, s["armor_pierce"], (self.x, self.y), self.tier_dmg,
-                                        kind="melee", sender=self.id, sender_ref=self))
+            player_sys.queue_hit(p, self._melee_hit(s))
             world.emit("creature", f"{self.name} attack lands (player {edge:.2f} <= {reach:g} tiles)", what="attack",
-                       target=self.id, key=self.key, landed=True)
+                       target=self.id, key=self.key, landed=True, x=self.x, y=self.y, angle=self.facing)
         else:
             self.missed += 1
             why = "a wall in between" if blocked else f"dodged (player {edge:.2f} > {reach:g} tiles)"
             world.emit("creature", f"{self.name} attack missed: {why}",
-                       what="attack", target=self.id, key=self.key, landed=False)
+                       what="attack", target=self.id, key=self.key, landed=False, x=self.x, y=self.y, angle=self.facing)
 
     def _set_state(self, state: str, dt: float = 0.0) -> None:
         if state != self.state:

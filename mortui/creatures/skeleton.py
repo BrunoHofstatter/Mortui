@@ -22,6 +22,7 @@ SHOT_KIND = "bone"
 class Skeleton(Creature):
     family = "skeleton"
     ranged = True
+    shot_kind = SHOT_KIND
 
     def __init__(self, cid: int, key: str, x: float, y: float, origin: str = "dev"):
         super().__init__(cid, key, x, y, origin)
@@ -39,9 +40,10 @@ class Skeleton(Creature):
         self._set_state("attack")
         self.thrown += 1
         self.facing = math.atan2(p.y - self.y, p.x - self.x)
-        shot = projectiles.fire(world, self, SHOT_KIND, p.x, p.y)
+        shot = projectiles.fire(world, self, self.shot_kind, p.x, p.y)
         world.emit("creature", f"{self.name} throws (player {self.edge_distance(p):.2f} tiles away, edge to edge)",
-                   what="attack", target=self.id, key=self.key, landed=None, shot=shot.id if shot else None)
+                   what="attack", target=self.id, key=self.key, landed=None, shot=shot.id if shot else None,
+                   x=self.x, y=self.y, angle=self.facing)
 
     def debug_info(self, now: float | None = None) -> dict:
         info = super().debug_info(now)

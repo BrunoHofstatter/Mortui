@@ -263,7 +263,9 @@ def test_no_attack_through_a_wall():
     assert z.attacks == 0 and s.p.hp == balance.PLAYER_MAX_HP
 
 
-def test_ranged_stand_ins_walk_up_and_strike_in_melee():
+def test_ranged_stand_ins_walk_up_and_strike_in_melee(monkeypatch):
+    # Both ranged creatures (skeleton, splasher) are built from slice 29 on; hide splasher to keep the stand-in cap tested.
+    monkeypatch.delitem(registry.CLASSES, "splasher", raising=False)
     s = Sim()
     s.p.god = True
     s.put_player(3.5, 4.5)
