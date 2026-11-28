@@ -43,8 +43,8 @@ class PlayerRig:
 
     # Values that change the rig's images: F5 rebuilds it.
     NAMES = ("PLAYER_LOOK", "PLAYER_BODY_SIZE", "PLAYER_HEAD_SIZE", "PLAYER_ARM_SIZE", "RIG_ANGLE_STEP",
-             "RIG_SCALE_STEPS", "TILE_PX", "SVG_SCALE", "COLOR_PLAYER_DEAD_TINT", "WEAPON_HELD_SIZE", "WEAPONS",
-             "PERK_COLORS", "TONIC_BOTTLE_PX")
+             "RIG_SCALE_STEPS", "TILE_PX", "SVG_SCALE", "COLOR_PLAYER_DEAD_TINT", "WEAPON_HELD_SIZE",
+             "TECH_DETONATOR_SIZE", "WEAPONS", "PERK_COLORS", "TONIC_BOTTLE_PX")
 
     def load(self) -> None:
         px = balance.TILE_PX
@@ -61,6 +61,10 @@ class PlayerRig:
         for key in balance.WEAPONS:                    # every built weapon's held sprite
             length, thick = balance.WEAPON_HELD_SIZE[key]
             base[f"w:{key}"] = self.assets.image(f"{key}_held", (round(length * px), round(thick * px)))
+        if "tech_charge" in balance.WEAPONS:
+            dl, dt_ = balance.TECH_DETONATOR_SIZE
+            base["w:tech_charge_detonator"] = self.assets.image("tech_charge_detonator_held",
+                                                                (round(dl * px), round(dt_ * px)))
         self.step = balance.RIG_ANGLE_STEP
         self.n_angles = 360 // self.step
         self.scales = tuple(balance.RIG_SCALE_STEPS)
@@ -100,7 +104,7 @@ class PlayerRig:
             self.dead_cache[key] = surf
         return surf
 
-    def pose(self, p, now: float) -> dict:
+    def pose(self, p, now: float, world=None) -> dict:
         """The pose for this frame (pure numbers; tiles and degrees). Also shown by the inspector later."""
         state = p.state
         phase = p.stride / balance.PLAYER_STRIDE_TILES * 2 * math.pi
@@ -114,7 +118,7 @@ class PlayerRig:
         if state == "idle":
             breath = 1.0 + math.sin(now * 2 * math.pi / balance.PLAYER_BREATH_PERIOD) * balance.PLAYER_BREATH_SCALE
         si = min(range(len(self.scales)), key=lambda i: abs(self.scales[i] - breath))
-        hands, weapon = self._hands(p, now, state, swing)
+        hands, weapon = self._hands(p, now, state, swing, world)
         bottle = None
         drink = getattr(p, "drink", None)
         if drink is not None and not p.dead and 0 <= now - drink[1] < balance.TONIC_DRINK_TIME:
@@ -135,9 +139,10 @@ class PlayerRig:
         return {"facing": math.degrees(p.facing), "sway": sway, "scale_index": si, "hands": hands, "weapon": weapon,
                 "white": flash_left > 0, "shove": (p.last_push[0] * shove, p.last_push[1] * shove), "bottle": bottle}
 
-    def _hands(self, p, now: float, state: str, swing: float) -> tuple[dict, tuple | None]:
+    def _hands(self, p, now: float, state: str, swing: float, world=None) -> tuple[dict, tuple | None]:
         """Hand points (player frame: +x forward, +y right) and the held weapon (key, grip point, angle in
         degrees relative to the facing)."""
+        from mortui.weapons import boomerang as bm_mod, tech_charge as c4_mod
         lo = getattr(p, "weapons", None)
         w = lo.held_weapon() if lo is not None else None
         hx, hy = balance.PLAYER_HANDS
@@ -151,10 +156,16 @@ class PlayerRig:
             if state == "sprint":
                 right = balance.PLAYER_HANDS_SPRINT
             return {"arm_l": (left[0] - swing, left[1]), "arm_r": (right[0] + swing, right[1])}, (w.key, right, offset)
+        held_key = w.key if w is not None else None
+        if isinstance(w, wb.Gun) and world is not None:
+            if w.key == "tech_charge" and c4_mod.show_detonator(world, w):
+                held_key = "tech_charge_detonator"
+            elif w.key == "boomerang" and bm_mod.active_for(world, w) is not None:
+                held_key = None
         if state == "sprint":
             sx, sy = balance.PLAYER_HANDS_SPRINT
             hands = {"arm_l": (sx - swing, -sy), "arm_r": (sx + swing, sy)}
-            return hands, ((w.key, (sx, sy), balance.SPRINT_WEAPON_TURN) if w is not None else None)
+            return hands, ((held_key, (sx, sy), balance.SPRINT_WEAPON_TURN) if held_key is not None else None)
         tilt = 0.0
         if isinstance(w, wb.Gun):
             kick_t = now - w.last_shot
@@ -167,16 +178,16 @@ class PlayerRig:
                 hx -= balance.RELOAD_DIP
                 tilt = balance.RELOAD_TILT
         hands = {"arm_l": (hx - swing, -hy), "arm_r": (hx + swing, hy)}
-        support = balance.WEAPON_SUPPORT_HAND.get(w.key) if w is not None else None
+        support = balance.WEAPON_SUPPORT_HAND.get(held_key) if held_key is not None else None
         if support is not None and not (isinstance(w, wb.Gun) and w.reloading):
             fwd, side = support                          # long guns: the left hand holds the barrel / pump
             t = math.radians(tilt)
             hands["arm_l"] = (hx + math.cos(t) * fwd - swing * 0.3, -side + math.sin(t) * fwd)
-        return hands, ((w.key, (hx, 0.0), tilt) if w is not None else None)
+        return hands, ((held_key, (hx, 0.0), tilt) if held_key is not None else None)
 
-    def draw(self, target: pygame.Surface, cam, p, now: float) -> None:
+    def draw(self, target: pygame.Surface, cam, p, now: float, world=None) -> None:
         px = balance.TILE_PX
-        pose = self.pose(p, now)
+        pose = self.pose(p, now, world)
         f = p.facing
         body_deg = pose["facing"] + pose["sway"]
         body = math.radians(body_deg)
@@ -189,7 +200,8 @@ class PlayerRig:
             key, grip, rel = weapon
             ang = f + math.radians(rel)
             g = _rot(grip, f)
-            fwd = balance.WEAPON_HELD_GRIP.get(key, 0.0)
+            fwd = (balance.TECH_DETONATOR_GRIP if key == "tech_charge_detonator"
+                   else balance.WEAPON_HELD_GRIP.get(key, 0.0))
             cx = ox + g[0] + math.cos(ang) * fwd
             cy = oy + g[1] + math.sin(ang) * fwd
             img = self._img(f"w:{key}", math.degrees(ang), 0, white, dead)
@@ -288,8 +300,11 @@ class CreatureRig:
                 baby = balance.CREATURE_RIGS["baby_zombie"]
                 bundle = pygame.Surface((round(bl * px), round(bw_ * px)), pygame.SRCALPHA)
                 for part, center in balance.CARRIER_BABY_POSE:
-                    size = (baby["head"], baby["head"]) if part == "head" else baby[part]
-                    img = self.assets.image(f"baby_zombie_{part}", tuple(round(n * px) for n in size))
+                    art_part = "arm" if part in ("arm_l", "arm_r") else part
+                    size = (baby["head"], baby["head"]) if art_part == "head" else baby[art_part]
+                    img = self.assets.image(f"baby_zombie_{art_part}", tuple(round(n * px) for n in size))
+                    if part == "arm_l":
+                        img = pygame.transform.flip(img, False, True)
                     bundle.blit(img, img.get_rect(center=(round(center[0] * bl * px), round(center[1] * bw_ * px))))
                 base["back"] = bundle
         self.step = balance.RIG_ANGLE_STEP
@@ -424,8 +439,9 @@ class CreatureRig:
         out.append((img, _topleft(img, to_screen(c.x, c.y))))
         if self.key == "hound":
             for side, name in ((1, "arm_r"), (-1, "arm_l")):
-                rear = _rot((-sx - pose["hands"][name][0] + spec["hands"][0], side * sy), body)
-                leg = self._img(name, pose["body"] + 180, white)
+                stride_off = pose["hands"][name][0] - spec["hands"][0]
+                rear = _rot((-sx * 1.15 - stride_off, side * (sy * 0.95)), body)
+                leg = self._img(name, pose["body"] + side * 38.0, white)
                 out.insert(0, (leg, _topleft(leg, to_screen(c.x + rear[0], c.y + rear[1]))))
         if "back" in spec and not (self.key == "carrier_zombie" and c.dead):
             wiggle = (spec["arm_bob"] * math.sin(c.state_time * math.tau / spec["stride"])

@@ -21,10 +21,10 @@ from mortui.weapons import uniques as _uniques
 
 MAX_LEVEL = 3
 
-# Every unique effect of the 10 built weapons is now built (slice 21: Pistol / Knife; slice 27: Shotgun / Sniper /
-# Rifle / Rainbow; slice 28: Ray Gun / Laser / Hammer / Saber, all in weapons/uniques.py). Future moving-weapon
-# uniques (slices 31-34) join here as they are built.
-BUILT_UNIQUES = frozenset({"double_barrel", "full_second", "light_feet", "stab", "charge", "recall", "fire", "spreading_fire"}) | _uniques.BUILT
+# Every unique effect of all 14 built weapons is now built (slice 21: Pistol / Knife; slice 27: Shotgun / Sniper /
+# Rifle / Rainbow; slice 28: Ray Gun / Laser / Hammer / Saber; slices 31-34: Pulse / Slime / Tech Charge / Boomerang).
+BUILT_UNIQUES = frozenset({"double_barrel", "full_second", "light_feet", "stab", "charge", "recall", "fire",
+                           "spreading_fire", "mini_charge", "double_blast", "spin", "vortex"}) | _uniques.BUILT
 
 
 def rows(key: str) -> tuple:
@@ -39,7 +39,7 @@ def level_stats(key: str, level: int = 0) -> dict:
     """The weapon's stats at upgrade `level` (0 = base): a fresh dict every call."""
     base = balance.WEAPONS[key]
     out = {k: v for k, v in base.items() if k != "upgrades"}
-    has_mag = out["type"] == "gun" and out.get("ammo", "mag") != "heat"
+    has_mag = out["type"] == "gun" and out.get("ammo", "mag") == "mag"
     total = (base.get("magazine") or 0) + (base.get("reserve") or 0)
     found = []
     for row in rows(key)[:max(0, int(level))]:

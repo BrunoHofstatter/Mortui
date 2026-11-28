@@ -1,1 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="144" height="60" viewBox="0 0 144 60"><g stroke="#182531" stroke-width="3"><path d="M42 32 L60 33 L53 54 L36 54Z" fill="#6b736f"/><path d="M5 18 L24 14 L36 10 L92 10 L108 18 L133 13 L138 17 L138 41 L132 44 L106 37 L88 45 L32 43 L22 36 L5 36Z" fill="#475663"/><path d="M49 14 L53 39 M62 14 L66 39 M75 14 L79 39" fill="none" stroke="#70e3f4" stroke-width="6"/><path d="M108 23 L135 20 L135 36 L108 32Z" fill="#a1faff"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Pulse Cannon icon, side view (doc 12 B2): techy oversized fat pistol with flared muzzle, very light gray body, mint-teal lights in rings and in the muzzle. -->
+  <defs>
+    <linearGradient id="pcBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f4f7f9"/>
+      <stop offset="48%" stop-color="#dce2e7"/>
+      <stop offset="100%" stop-color="#a5b0b9"/>
+    </linearGradient>
+    <linearGradient id="pcDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#69747e"/>
+      <stop offset="100%" stop-color="#343b42"/>
+    </linearGradient>
+    <linearGradient id="pcMint" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c2ffea"/>
+      <stop offset="50%" stop-color="#40e8b2"/>
+      <stop offset="100%" stop-color="#1ca87c"/>
+    </linearGradient>
+    <radialGradient id="pcMuzzle" cx="35%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#e8fff7"/>
+      <stop offset="55%" stop-color="#48eeb8"/>
+      <stop offset="100%" stop-color="#147a5a"/>
+    </radialGradient>
+  </defs>
+  <!-- Grip & trigger guard -->
+  <path d="M56 66 L96 66 L84 110 Q68 114 48 108 Z" fill="url(#pcDark)" stroke="#1a2229" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M59 74 L84 74 M56 84 L81 84 M53 94 L78 94" stroke="#252c33" stroke-width="3" stroke-linecap="round"/>
+  <path d="M92 66 Q104 92 126 70" fill="none" stroke="#343b42" stroke-width="5" stroke-linecap="round"/>
+  <path d="M104 68 L108 80" fill="none" stroke="#1a2229" stroke-width="4" stroke-linecap="round"/>
+  <!-- Rear power cap -->
+  <path d="M22 32 L40 24 L40 68 L22 62 Q14 47 22 32 Z" fill="url(#pcDark)" stroke="#1a2229" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="24" y="38" width="9" height="18" rx="3" fill="url(#pcMint)" stroke="#145c46" stroke-width="1.5"/>
+  <!-- Chunky light-gray oversized pistol body -->
+  <path d="M38 22 L156 20 L176 30 L176 62 L156 72 L46 70 Q34 68 38 22 Z"
+        fill="url(#pcBody)" stroke="#1a2229" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Top sight rail & panel line -->
+  <path d="M48 22 L144 20 L138 14 L54 15 Z" fill="url(#pcDark)" stroke="#1a2229" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M46 58 L150 58" fill="none" stroke="#8a96a0" stroke-width="2"/>
+  <!-- Three mint-teal glowing emitter rings around the fat barrel -->
+  <rect x="74" y="21" width="11" height="49" rx="3" fill="url(#pcMint)" stroke="#145c46" stroke-width="2"/>
+  <rect x="98" y="21" width="11" height="49" rx="3" fill="url(#pcMint)" stroke="#145c46" stroke-width="2"/>
+  <rect x="122" y="21" width="11" height="49" rx="3" fill="url(#pcMint)" stroke="#145c46" stroke-width="2"/>
+  <!-- Side charge vents -->
+  <rect x="46" y="34" width="18" height="7" rx="3" fill="#40e8b2" stroke="#145c46" stroke-width="1.5"/>
+  <rect x="46" y="46" width="18" height="7" rx="3" fill="#40e8b2" stroke="#145c46" stroke-width="1.5"/>
+  <!-- Flared bell emitter muzzle -->
+  <path d="M168 27 L218 12 Q228 14 228 46 Q228 78 218 80 L168 65 Z"
+        fill="url(#pcBody)" stroke="#1a2229" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Dark mechanical collar on flare -->
+  <path d="M162 24 L176 26 L176 66 L162 68 Z" fill="url(#pcDark)" stroke="#1a2229" stroke-width="2.5"/>
+  <!-- Bright glowing mint-teal energy dish inside the flared muzzle -->
+  <ellipse cx="218" cy="46" rx="11" ry="30" fill="url(#pcMuzzle)" stroke="#1a2229" stroke-width="3"/>
+  <ellipse cx="217" cy="46" rx="5" ry="17" fill="#e8fff7"/>
+</svg>

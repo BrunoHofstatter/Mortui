@@ -136,6 +136,9 @@ def _match_panel(app) -> dict:
     info["golden bag"] = (f"{gb.position()} · {gb.kills} kills, {gb.lucky} lucky, +{gb.paid:g}"
                           + (" · next forced lucky" if gb.force_next else "")
                           + ("" if perks.has(world.player, "golden_bullets") else " · perk not owned"))
+    bob_txt = perks.bob_line(world, world.player) if world.player is not None else ""
+    if bob_txt:
+        info["bob"] = bob_txt
     forced = world.rng.forced_list()
     info["forced results"] = "; ".join(forced) if forced else "-"
     st = getattr(scene, "stats", None)
@@ -201,6 +204,12 @@ def _player_panel(app) -> dict | list:
     info["interact"] = interact.describe(world, p)
     from mortui.systems import perks
     info["perks"] = perks.describe(world, p)
+    sh = perks.shield_line(world, p)
+    if sh:
+        info["energy shield"] = sh
+    bt = perks.bob_line(world, p)
+    if bt:
+        info["bob"] = bt
     info["repair"] = perks.repair_line(p)
     info["side panel"] = world.panel.debug_info(now)
     if p.forced_move is not None or p.forced_aim is not None or p.forced_use:

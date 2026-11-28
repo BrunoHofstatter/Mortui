@@ -413,7 +413,7 @@ def check_uniques(report: Report) -> None:
     if not errors:
         lone = " / ".join(f"{(uniques.lone_mult(n) - 1) * 100:.0f}%" for n in range(4))
         report.ok.append(f"uniques: {len(uniques.BUILT)} built in uniques.py ({len(upgrades.BUILT_UNIQUES)} total: "
-                         f"all 10 weapons U2 / U3); U2 rows ok; trails every {balance.RAINBOW_TRAIL_EVERY} bursts; "
+                         f"all {len(balance.WEAPONS)} weapons U2 / U3); U2 rows ok; trails every {balance.RAINBOW_TRAIL_EVERY} bursts; "
                          f"crit x{balance.SNIPER_CRIT_MULT:g} within {balance.SNIPER_CRIT_ZONE:g} r; lone 0-3: {lone}; "
                          f"rear {r2 * 100:.0f}%/{r3 * 100:.0f}%; heat +{balance.LASER_HEAT_DAMAGE * 100:.0f}%; "
                          f"hammer stun {balance.HAMMER_STUN_TIME:g} s; saber block {balance.SABER_BLOCK_WINDOW:g} s / "
@@ -846,6 +846,8 @@ def required_looks() -> list[str]:
     looks = [f"{look}_body", f"{look}_head", f"{look}_arm", balance.DUMMY_LOOK]
     for key in balance.WEAPONS:
         looks.extend((f"{key}_held", f"{key}_icon"))
+    if "tech_charge" in balance.WEAPONS:
+        looks.append("tech_charge_detonator_held")
     for key, rig in balance.CREATURE_RIGS.items():
         art = rig.get("art", key)
         if rig.get("rig") == "spider":

@@ -1,14 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk badge speed (doc 12 C3): a white symbol on a round badge in the perk's color (#50709a). HUD icon, station
-       plaque and side panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Speed (#50709a Slate blue): brass-rimmed enamel medallion with a sprinting boot and wind streaks. -->
   <defs>
-    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7de8c"/>
+      <stop offset="45%" stop-color="#c9983f"/>
+      <stop offset="100%" stop-color="#6e4a16"/>
+    </linearGradient>
+    <radialGradient id="face" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#88acd6"/>
+      <stop offset="48%" stop-color="#50709a"/>
+      <stop offset="100%" stop-color="#263954"/>
     </radialGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="icon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dbe6f4"/>
+    </linearGradient>
   </defs>
-  <circle cx="50" cy="50" r="46" fill="#50709a" stroke="#1b1216" stroke-width="5"/>
-  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
-  <path d="M44 24 h16 v30 h12 q12 2 12 14 v6 h-40 z" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><path d="M12 48 h20 M16 58 h16 M12 68 h20" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="57" fill="#181012"/>
+  <circle cx="60" cy="60" r="54" fill="url(#rim)"/>
+  <circle cx="60" cy="60" r="48.5" fill="#182230"/>
+  <circle cx="60" cy="60" r="46.5" fill="url(#face)"/>
+  <circle cx="60" cy="60" r="42.5" fill="none" stroke="#c8e0ff" stroke-opacity="0.38" stroke-width="1.5"/>
+  <path d="M22 46 A42 42 0 0 1 98 46 Q60 56 22 46 Z" fill="url(#gloss)"/>
+  <g fill="#fff0b8" stroke="#5a3910" stroke-width="1">
+    <circle cx="60" cy="8.5" r="2.2"/><circle cx="60" cy="111.5" r="2.2"/>
+    <circle cx="8.5" cy="60" r="2.2"/><circle cx="111.5" cy="60" r="2.2"/>
+  </g>
+  <!-- Shadow -->
+  <g fill="#162336" opacity="0.58" transform="translate(0,4)">
+    <path d="M46 31 L67 31 L65 56 L86 62 C94 64 97 70 95 77 L93 83 L42 83 L44 61 Z"/>
+    <rect x="19" y="45" width="19" height="5.5" rx="2.8"/>
+    <rect x="15" y="57" width="22" height="5.5" rx="2.8"/>
+    <rect x="21" y="69" width="16" height="5.5" rx="2.8"/>
+  </g>
+  <!-- Wind lines -->
+  <g fill="url(#icon)" stroke="#1b2a40" stroke-width="2.2" stroke-linejoin="round">
+    <rect x="19" y="45" width="19" height="5.5" rx="2.8"/>
+    <rect x="15" y="57" width="22" height="5.5" rx="2.8"/>
+    <rect x="21" y="69" width="16" height="5.5" rx="2.8"/>
+    <!-- Boot silhouette -->
+    <path d="M46 31 L68 31 L66 55 L86 61 C94 63.5 97 70 95 77 L93 83 L42 83 L44 61 Z"/>
+  </g>
+  <!-- Boot sole, ankle wing & lace accents -->
+  <path d="M43 77 h51" stroke="#364f70" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M51 39 h11 M50 46 h11 M50 53 h11" stroke="#50709a" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M46 38 L34 31 L42 42 L32 39 L44 48 Z" fill="#ffffff" stroke="#1b2a40" stroke-width="1.8" stroke-linejoin="round"/>
 </svg>

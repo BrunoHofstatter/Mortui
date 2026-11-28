@@ -70,7 +70,10 @@ _FAST = (pygame.K_LSHIFT, pygame.K_RSHIFT)
 SOUNDS = ("player_hurt", "player_death", "player_regen", "heartbeat", "weapon_switch", "gun_empty",
           "hit_creature", "kill_creature", "coin_gain") + tuple(
     f"{k}_{s}" for k, w in balance.WEAPONS.items()
-    for s in ((("shot", "overheat", "cooled") if w.get("ammo") == "heat" else ("shot", "reload", "reloaded"))
+    for s in ((("shot", "overheat", "cooled") if w.get("ammo") == "heat"
+               else ("shot", "land", "detonate") if w.get("ammo") == "charges"
+               else ("shot", "recall", "catch", "spin") if w.get("ammo") == "none"
+               else ("shot", "reload", "reloaded"))
               if w["type"] == "gun" else (("swing", "hit", "hilt") if "battery" in w else ("swing", "hit"))))
 SOUNDS += tuple(f"{k}_{s}" for k in balance.ENEMIES for s in ("windup", "attack", "death"))
 SOUNDS += ("plank_break", "creature_out", "repair_start", "plank_repair", "repair_done", "refusal")
@@ -83,15 +86,20 @@ SOUNDS += ("poison_apply", "poison_tick", "hound_tick", "splasher_splash")
 SOUNDS += ("chest_roll", "chest_ready", "chest_take", "chest_dispose", "chest_expire", "chest_move")
 SOUNDS += ("power_lever", "task_ready", "task_good", "task_bad", "task_win", "task_fail")
 SOUNDS += ("clue_reveal", "clue_pickup", "clue_panel", "rumor")
-SOUNDS += ("perk_drink", "perk_golden", "perk_lose")
-SOUNDS += ("slime_bounce", "burn_start", "burn_tick")
+SOUNDS += ("perk_drink", "perk_golden", "perk_lose", "player_shield_break", "player_shield_ready",
+           "heavens_tp", "perk_sacrifice", "bob_build", "bob_crumble", "bob_ready", "bob_boss_smash")
+SOUNDS += ("slime_bounce", "burn_start", "burn_tick", "pulse_cannon_recall", "pulse_charge_stage")
 SOUNDS += ("upgrade_buy", "knife_stab", "creature_stun", "bleed_start", "bleed_tick")
 SOUNDS += ("specialis_refill", "dragons_wrath", "rota_spin", "rota_win", "rota_lose")
 SOUNDS += ("sniper_crit", "rainbow_trail", "speed_trail_on", "ray_gun_rear", "saber_block", "saber_reflect")
 SOUNDS += tuple(f"{k}_{s}" for k in balance.BOSSES for s in ("windup", "attack", "death"))
 SOUNDS += ("queen_drop", "queen_land", "queen_roar", "queen_web_splat", "egg_burst", "boss_lock")
 _BOSS_SOUNDS = {"lockin": "queen_drop", "land": "queen_land", "phase": "queen_roar", "burst": "egg_burst"}
-_PERK_SOUNDS = {"gain": "perk_drink", "golden": "perk_golden", "lose": "perk_lose"}
+_PERK_SOUNDS = {"gain": "perk_drink", "golden": "perk_golden", "lose": "perk_lose",
+                "shield_break": "player_shield_break", "shield_ready": "player_shield_ready",
+                "heavens_tp": "heavens_tp", "sacrifice": "perk_sacrifice", "bob_ready": "bob_ready"}
+_BOB_SOUNDS = {"build": "bob_build", "plank_break": "plank_break", "crumble": "bob_crumble",
+               "boss_smash": "bob_boss_smash"}
 _CLUE_SOUNDS = {"reveal": "clue_reveal", "pickup": "clue_pickup", "panel": "clue_panel"}
 _POWER_SOUNDS = {"ready": "task_ready", "win": "task_win", "fail": "task_fail"}
 _CHEST_SOUNDS = {"roll": "chest_roll", "ready": "chest_ready", "take": "chest_take", "dispose": "chest_dispose",
@@ -164,11 +172,12 @@ class MatchScene(Scene):
         app.events.subscribe(self._on_event, kinds=("hurt", "player", "weapon", "hit", "kill", "creature", "barricade",
                                                     "refusal", "round", "map", "buy", "coins", "power", "projectile",
                                                     "pickup", "status", "explosion", "chest", "clue",
-                                                    "announce", "perk", "machine", "boss", "gamble"))
+                                                    "announce", "perk", "machine", "boss", "gamble", "bob"))
         app.events.subscribe(self.stats.on_event, kinds=("kill",))
         app.events.subscribe(self.renderer.effects.on_event,
                              kinds=("weapon", "hit", "kill", "hurt", "explosion", "boss_slam", "projectile"))
         app.events.subscribe(self.renderer.barricades.on_event, kinds=("barricade",))
+        app.events.subscribe(self.renderer.bob.on_event, kinds=("bob",))
         app.events.subscribe(self.renderer.objects.on_event, kinds=("map",))
         app.events.subscribe(self.renderer.hazards.on_event, kinds=("creature", "projectile"))
         app.events.subscribe(self.renderer.perks.on_event, kinds=("perk",))
@@ -181,7 +190,10 @@ class MatchScene(Scene):
         self.renderer.effects.shake_enabled = self.app.fx_shake
         self.renderer.effects.particles_enabled = self.app.fx_particles
         self.renderer.barricades.particles_enabled = self.app.fx_particles
+        self.renderer.bob.particles_enabled = self.app.fx_particles
         self.renderer.hazards.particles_enabled = self.app.fx_particles
+        self.renderer.perks.particles_enabled = self.app.fx_particles
+        self.renderer.machines.particles_enabled = self.app.fx_particles
         self.renderer.uniques.particles_enabled = self.app.fx_particles
         self.renderer.lighting.lights_on = self.app.fx_lights
         self.renderer.lighting.vignette_on = self.app.fx_vignette
@@ -248,7 +260,12 @@ class MatchScene(Scene):
                 audio.play("ray_gun_rear")
             elif what == "bounce":
                 audio.play("slime_bounce")
-            elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled"):
+            elif what == "recall":
+                audio.play(f"{key}_recall")
+            elif what == "charge_stage":
+                audio.play("pulse_charge_stage")
+            elif what in ("shot", "reload", "reloaded", "swing", "overheat", "cooled", "land", "detonate", "catch",
+                          "spin"):
                 audio.play(f"{key}_{what}")
             elif what == "switch":
                 audio.play("weapon_switch")
@@ -291,6 +308,10 @@ class MatchScene(Scene):
                 audio.play(sound)
         elif ev.kind == "perk":
             sound = _PERK_SOUNDS.get(ev.data.get("what"))
+            if sound:
+                audio.play(sound)
+        elif ev.kind == "bob":
+            sound = _BOB_SOUNDS.get(ev.data.get("what"))
             if sound:
                 audio.play(sound)
         elif ev.kind == "announce" and ev.data.get("msg_kind") == "rumor":
@@ -377,6 +398,7 @@ class MatchScene(Scene):
         self.app.events.unsubscribe(self.stats.on_event)
         self.app.events.unsubscribe(self.renderer.effects.on_event)
         self.app.events.unsubscribe(self.renderer.barricades.on_event)
+        self.app.events.unsubscribe(self.renderer.bob.on_event)
         self.app.events.unsubscribe(self.renderer.objects.on_event)
         self.app.events.unsubscribe(self.renderer.hazards.on_event)
         self.app.events.unsubscribe(self.renderer.perks.on_event)
@@ -521,8 +543,14 @@ class MatchScene(Scene):
                 return True
             if event.key == pygame.K_f:
                 return interact.press_f(world, p)     # dispose the weapon waiting on the chest (in range)
+            if event.key == pygame.K_t:
+                from mortui.systems import perks as perks_sys
+                return perks_sys.use_heavens_tp(world, p, source="T")
+            if event.key == pygame.K_b:
+                from mortui.systems import bob as bob_sys
+                return bob_sys.use(world, p, source="B")
             slot = _SLOT_KEYS.get(event.key)
-            if slot is not None and slot < balance.WEAPON_SLOTS:
+            if slot is not None and slot < len(p.weapons.slots):
                 weapons.select(world, p, slot)
                 return True
         return False

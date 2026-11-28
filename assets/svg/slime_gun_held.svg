@@ -1,1 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="144" height="60" viewBox="0 0 144 60"><g stroke="#223023" stroke-width="3"><rect x="6" y="14" width="68" height="32" rx="10" fill="#42534b"/><ellipse cx="67" cy="28" rx="30" ry="21" fill="#a9d8b3"/><path d="M41 26 Q54 16 67 27 T94 24 Q94 46 67 47 Q44 45 41 26Z" fill="#83c43c"/><circle cx="66" cy="35" r="4" fill="#d6f49b"/><path d="M95 16 L125 20 L127 14 L138 14 L138 40 L126 40 L123 35 L95 39Z" fill="#747768"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 58" width="148" height="58">
+  <!-- Slime Gun held, top view, pointing right (+x): wooden stock, brass receiver, side pipe & crank, clear glass tank on top showing green slime balls, brass flared nozzle. -->
+  <defs>
+    <linearGradient id="sghWood" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a86d3d"/>
+      <stop offset="50%" stop-color="#7c4a24"/>
+      <stop offset="100%" stop-color="#4d2c14"/>
+    </linearGradient>
+    <linearGradient id="sghBrass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#edd07c"/>
+      <stop offset="50%" stop-color="#c3953e"/>
+      <stop offset="100%" stop-color="#7d581c"/>
+    </linearGradient>
+    <radialGradient id="sghBall" cx="38%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#d8ff88"/>
+      <stop offset="55%" stop-color="#6ee03a"/>
+      <stop offset="100%" stop-color="#358618"/>
+    </radialGradient>
+  </defs>
+  <!-- Copper side pipe on left side (-y) -->
+  <path d="M46 12 L46 6 L108 6 L108 16" fill="none" stroke="#26160c" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M46 12 L46 6 L108 6 L108 16" fill="none" stroke="#b87444" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Mechanical crank sticking out right side (+y) -->
+  <path d="M72 44 L72 53 L86 53" fill="none" stroke="#26160c" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M72 44 L72 53 L86 53" fill="none" stroke="#d8b058" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="88" cy="53" r="4" fill="#7c4a24" stroke="#26160c" stroke-width="2"/>
+  <!-- Wooden stock (-x) -->
+  <path d="M3 20 L36 18 L36 40 L3 38 Q1 29 3 20 Z" fill="url(#sghWood)" stroke="#26160c" stroke-width="2.5"/>
+  <!-- Brass & wood receiver body -->
+  <rect x="32" y="13" width="76" height="32" rx="6" fill="url(#sghBrass)" stroke="#26160c" stroke-width="2.5"/>
+  <!-- Glass tank on top with visible green slime balls -->
+  <rect x="40" y="15" width="56" height="28" rx="11" fill="#cce8d6" stroke="#26160c" stroke-width="2.5"/>
+  <circle cx="55" cy="27" r="7.5" fill="url(#sghBall)" stroke="#224a12" stroke-width="1.5"/>
+  <circle cx="71" cy="31" r="7.5" fill="url(#sghBall)" stroke="#224a12" stroke-width="1.5"/>
+  <circle cx="83" cy="25" r="7" fill="url(#sghBall)" stroke="#224a12" stroke-width="1.5"/>
+  <path d="M48 20 L88 20" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  <!-- Brass tank collars -->
+  <rect x="37" y="15" width="7" height="28" rx="2" fill="url(#sghBrass)" stroke="#26160c" stroke-width="2"/>
+  <rect x="92" y="15" width="7" height="28" rx="2" fill="url(#sghBrass)" stroke="#26160c" stroke-width="2"/>
+  <!-- Flared brass muzzle nozzle (+x) -->
+  <path d="M106 19 L134 15 L144 12 L144 46 L134 43 L106 39 Z" fill="url(#sghBrass)" stroke="#26160c" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="141" cy="29" r="4" fill="url(#sghBall)"/>
+</svg>

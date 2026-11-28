@@ -77,11 +77,12 @@ def draw_wheel(target: pygame.Surface, center, radius: float, wheel: str, angle:
 class MachineLook:
     NAMES = ("TILE_PX", "SVG_SCALE", "UPGRADE_MACHINE_SIZE", "UPGRADE_BURNER_GLOW", "UPGRADE_SPARKS",
              "SPECIALIS_MACHINE_SIZE", "SPECIALIS_EYE_GLOW", "SPECIALIS_URN_GLOW", "SPECIALIS_GLOW_PULSE",
-             "ROTA_MACHINE_SIZE")
+             "ROTA_MACHINE_SIZE", "BURN_GLOW_RADIUS", "BURN_GLOW_ALPHA", "COLOR_BURN_MID", "COLOR_BURN_SMOKE")
 
     def __init__(self, world, assets):
         self.world = world
         self.assets = assets
+        self.particles_enabled = True
         self.sparks: deque = deque(maxlen=8)        # (time, x, y, seed): an upgrade bought
         self.stabs: deque = deque(maxlen=8)         # (time, x, y, angle)
         self.wraths: deque = deque(maxlen=4)        # (time, x, y, radius): Dragon's Wrath fire rings
@@ -103,6 +104,15 @@ class MachineLook:
         self.urn = [_additive_glow(ur * px, max(0, min(255, round(ua * (1 + amp * k)))), uc) for k in (-1, 0, 1)]
         size = max(1, round(balance.ROTA_MACHINE_SIZE * px))
         self.rota = self.assets.image("rota_fortunae", (size, size))
+        self.burn_glow = _additive_glow(balance.BURN_GLOW_RADIUS * px, balance.BURN_GLOW_ALPHA, balance.COLOR_BURN_MID)
+        # Pre-rendered soft smoke puffs (4 fade steps) for burning creatures (doc 12 B7: never allocate during play)
+        self.burn_smoke = []
+        for step in range(4):
+            rad = 3 + step
+            a = round(140 * (1.0 - step / 4.0))
+            s = pygame.Surface((rad * 2 + 2, rad * 2 + 2), pygame.SRCALPHA)
+            pygame.draw.circle(s, (*balance.COLOR_BURN_SMOKE, a), (rad + 1, rad + 1), rad)
+            self.burn_smoke.append(s.convert_alpha())
 
     def refresh(self, changed: list[str]) -> None:
         if any(n in changed for n in self.NAMES):
@@ -301,12 +311,7 @@ class MachineLook:
             if not (-40 < sx < w + 40 and -40 < sy < h + 40) or not vis.shows(c.x, c.y):
                 continue
             if "burn" in d.runs:
-                r = max(3, round(c.hitbox * px))
-                for i in range(balance.SLIME_FLAME_COUNT):
-                    x = sx + (i - (balance.SLIME_FLAME_COUNT - 1) / 2) * r / 2
-                    height = r * (1 + balance.SLIME_FLAME_SWAY * math.sin(now * balance.SLIME_FLAME_SPEED + i + c.id))
-                    pygame.draw.polygon(target, balance.SLIME_FLAME,
-                                        [(x-r/3, sy), (x, sy-height), (x+r/3, sy)])
+                self._draw_burn_fire(target, c, sx, sy, now, px)
             if "bleed" not in d.runs:
                 continue
             for j in range(int(life / every) + 1):
@@ -319,3 +324,70 @@ class MachineLook:
                 y = sy + math.sin(a) * c.hitbox * px * 0.4 + f * c.hitbox * px * 0.8
                 col = tuple(round(v * (1.0 - 0.5 * f)) for v in balance.COLOR_BLEED)
                 pygame.draw.circle(target, col, (round(sx + dx), round(y)), max(1, round(3 * (1 - f * 0.5))))
+
+    @staticmethod
+    def _flame_poly(bx: float, by: float, w: float, h: float, lean: float) -> list[tuple[float, float]]:
+        """Organic teardrop flame silhouette rising from (bx, by) with width `w`, height `h`, tip lean `lean`."""
+        return [
+            (bx - w * 0.45, by + w * 0.15),
+            (bx - w * 0.72, by - h * 0.24),
+            (bx - w * 0.34 + lean * 0.45, by - h * 0.64),
+            (bx + lean, by - h),
+            (bx + w * 0.34 + lean * 0.45, by - h * 0.64),
+            (bx + w * 0.72, by - h * 0.24),
+            (bx + w * 0.45, by + w * 0.15),
+            (bx, by + w * 0.32),
+        ]
+
+    def _draw_burn_fire(self, target: pygame.Surface, c, sx: float, sy: float, now: float, px: int) -> None:
+        """Burn status (doc 12 B7): soft warm fire glow, multi-layered organic flickering flames, rising smoke wisps & embers."""
+        r = max(6.0, c.hitbox * px)
+        # Soft flickering warm glow on the burning creature
+        g = self.burn_glow
+        target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                    special_flags=pygame.BLEND_RGB_ADD)
+        # Rising dark smoke wisps behind/above the flames
+        if self.particles_enabled and self.burn_smoke:
+            n_smoke = balance.BURN_SMOKE_COUNT
+            period = balance.BURN_SMOKE_PERIOD
+            rise = balance.BURN_SMOKE_RISE * px
+            n_steps = len(self.burn_smoke)
+            for i in range(n_smoke):
+                f = ((now / period) + i / n_smoke + c.id * 0.19) % 1.0
+                ang = i * _GOLDEN + c.id * 1.3
+                ox = math.cos(ang) * r * 0.38 + math.sin(now * 3.5 + i * 2.0) * 3.5 * f
+                oy = -r * 0.35 - f * rise
+                img = self.burn_smoke[min(n_steps - 1, int(f * n_steps))]
+                target.blit(img, (round(sx + ox) - img.get_width() // 2, round(sy + oy) - img.get_height() // 2))
+        # Multi-layered organic flame tongues arranged around the body (sorted back-to-front by base y)
+        count = balance.SLIME_FLAME_COUNT
+        spd = balance.SLIME_FLAME_SPEED
+        sway_amp = balance.SLIME_FLAME_SWAY
+        tongues = []
+        for i in range(count):
+            ang = i * _GOLDEN + c.id * 0.9
+            ring = 0.22 + 0.42 * ((i * 0.618) % 1.0)
+            bx = sx + math.cos(ang) * r * ring
+            by = sy + math.sin(ang) * r * ring * 0.65 + r * 0.12
+            phase = now * spd + i * 2.15 + c.id * 0.7
+            scale = 0.72 + 0.34 * ((i * 0.37 + 0.4) % 1.0)
+            h = r * (0.85 + sway_amp * math.sin(phase)) * scale
+            w = r * (0.34 + 0.08 * math.cos(phase * 0.7)) * scale
+            lean = math.sin(phase * 0.8 + i) * w * 0.65
+            tongues.append((by, bx, w, h, lean))
+        tongues.sort(key=lambda t: t[0])
+        for by, bx, w, h, lean in tongues:
+            pygame.draw.polygon(target, balance.COLOR_BURN_OUTER, self._flame_poly(bx, by, w, h, lean))
+            pygame.draw.polygon(target, balance.COLOR_BURN_MID,
+                                self._flame_poly(bx, by - h * 0.04, w * 0.68, h * 0.72, lean * 0.75))
+            pygame.draw.polygon(target, balance.COLOR_BURN_CORE,
+                                self._flame_poly(bx, by - h * 0.07, w * 0.35, h * 0.42, lean * 0.45))
+        # Tiny glowing rising ember sparks
+        if self.particles_enabled:
+            ne = balance.BURN_EMBER_COUNT
+            for i in range(ne):
+                f = ((now / (balance.BURN_SMOKE_PERIOD * 0.8)) + i / ne + c.id * 0.31) % 1.0
+                ex = sx + math.sin(i * _GOLDEN + c.id) * r * 0.65 + math.sin(now * 9.0 + i * 2.7) * 3.0
+                ey = sy - r * 0.2 - f * balance.BURN_SMOKE_RISE * px * 1.15
+                col = balance.COLOR_BURN_CORE if f < 0.45 else balance.COLOR_BURN_MID
+                pygame.draw.circle(target, col, (round(ex), round(ey)), 2 if f < 0.5 else 1)

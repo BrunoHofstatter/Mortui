@@ -1,14 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk badge energy_shield (doc 12 C3): a white symbol on a round badge in the perk's color (#22c4d4). HUD icon, station
-       plaque and side panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Energy Shield (#22c4d4 Cyan): brass-rimmed enamel medallion with a faceted glowing heater shield. -->
   <defs>
-    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7de8c"/>
+      <stop offset="45%" stop-color="#c9983f"/>
+      <stop offset="100%" stop-color="#6e4a16"/>
+    </linearGradient>
+    <radialGradient id="face" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#7ef2ff"/>
+      <stop offset="48%" stop-color="#22c4d4"/>
+      <stop offset="100%" stop-color="#0c5666"/>
     </radialGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="shieldL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#d2f8ff"/>
+    </linearGradient>
+    <linearGradient id="shieldR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c8f2fa"/>
+      <stop offset="100%" stop-color="#7ed8e8"/>
+    </linearGradient>
   </defs>
-  <circle cx="50" cy="50" r="46" fill="#22c4d4" stroke="#1b1216" stroke-width="5"/>
-  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
-  <path d="M50 16 l28 10 q0 34 -28 56 q-28 -22 -28 -56 z" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><path d="M50 28 v40" fill="none" stroke="#22c4d4" stroke-width="4"/>
+  <circle cx="60" cy="60" r="57" fill="#181012"/>
+  <circle cx="60" cy="60" r="54" fill="url(#rim)"/>
+  <circle cx="60" cy="60" r="48.5" fill="#09303a"/>
+  <circle cx="60" cy="60" r="46.5" fill="url(#face)"/>
+  <circle cx="60" cy="60" r="42.5" fill="none" stroke="#c8fbff" stroke-opacity="0.45" stroke-width="1.5"/>
+  <path d="M22 46 A42 42 0 0 1 98 46 Q60 56 22 46 Z" fill="url(#gloss)"/>
+  <g fill="#fff0b8" stroke="#5a3910" stroke-width="1">
+    <circle cx="60" cy="8.5" r="2.2"/><circle cx="60" cy="111.5" r="2.2"/>
+    <circle cx="8.5" cy="60" r="2.2"/><circle cx="111.5" cy="60" r="2.2"/>
+  </g>
+  <!-- Shadow -->
+  <path d="M60 24 L90 36 V60 C90 79 76 91 60 98 C44 91 30 79 30 60 V36 Z"
+        fill="#083642" opacity="0.58" transform="translate(0,4)"/>
+  <!-- Faceted heater shield: bright left facet, shaded right facet -->
+  <path d="M60 23 L30 35 V59 C30 78 44 90 60 97 Z" fill="url(#shieldL)"/>
+  <path d="M60 23 L90 35 V59 C90 78 76 90 60 97 Z" fill="url(#shieldR)"/>
+  <!-- Outer dark contour -->
+  <path d="M60 23 L90 35 V59 C90 78 76 90 60 97 C44 90 30 78 30 59 V35 Z"
+        fill="none" stroke="#0b3b48" stroke-width="2.8" stroke-linejoin="round"/>
+  <!-- Inner cyan energy inset crest -->
+  <path d="M60 32 L81 40.5 V58 C81 72 71 81 60 87 C49 81 39 72 39 58 V40.5 Z"
+        fill="#22c4d4" stroke="#0d4a5a" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Glowing crystal diamond core & central ridge highlight -->
+  <polygon points="60,42 70,58 60,74 50,58" fill="#e8fdff" stroke="#0d4a5a" stroke-width="1.8" stroke-linejoin="round"/>
+  <line x1="60" y1="25" x2="60" y2="94" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.6"/>
 </svg>

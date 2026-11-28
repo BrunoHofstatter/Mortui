@@ -80,7 +80,7 @@ def build_registry() -> Registry:
     from mortui.devmode import console, devlayer, inspector, overlays, panels, perf
     from mortui.creatures import dummy, registry as creatures
     from mortui.scenes import main_menu, match, presentation
-    from mortui.systems import (barricades, boss, chest, clue, doors, economy, gamble, interact, machines, perks,
+    from mortui.systems import (barricades, bob, boss, chest, clue, doors, economy, gamble, interact, machines, perks,
                                 pickups,
                                 player, power, spawner, status)
     from mortui.ui import messages, minimap
@@ -115,6 +115,7 @@ def build_registry() -> Registry:
     power.register_commands(reg)
     clue.register_commands(reg)
     perks.register_commands(reg)
+    bob.register_commands(reg)
     machines.register_commands(reg)
     gamble.register_commands(reg)
     visibility.register_commands(reg)

@@ -51,7 +51,7 @@ import balance
 from mortui.core.commands import CHOICE, INT, ONOFF, STR, Arg, CommandError
 from mortui.systems import perks, sidepanel
 from mortui.weapons.slime import SlimeBall
-from mortui.weapons import hitscan, laser, moving, melee as melee_mod, uniques, upgrades
+from mortui.weapons import boomerang as boomerang_mod, hitscan, laser, moving, melee as melee_mod, tech_charge as tech_charge_mod, uniques, upgrades
 
 MELEE = "melee"                 # `held` value while the melee weapon is out
 
@@ -103,11 +103,13 @@ class Gun:
         self.burst_gap = 0.0                    # s between its bullets (burst_interval, or the Pistol pair's gap)
         self.burst_mult = 1.0                   # damage share of the queued bullets (the Pistol pair's 2nd: 0.5 / 1)
         self.charge_start = None
+        self.charge_stage = 0                   # Pulse Cannon U2/U3: highest charge stage reached on current hold
         self.bursts = 0                         # bursts fired (Rainbow U2 / U3: every 4th lays a trail)
         self.trail_next: str | None = None      # the running burst's first bullet lays this trail ("slow" / "speed")
         self.crits = 0                          # Sniper U3 headshots landed
         self.next_rear = -1.0                   # Ray Gun U2 / U3: rear shot's own fire_interval (independent of left)
         self.rear_shots = 0
+        self.catch_ready = -1.0                 # Robotic Boomerang: BOOMERANG_CATCH_DELAY after catching
 
     @property
     def reloading(self) -> bool:
@@ -118,6 +120,7 @@ class Gun:
 
     def debug_info(self, now: float) -> dict:
         s = wstats(self)
+        mode = s.get("ammo", "mag")
         if self.heat is not None:
             h = self.heat
             info = {"key": self.key, "level": f"U{self.level}", "heat": f"{h.heat:.2f}/{s['heat_shots']} shots",
@@ -125,6 +128,12 @@ class Gun:
             if h.locked(now):
                 info["overheat left"] = round(h.locked_until - now, 3)
             return info
+        if mode == "charges":
+            return {"key": self.key, "level": f"U{self.level}", "charges": f"{self.reserve}/{s['reserve']}",
+                    "fire in": round(max(0.0, self.next_fire - now), 3), "shots": self.shots}
+        if mode == "none":
+            return {"key": self.key, "level": f"U{self.level}", "ammo": "infinite",
+                    "fire in": round(max(0.0, max(self.next_fire, self.catch_ready) - now), 3), "shots": self.shots}
         info = {"key": self.key, "level": f"U{self.level}", "mag": f"{self.mag}/{s['magazine']}",
                 "reserve": self.reserve,
                 "fire in": round(max(0.0, self.next_fire - now), 3), "shots": self.shots}
@@ -244,6 +253,14 @@ def refresh(p) -> None:
             if gun.heat is None:
                 gun.heat = laser.Heat()
             gun.heat.heat = min(gun.heat.heat, float(s["heat_shots"]))
+        elif s.get("ammo", "mag") == "charges":
+            gun.heat = None
+            gun.mag = 0
+            gun.reserve = min(gun.reserve, s["reserve"])
+        elif s.get("ammo", "mag") == "none":
+            gun.heat = None
+            gun.mag = 0
+            gun.reserve = 0
         else:
             gun.heat = None
             gun.mag = min(gun.mag, s["magazine"])
@@ -278,6 +295,8 @@ def give_gun(world, p, key: str, slot: int | None = None, level: int = 0) -> int
     if not 0 <= slot < len(lo.slots):
         raise ValueError(f"no slot {slot + 1}")
     old = lo.slots[slot]
+    if old is not None:
+        moving.clear_for_gun(world, old)
     lo.slots[slot] = Gun(key, level)
     _emit(world, f"{key}{f' U{level}' if level else ''} into slot {slot + 1}"
                  + (f" (replaces {old.key}{f' U{old.level}' if old.level else ''})" if old else ""), what="give",
@@ -286,6 +305,81 @@ def give_gun(world, p, key: str, slot: int | None = None, level: int = 0) -> int
         lo.held = -1                             # make `select` switch to the new gun
     select(world, p, slot)
     return slot
+
+
+def sync_slots(world, p, target: int, drop_slot: int | None = None, keep_slot: int | None = None,
+               compact: bool = False) -> list[Gun]:
+    """Resize the player's gun slots (+1 Weapon Slot, Sacrifice of Arms; doc 09 §1, §3.4, §3.11).
+    - Growing: adds empty slots at the end.
+    - Shrinking:
+      * `keep_slot`: keep ONLY that slot's gun (3 -> 1 Sacrifice replacing +1 Weapon Slot), placed in slot 1.
+      * `drop_slot`: remove that slot's gun, compact survivors in order into 0..target-1.
+      * Default (`compact=False`): remove the highest slot(s) >= target (losing +1 Weapon Slot).
+      * `compact=True`: compact existing guns into 0..target-1 when no gun needs to be lost (1 gun + Sacrifice).
+    Every lost gun has its upgrades, running reload and placed objects (Tech Charge, Boomerang) cleared immediately.
+    If the held gun is lost, switches to slot 1 (or MELEE if no guns remain). Returns the lost guns."""
+    lo = p.weapons
+    target = max(1, int(target))
+    cur = len(lo.slots)
+    if target == cur:
+        return []
+    if target > cur:
+        lo.slots.extend([None] * (target - cur))
+        _emit(world, f"weapon slots {cur} -> {target}", what="slots", slots=target)
+        return []
+    held_gun = lo.held_weapon() if lo.held != MELEE else None
+    lost: list[Gun] = []
+    if keep_slot is not None:
+        if not 0 <= keep_slot < cur or lo.slots[keep_slot] is None:
+            raise ValueError(f"no gun in slot {keep_slot + 1}")
+        kept = [lo.slots[keep_slot]]
+        lost = [g for i, g in enumerate(lo.slots) if g is not None and i != keep_slot]
+        new_slots: list[Gun | None] = kept + [None] * (target - len(kept))
+    elif drop_slot is not None:
+        if not 0 <= drop_slot < cur or lo.slots[drop_slot] is None:
+            raise ValueError(f"no gun in slot {drop_slot + 1}")
+        lost.append(lo.slots[drop_slot])
+        kept = [g for i, g in enumerate(lo.slots) if g is not None and i != drop_slot]
+        if len(kept) > target:
+            lost.extend(kept[target:])
+            kept = kept[:target]
+        new_slots = kept + [None] * (target - len(kept))
+    elif compact:
+        kept = [g for g in lo.slots if g is not None]
+        if len(kept) > target:
+            lost = kept[target:]
+            kept = kept[:target]
+        new_slots = kept + [None] * (target - len(kept))
+    else:
+        lost = [g for g in lo.slots[target:] if g is not None]
+        new_slots = list(lo.slots[:target])
+    for g in lost:
+        moving.clear_for_gun(world, g)
+        g.reload_end = g.reload_start = None
+        g.burst_left = 0
+        g.charge_start = None
+        g.charge_stage = 0
+        _emit(world, f"lost {g.key}{f' U{g.level}' if g.level else ''} (slot removed)", what="lose_slot",
+              weapon=g.key, level=g.level)
+    lo.slots = new_slots
+    if lo.held != MELEE:
+        if held_gun is not None and held_gun in lo.slots:
+            lo.held = lo.slots.index(held_gun)
+            lo.last_gun = lo.held
+        else:
+            first = next((i for i, g in enumerate(lo.slots) if g is not None), None)
+            lo.held = first if first is not None else MELEE
+            lo.last_gun = first if first is not None else 0
+            lo.switch_end = world.time + perks.switch_time(p)
+            lo.press_time = lo.alt_time = None
+            _emit(world, f"switched to {lo.held_key()} after losing gun slot", what="switch", weapon=lo.held_key())
+    else:
+        lo.last_gun = min(lo.last_gun, target - 1)
+        if lo.slots[lo.last_gun] is None:
+            first = next((i for i, g in enumerate(lo.slots) if g is not None), 0)
+            lo.last_gun = first
+    _emit(world, f"weapon slots {cur} -> {target}", what="slots", slots=target)
+    return lost
 
 
 def set_melee(world, p, key: str, level: int = 0) -> None:
@@ -312,8 +406,13 @@ def refill(world, p, w, source: str) -> None:
     back to 0 (lock over), the Saber battery."""
     s = wstats(w)
     if isinstance(w, Gun):
+        mode = s.get("ammo", "mag")
         if w.heat is not None:
             w.heat = laser.Heat()
+        elif mode == "charges":
+            w.reserve = s["reserve"]
+        elif mode == "none":
+            pass
         else:
             w.mag, w.reserve = s["magazine"], s["reserve"]
             w.reload_end = w.reload_start = None
@@ -333,6 +432,7 @@ def set_level(world, p, which, level: int, source: str = "dev"):
     before = w.level
     if isinstance(w, Gun):
         w.charge_start = None
+        w.charge_stage = 0
     w.level = level
     refill(world, p, w, source)
     _emit(world, f"{w.key} upgrade level U{before} -> U{level} ({source})", what="level", weapon=w.key, level=level,
@@ -372,6 +472,7 @@ def select(world, p, which: int | str) -> bool:
     old = lo.held_weapon()
     if isinstance(old, Gun):
         old.charge_start = None
+        old.charge_stage = 0
     if isinstance(old, Gun) and old.burst_left:
         _stop_burst(world, old, "switch")
     if lo.held == MELEE:
@@ -416,8 +517,13 @@ def start_reload(world, p, gun: Gun) -> str | None:
     """Start a reload. Returns why it can't (None = started)."""
     lo = p.weapons
     s = wstats(gun)
+    mode = s.get("ammo", "mag")
     if gun.heat is not None:
         return "it never reloads (heat)"
+    if mode == "charges":
+        return "it never reloads (charges)"
+    if mode == "none":
+        return "it has no ammo"
     if gun.reloading:
         return "already reloading"
     if gun.mag >= s["magazine"]:
@@ -427,6 +533,7 @@ def start_reload(world, p, gun: Gun) -> str | None:
     now = world.time
     took = perks.reload_time(p, reload_time(gun.key))     # Fast Hands: x FAST_HANDS_RELOAD_MULT
     gun.charge_start = None
+    gun.charge_stage = 0
     gun.reload_start = now
     gun.reload_end = now + took
     _emit(world, f"{gun.key} reload {took:g} s (mag {gun.mag}, reserve {gun.reserve})", what="reload",
@@ -460,9 +567,13 @@ def fill_all(world, p, source: str) -> None:
     """Max Ammo / `ammo full`: every gun's magazine and reserve full; running reloads end (already full). The
     Laser's heat is untouched (doc 05 §3); the Saber's battery is recharged (doc 05 §4)."""
     for _i, gun in p.weapons.guns():
-        if gun.heat is not None:
-            continue
         s = wstats(gun)
+        mode = s.get("ammo", "mag")
+        if mode in ("heat", "none"):
+            continue
+        if mode == "charges":
+            gun.reserve = s["reserve"]
+            continue
         gun.mag, gun.reserve = s["magazine"], s["reserve"]
         gun.reload_end = gun.reload_start = None
     m = p.weapons.melee
@@ -501,7 +612,7 @@ def press_alt(world, p) -> None:
 def ready_time(lo: Loadout, w) -> float:
     if isinstance(w, Gun):
         lock = w.heat.locked_until if w.heat is not None and w.heat.locked_until is not None else -1.0
-        return max(w.next_fire, lo.switch_end, w.reload_end if w.reloading else -1.0, lock)
+        return max(w.next_fire, w.catch_ready, lo.switch_end, w.reload_end if w.reloading else -1.0, lock)
     return max(w.next_swing, lo.switch_end)
 
 
@@ -527,6 +638,7 @@ def update(world, p, dt: float) -> None:
     if p.dead:
         for _, gun in lo.guns():
             gun.charge_start = None
+            gun.charge_stage = 0
         lo.press_time = lo.alt_time = None
         return
     if sidepanel.blocks_weapons(world):          # a side panel is open: no shooting or swinging (doc 10 §1)
@@ -534,6 +646,7 @@ def update(world, p, dt: float) -> None:
         w = lo.held_weapon()
         if isinstance(w, Gun):
             w.charge_start = None
+            w.charge_stage = 0
         if isinstance(w, Gun) and w.burst_left:
             _stop_burst(world, w, "side panel")
         return
@@ -566,9 +679,32 @@ def update(world, p, dt: float) -> None:
         return
     if p.sprinting:
         w.charge_start = None
+        w.charge_stage = 0
         lo.press_time = None                     # semi: needs a new click; auto: resumes after the sprint
         return
-    if w.heat is None and w.mag <= 0:
+    if s["shot"] == "boomerang":
+        bm = boomerang_mod.active_for(world, w)
+        if bm is not None:
+            if press is not None:
+                if not lo.switching(now):
+                    lo.press_time = None
+                    if bm.state != "return":
+                        bm.recall(world)
+                elif lo.switch_end - press > balance.CLICK_BUFFER + eps:
+                    lo.press_time = None
+            return
+    if s["shot"] == "tech_charge":
+        if len(tech_charge_mod.active_for(world, w)) >= tech_charge_mod.max_placed(s):
+            lo.press_time = None
+            return
+        if w.reserve <= 0 and not lo.infammo:
+            if press is not None:
+                lo.press_time = None
+                if not lo.dry_logged:
+                    lo.dry_logged = True
+                    _emit(world, f"{w.key}: click, empty (no charges left)", what="dry", weapon=w.key)
+            return
+    if s.get("ammo", "mag") == "mag" and w.mag <= 0:
         if press is not None:
             lo.press_time = None
             if not w.reloading:
@@ -583,9 +719,17 @@ def update(world, p, dt: float) -> None:
         if "charge" in s["uniques"] and held and lo.forced_trigger != "spam":
             if not charging:
                 w.charge_start = now
+                w.charge_stage = 0
+            else:
+                stage = charge_stage(now - w.charge_start)
+                if stage > w.charge_stage:
+                    w.charge_stage = stage
+                    _emit(world, f"{w.key} charge stage {stage}", what="charge_stage", weapon=w.key,
+                          stage=stage, x=p.x, y=p.y, angle=p.facing)
             return
         _fire(world, p, w, _anchor(ready, now, dt))
         w.charge_start = None
+        w.charge_stage = 0
     elif press is not None and ready - press > balance.CLICK_BUFFER + eps:
         lo.press_time = None                     # too early: dropped (only the buffer window is kept)
 
@@ -670,8 +814,12 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None
             notes.append(f"heat +{(heat_mult - 1) * 100:.0f}%")
     base_mult = mult * heat_mult
     base_note = ", ".join(notes)
-    used = 0 if (lo.infammo or gun.heat is not None) else 1
-    gun.mag -= used
+    mode = s.get("ammo", "mag")
+    used = 0 if (lo.infammo or mode in ("heat", "none")) else 1
+    if mode == "charges":
+        gun.reserve -= used
+    else:
+        gun.mag -= used
     gun.shots += 1
     gun.last_shot = world.time
     lo.shot_id += 1
@@ -679,16 +827,26 @@ def _shoot(world, p, gun: Gun, at: float, mult: float = 1.0, angle: float | None
     overheat = laser.add_shot(gun.heat, s, at) if gun.heat is not None else False
     rng = _shot_range(world, s)
     shot_angle = p.facing if angle is None else angle
-    if s["shot"] in ("pulse", "slime"):
+    if s["shot"] in ("pulse", "slime", "tech_charge", "boomerang"):
         if s["shot"] == "pulse":
             held = 0.0 if gun.charge_start is None else world.time - gun.charge_start
             projectile = moving.Pulse(world, gun, s, sid, held)
-        else:
+            stop = "launch"
+        elif s["shot"] == "slime":
             projectile = SlimeBall(p, gun, s, sid)
+            stop = "launch"
+        elif s["shot"] == "tech_charge":
+            active = tech_charge_mod.active_for(world, gun)
+            mini = any(not c.mini for c in active)
+            projectile = tech_charge_mod.TechCharge(world, p, gun, s, sid, mini=mini)
+            stop = "throw"
+        else:
+            projectile = boomerang_mod.Boomerang(world, p, gun, s, sid)
+            stop = "throw"
         world.moving_shots.append(projectile)
         lo.last = {"hits": 0, "damage": 0}
         _emit(world, projectile.describe(), what="shot", weapon=gun.key, shot=sid, x0=p.x, y0=p.y,
-              x1=p.x, y1=p.y, angle=shot_angle, stop="launch", ammo=used, hits=0, n=gun.shots)
+              x1=p.x, y1=p.y, angle=shot_angle, stop=stop, ammo=used, hits=0, n=gun.shots)
         return
     if s.get("pellets", 1) >= 2:
         # Pellets one at a time, left to right: each traced against the creatures still alive (pass-through).
@@ -828,6 +986,28 @@ def _alt(world, p, w, dt: float) -> None:
         if not p.sprinting and not lo.switching(now):
             moving.recall(world, w)
         return
+    if isinstance(w, Gun) and wstats(w)["shot"] == "tech_charge":
+        if p.sprinting:
+            lo.alt_time = None
+            return
+        nxt = tech_charge_mod.next_detonate_time(world, w)
+        if nxt is None:
+            lo.alt_time = None
+            return
+        ready = max(nxt, lo.switch_end)
+        if now >= ready - eps:
+            lo.alt_time = None
+            tech_charge_mod.detonate_all(world, p, w, _anchor(ready, now, dt))
+        elif ready - press > balance.CLICK_BUFFER + eps:
+            lo.alt_time = None
+        return
+    if isinstance(w, Gun) and wstats(w)["shot"] == "boomerang":
+        lo.alt_time = None
+        if not p.sprinting and not lo.switching(now):
+            bm = boomerang_mod.active_for(world, w)
+            if bm is not None:
+                bm.start_spin(world)
+        return
     if isinstance(w, Gun) and w.can_rear():
         if p.sprinting:
             lo.alt_time = None
@@ -916,6 +1096,28 @@ def stab_progress(world, p):
     return max(0.0, min(1.0, 1.0 - left / balance.KNIFE_STAB_COOLDOWN))
 
 
+def charge_stage(held: float) -> int:
+    """Pulse Cannon U2/U3 charge stage (0, 1, or 2) for a given hold time in seconds."""
+    stage = 0
+    for idx, (threshold, _dist, _cap) in enumerate(balance.PULSE_CHARGE_STAGES, 1):
+        if held + balance.TIME_EPSILON >= threshold:
+            stage = idx
+    return stage
+
+
+def pulse_charge_info(world, p) -> tuple[float, int, float] | None:
+    """(held_s, stage 0..2, frac 0..1) while the held Pulse Cannon is charging; None otherwise."""
+    if p is None or p.dead or getattr(p, "weapons", None) is None:
+        return None
+    w = p.weapons.held_weapon()
+    if not isinstance(w, Gun) or w.charge_start is None:
+        return None
+    held = max(0.0, world.time - w.charge_start)
+    max_t = balance.PULSE_CHARGE_STAGES[-1][0]
+    frac = min(1.0, held / max_t) if max_t > 0 else 1.0
+    return held, charge_stage(held), frac
+
+
 # ---- what the HUD, rig and panels read -----------------------------------------------------------
 def ring_progress(world, p) -> float | None:
     """The crosshair ring (doc 12 C2): reload progress of the gun in your hands, or the melee cooldown.
@@ -947,10 +1149,18 @@ def describe(world, p) -> list[str]:
             continue
         s = wstats(gun)
         lv = f" U{gun.level}" if gun.level else ""
+        mode = s.get("ammo", "mag")
         if gun.heat is not None:
             parts = [f"{mark} {i + 1}: {gun.key}{lv}  heat {gun.heat.heat:.2f}/{s['heat_shots']} shots"]
             if gun.heat.locked(now):
                 parts.append(f"OVERHEAT {gun.heat.locked_until - now:.2f} s")
+        elif mode == "charges":
+            placed = len(tech_charge_mod.active_for(world, gun))
+            parts = [f"{mark} {i + 1}: {gun.key}{lv}  {gun.reserve}/{s['reserve']} charges"
+                     + (f" ({placed} out)" if placed else "")]
+        elif mode == "none":
+            bm = boomerang_mod.active_for(world, gun)
+            parts = [f"{mark} {i + 1}: {gun.key}{lv}  infinite" + (f" ({bm.state})" if bm else " (in hand)")]
         else:
             parts = [f"{mark} {i + 1}: {gun.key}{lv}  {gun.mag}/{s['magazine']} + {gun.reserve}"]
         if gun.charge_start is not None:
@@ -961,8 +1171,8 @@ def describe(world, p) -> list[str]:
             parts.append(f"reload {gun.reload_end - now:.2f} s")
         parts.append(f"{s['damage']:g} dmg" + (f" + {s['damage'] * s['double']:g} (pair)" if s.get("double") else ""))
         parts.append(f"every {perks.fire_interval(p, s['fire_interval']):.3f} s"
-                     + (f", reload {perks.reload_time(p, reload_time(gun.key)):g} s" if gun.heat is None else ""))
-        fire_in = gun.next_fire - now
+                     + (f", reload {perks.reload_time(p, reload_time(gun.key)):g} s" if mode == "mag" else ""))
+        fire_in = max(gun.next_fire, gun.catch_ready) - now
         parts.append(f"fire in {fire_in:.2f} s" if fire_in > 0 else "ready")
         rows.append("  ·  ".join(parts))
         line = unique_line(world, p, gun)
@@ -1001,7 +1211,8 @@ def register_commands(reg) -> None:
         return world, p
 
     def slot_ok(v):
-        return None if 1 <= v <= balance.WEAPON_SLOTS else f"must be 1 to {balance.WEAPON_SLOTS}"
+        top = balance.WEAPON_SLOTS + 1
+        return None if 1 <= v <= top else f"must be 1 to {top}"
 
     def level_of(text) -> int:
         return 0 if text is None else int(text[1:])
@@ -1010,12 +1221,18 @@ def register_commands(reg) -> None:
         world, p = player_of(ctx)
         if p.dead:
             raise CommandError("The player is dead: restart first.")
+        if slot is not None and slot > len(p.weapons.slots):
+            raise CommandError(f"You only have {len(p.weapons.slots)} gun slot(s).")
         lv = level_of(level)
         got = give_gun(world, p, key, None if slot is None else slot - 1, lv)
         s = upgrades.level_stats(key, lv)
         up = f" U{lv}" if lv else ""
         if laser.is_heat(s):
             return f"{key}{up} in slot {got + 1}, in your hands: no ammo, {s['heat_shots']} shots per heat bar."
+        if s.get("ammo") == "charges":
+            return f"{key}{up} in slot {got + 1}, in your hands: {s['damage']:g} dmg, {s['reserve']} charges."
+        if s.get("ammo") == "none":
+            return f"{key}{up} in slot {got + 1}, in your hands: {s['damage']:g} dmg, infinite (throw & recall)."
         return f"{key}{up} in slot {got + 1}, in your hands: {s['damage']:g} dmg, {s['magazine']} + {s['reserve']} ammo."
 
     def weapons(ctx):
@@ -1051,6 +1268,14 @@ def register_commands(reg) -> None:
         if gun.heat is not None:
             raise CommandError(f"The {gun.key} has no ammo (heat): use 'heat <shots>' or 'heat overheat'.")
         s = wstats(gun)
+        mode = s.get("ammo", "mag")
+        if mode == "none":
+            raise CommandError(f"The {gun.key} has no ammo.")
+        if mode == "charges":
+            gun.reserve = 0 if what == "empty" else (int(what) if reserve is None else reserve)
+            _emit(world, f"{gun.key} charges set: {gun.reserve}/{s['reserve']} (ammo command)", what="ammo",
+                  weapon=gun.key)
+            return f"{gun.key}: {gun.reserve}/{s['reserve']} charges."
         gun.mag = 0 if what == "empty" else min(int(what), s["magazine"])
         if reserve is not None:
             gun.reserve = reserve
@@ -1077,8 +1302,8 @@ def register_commands(reg) -> None:
             done = cycle(world, p, 1 if which == "next" else -1)
         else:
             n = int(which)
-            if n > balance.WEAPON_SLOTS:
-                raise CommandError(f"There are only {balance.WEAPON_SLOTS} gun slots.")
+            if n > len(p.weapons.slots):
+                raise CommandError(f"You only have {len(p.weapons.slots)} gun slot(s).")
             done = select(world, p, n - 1)
         return f"In your hands: {p.weapons.held_key()}" + ("" if done else " (nothing changed)") + "."
 

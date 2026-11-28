@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Robotic Boomerang icon (doc 12 B2): same dark armored tech style as Tech Charge, 4 swept robotic wings
+       around an open circular center hole, brushed steel bevels, brass gyro ring, and glowing amber light strips. -->
+  <defs>
+    <linearGradient id="bmWing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58636e"/>
+      <stop offset="48%" stop-color="#313840"/>
+      <stop offset="100%" stop-color="#191d22"/>
+    </linearGradient>
+    <linearGradient id="bmEdge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b4c0cc"/>
+      <stop offset="50%" stop-color="#7c8996"/>
+      <stop offset="100%" stop-color="#48525c"/>
+    </linearGradient>
+    <linearGradient id="bmBrass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f2d47e"/>
+      <stop offset="50%" stop-color="#c2923a"/>
+      <stop offset="100%" stop-color="#6e4c16"/>
+    </linearGradient>
+    <linearGradient id="bmAmber" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fff4c8"/>
+      <stop offset="45%" stop-color="#ffba30"/>
+      <stop offset="100%" stop-color="#d86c0c"/>
+    </linearGradient>
+    <radialGradient id="bmHubGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffba30" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#ffba30" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#ffba30" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Subtle amber ambient ring around the gyro hub -->
+  <circle cx="120" cy="60" r="36" fill="url(#bmHubGlow)"/>
+
+  <!-- 4 Swept Robotic Blades radiating cleanly from center (120, 60) -->
+  <!-- Blade 1: Top-Right -->
+  <path d="M133 44 Q158 14 214 14 Q224 16 220 26 Q192 48 144 57 Z"
+        fill="url(#bmWing)" stroke="#101317" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M142 40 Q168 18 214 17 Q190 29 148 45 Z" fill="url(#bmEdge)" opacity="0.65"/>
+  <path d="M146 47 Q172 30 206 23" fill="none" stroke="#4a2404" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M146 47 Q172 30 206 23" fill="none" stroke="url(#bmAmber)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M150 45 Q173 30 201 24" fill="none" stroke="#fff8de" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Blade 2: Bottom-Right -->
+  <path d="M137 72 Q178 72 214 98 Q220 107 208 109 Q164 106 128 81 Z"
+        fill="url(#bmWing)" stroke="#101317" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M144 76 Q178 78 210 101 Q182 95 140 82 Z" fill="url(#bmEdge)" opacity="0.65"/>
+  <path d="M140 77 Q172 86 202 102" fill="none" stroke="#4a2404" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M140 77 Q172 86 202 102" fill="none" stroke="url(#bmAmber)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M144 78 Q173 87 197 100" fill="none" stroke="#fff8de" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Blade 3: Bottom-Left -->
+  <path d="M107 76 Q82 106 26 106 Q16 104 20 94 Q48 72 96 63 Z"
+        fill="url(#bmWing)" stroke="#101317" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M98 80 Q72 102 26 103 Q50 91 92 75 Z" fill="url(#bmEdge)" opacity="0.65"/>
+  <path d="M94 73 Q68 90 34 97" fill="none" stroke="#4a2404" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M94 73 Q68 90 34 97" fill="none" stroke="url(#bmAmber)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M90 75 Q67 90 39 96" fill="none" stroke="#fff8de" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Blade 4: Top-Left -->
+  <path d="M103 48 Q62 48 26 22 Q20 13 32 11 Q76 14 112 39 Z"
+        fill="url(#bmWing)" stroke="#101317" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M96 44 Q62 42 30 19 Q58 25 100 38 Z" fill="url(#bmEdge)" opacity="0.65"/>
+  <path d="M100 43 Q68 34 38 18" fill="none" stroke="#4a2404" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M100 43 Q68 34 38 18" fill="none" stroke="url(#bmAmber)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M96 42 Q67 33 43 20" fill="none" stroke="#fff8de" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Central Armored Gyro Ring with GENUINE OPEN TRANSPARENT HOLE in the middle (evenodd) -->
+  <path fill-rule="evenodd"
+        d="M120 31 A29 29 0 1 0 120 89 A29 29 0 1 0 120 31 Z M120 45 A15 15 0 1 1 120 75 A15 15 0 1 1 120 45 Z"
+        fill="url(#bmWing)" stroke="#101317" stroke-width="3.2"/>
+  <!-- Inner brass bearing collar around the center hole -->
+  <circle cx="120" cy="60" r="17.5" fill="none" stroke="url(#bmBrass)" stroke-width="4"/>
+  <circle cx="120" cy="60" r="14.5" fill="none" stroke="#101317" stroke-width="2"/>
+  <!-- Outer precision ring detail -->
+  <circle cx="120" cy="60" r="24.5" fill="none" stroke="#6d7884" stroke-width="1.6" opacity="0.7"/>
+
+  <!-- 4 amber gyro nodes + brass rivets on the hub -->
+  <circle cx="120" cy="37" r="3.4" fill="#ffbe32" stroke="#3c1c04" stroke-width="1.2"/>
+  <circle cx="143" cy="60" r="3.4" fill="#ffbe32" stroke="#3c1c04" stroke-width="1.2"/>
+  <circle cx="120" cy="83" r="3.4" fill="#ffbe32" stroke="#3c1c04" stroke-width="1.2"/>
+  <circle cx="97" cy="60" r="3.4" fill="#ffbe32" stroke="#3c1c04" stroke-width="1.2"/>
+
+  <circle cx="136" cy="44" r="2.2" fill="#e0bd62" stroke="#101317" stroke-width="1"/>
+  <circle cx="136" cy="76" r="2.2" fill="#e0bd62" stroke="#101317" stroke-width="1"/>
+  <circle cx="104" cy="76" r="2.2" fill="#e0bd62" stroke="#101317" stroke-width="1"/>
+  <circle cx="104" cy="44" r="2.2" fill="#e0bd62" stroke="#101317" stroke-width="1"/>
+</svg>

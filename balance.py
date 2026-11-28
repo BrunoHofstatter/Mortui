@@ -198,6 +198,7 @@ OVERLAY_TILE_COLORS = {                 # `tiles` overlay: one color per tile ki
     "door_open": (250, 230, 120),
     "plank": (240, 220, 60),
     "closet": (170, 90, 220),
+    "bob_wall": (164, 184, 72),         # Bob the Builder? temporary plank wall (slice 36)
 }
 OVERLAY_OBJECT_COLORS = {               # `objects` overlay: footprint outline per map object type
     "door": (240, 160, 40),
@@ -278,6 +279,8 @@ OVERLAY_BOSS_COLORS = {"field": (90, 160, 255), "root": (255, 255, 255), "queen"
                        "gate_open": (120, 230, 120), "gate_closed": (230, 110, 90), "lockin": (255, 220, 90)}
 OVERLAY_PERK_COLORS = {"buy": (255, 210, 80), "owned": (140, 220, 140), "poor": (230, 110, 90),   # `perks` overlay
                        "no_power": (150, 150, 150), "soon": (110, 110, 130), "open": (120, 200, 255)}
+OVERLAY_BOB_COLORS = {"wall": (154, 174, 58), "gap": (245, 210, 80), "blocked": (230, 90, 80),      # `bob` overlay
+                      "preview": (120, 220, 120), "attacker": (255, 165, 70)}
 OVERLAY_POWER_COLORS = {                # `power` overlay
     "chosen": (255, 184, 48),
     "empty": (150, 150, 150),
@@ -415,23 +418,29 @@ COLOR_PLAYER_DEAD_TINT = (120, 110, 110)    # multiplied into the rig once dead
 
 # Weapons look (doc 12 B2). Held sprites: top view, drawn pointing right (+x), <key>_held.svg; icons
 # (side view, <key>_icon.svg) are for the HUD and menus (slice 9). Sizes in tiles: length, thickness.
-WEAPON_HELD_SIZE = {"slime_gun": (1.48, 0.64), "pulse_cannon": (1.8, 0.65), "pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
+WEAPON_HELD_SIZE = {"slime_gun": (1.6, 0.62), "pulse_cannon": (1.45, 0.56), "pistol": (0.95, 0.34), "shotgun": (1.75, 0.34), "sniper": (2.05, 0.36), "rifle": (1.6, 0.36),
                     "rainbow": (1.95, 0.44), "ray_gun": (1.75, 0.52), "laser": (1.05, 0.38),
+                    "tech_charge": (0.72, 0.54), "boomerang": (0.95, 0.95),
                     "knife": (0.9, 0.24), "hammer": (1.55, 0.62), "saber": (1.75, 0.24)}
 # tiles from the sprite's center back to the grip (in the hand)
-WEAPON_HELD_GRIP = {"slime_gun": 0.43, "pulse_cannon": 0.52, "pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
-                    "laser": 0.25, "knife": 0.3, "hammer": 0.55, "saber": 0.65}
+WEAPON_HELD_GRIP = {"slime_gun": 0.46, "pulse_cannon": 0.42, "pistol": 0.22, "shotgun": 0.5, "sniper": 0.62, "rifle": 0.45, "rainbow": 0.55, "ray_gun": 0.5,
+                    "laser": 0.25, "tech_charge": 0.12, "boomerang": 0.14,
+                    "knife": 0.3, "hammer": 0.55, "saber": 0.65}
+TECH_DETONATOR_SIZE = (0.74, 0.44)      # tiles (length, thickness) of tech_charge_detonator_held
+TECH_DETONATOR_GRIP = 0.16
 # Long guns: the left hand holds the barrel / pump this far (forward, sideways) from the right hand (tiles).
 WEAPON_SUPPORT_HAND = {"shotgun": (0.62, 0.03), "sniper": (0.7, 0.03), "rifle": (0.55, 0.03),
-                       "rainbow": (0.62, 0.04), "ray_gun": (0.58, 0.05)}
+                       "rainbow": (0.62, 0.04), "ray_gun": (0.58, 0.05), "slime_gun": (0.48, 0.05)}
 WEAPON_ICON_SIZE = (2.4, 1.2)
 PLAYER_HANDS_MELEE = (0.78, 0.36)       # right hand holding a melee weapon
 PLAYER_HANDS_MELEE_LEFT = (0.5, -0.46)  # left hand resting while the right one holds the melee weapon
 RECOIL_KICK = 0.14                      # fallback kick (tiles) if a gun has no GUN_KICK entry
 GUN_KICK = {"pistol": 0.16, "shotgun": 0.34, "sniper": 0.38, "rifle": 0.1, "rainbow": 0.1, "ray_gun": 0.22,
-            "laser": 0.08}              # tiles the held gun jerks back per shot (doc 12 D6; more on Shotgun/Sniper)
+            "laser": 0.08, "pulse_cannon": 0.28, "slime_gun": 0.18, "tech_charge": 0.12,
+            "boomerang": 0.14}          # tiles the held gun jerks back per shot (doc 12 D6)
 GUN_KICK_ANGLE = {"pistol": 4.0, "shotgun": 9.0, "sniper": 7.0, "rifle": 2.0, "rainbow": 2.0, "ray_gun": 4.0,
-                  "laser": 1.5}         # degrees of subtle barrel kick on a shot
+                  "laser": 1.5, "pulse_cannon": 6.0, "slime_gun": 3.5, "tech_charge": 3.0,
+                  "boomerang": 8.0}     # degrees of subtle barrel kick on a shot
 RECOIL_TIME = 0.08                      # s the kick takes to settle
 RELOAD_TILT = 40                        # degrees the held gun tilts while it reloads (it also dips)
 RELOAD_DIP = 0.2                        # tiles the hands pull in while reloading
@@ -527,9 +536,11 @@ PARTICLE_PALETTES = {
     "ash_bone": ((0xDC, 0xD2, 0xBC), (0x3A, 0x34, 0x36), (0x7A, 0x68, 0x5C)),
     "stuffing": ((0xD2, 0xBE, 0x98), (0xA8, 0x92, 0x70), (0x54, 0x42, 0x34)),      # stuffing tufts
     "bat": ((0x34, 0x2C, 0x3C), (0x54, 0x48, 0x5E), (0x24, 0x1E, 0x28)),           # dark scraps
-    "fur": ((0x6A, 0x54, 0x42), (0x4A, 0x3A, 0x2C), (0x8E, 0x76, 0x5E)),           # fur tufts
+    "fur": ((0xEE, 0xE8, 0xDC), (0xD2, 0xCA, 0xBC), (0xA8, 0xA0, 0x92)),           # pale-white Hound fur tufts
     "jelly": ((0x4E, 0x94, 0x58), (0x78, 0xBA, 0x7C), (0x36, 0x6A, 0x40)),         # jelly droplets
     "dummy": ((0xB0, 0x8A, 0x56), (0x88, 0x68, 0x40), (0xD2, 0xB8, 0x86)),         # straw / wood
+    "slime": ((0x6A, 0xE0, 0x3A), (0xA8, 0xF5, 0x6E), (0x3A, 0x8C, 0x1E)),         # green slime bounce droplets
+    "fire": ((0xFF, 0x94, 0x24), (0xFF, 0xE0, 0x70), (0xE0, 0x3C, 0x12)),          # fiery bounce / ignition sparks
 }
 
 DECAL_TIME = 10.0                       # s floor marks stay before vanishing (doc 12 B7)
@@ -540,6 +551,7 @@ DECAL_KILL_RADIUS = 0.52                # tiles
 DECAL_BULLET_RADIUS = 0.14              # tiles
 DECAL_EXPLOSION_RADIUS = 1.6            # tiles
 DECAL_SPLASH_RADIUS = 1.05              # tiles: Splasher flask purple floor splat (doc 12 B7, slice 29)
+DECAL_SLIME_RADIUS = 0.38               # tiles: Slime Gun bounce splat mark (doc 12 B2, slice 32)
 DECAL_ALPHA = 185                       # 0-255 max opacity on the floor
 DECAL_COLORS = {
     "ichor": (0x2A, 0x1A, 0x14),
@@ -549,12 +561,13 @@ DECAL_COLORS = {
     "ash_bone": (0x28, 0x24, 0x26),
     "stuffing": (0xB6, 0xA0, 0x7C),
     "bat": (0x28, 0x22, 0x2C),
-    "fur": (0x54, 0x42, 0x34),
+    "fur": (0xD6, 0xCE, 0xC0),
     "jelly": (0x48, 0x86, 0x50),
     "dummy": (0x8A, 0x6E, 0x4A),
     "bullet": (0x1E, 0x16, 0x14),
     "scorch": (0x16, 0x12, 0x12),
     "purple_splat": (0x78, 0x36, 0xA8),
+    "slime_splat": (0x54, 0xBC, 0x2C),
 }
 
 LOW_HP_THRESHOLD = 6.0                  # HP <= this triggers heart blink + heartbeat (1.5 hearts, doc 12 C2)
@@ -926,6 +939,30 @@ HUD_PERK_GAP = 6                        # px
 HUD_PERK_DASH = 4                       # px dash length of an empty slot's outline
 COLOR_HUD_PERK_EMPTY = (0x9A, 0x92, 0x88)
 HUD_PERK_EMPTY_ALPHA = 120              # 0-255
+HUD_PERK_RING_WIDTH = 3                 # px: recharge / cooldown ring around Energy Shield & Bob icons
+HUD_PERK_DIM_ALPHA = 140                # 0-255: icon dimming while Energy Shield is recharging
+COLOR_HUD_PERK_RING_BG = (0x24, 0x20, 0x26)
+COLOR_HUD_PERK_SHIELD_RING = (0x46, 0xE6, 0xF5)
+COLOR_HUD_PERK_BOB_RING = (0xE6, 0xDF, 0xCC)  # pale ring around Bob icon while cooling down (doc 12 C3)
+BOB_READY_RING_TIME = 0.50                    # s: pale ready pulse ring on HUD Bob icon
+# Slice 36: Bob the Builder? temporary plank wall look (doc 12 B5).
+BOB_BUILD_ANIM_TIME = 0.28                    # s: plank-by-plank build-in animation
+BOB_BLINK_TIME = 3.0                          # s: wall blinks the last 3 s before crumbling
+BOB_BLINK_PERIOD = 0.36                       # s: blink cycle during the last BOB_BLINK_TIME
+BOB_POST_SIZE = 0.28                          # tiles: wooden end-post size at each end of a wall run
+COLOR_BOB_POST = (0x4A, 0x32, 0x20)           # dark timber end-post
+COLOR_BOB_POST_CAP = (0x8A, 0x62, 0x38)       # lighter wood / brass top cap on end-post
+# Slice 35: player Energy Shield bubble & Heaven's TP sparkle teleport (doc 12 B7, C3).
+PLAYER_SHIELD_BUBBLE_SCALE = 1.48       # bubble radius = player hitbox radius x this
+PLAYER_SHIELD_FADE_IN = 0.45            # s: fade-in when the shield finishes recharging
+PLAYER_SHIELD_RING_TIME = 0.50          # s: expanding cyan pulse ring on recharge
+PLAYER_SHIELD_SHARDS = 14               # cyan shards on player shield shatter
+PLAYER_SHIELD_SHARD_SPEED = 5.5         # tiles / s
+HEAVENS_TP_FX_TIME = 0.75               # s: sparkle fade-out at origin & fade-in at arrival
+HEAVENS_TP_SPARKLES = 18                # celestial sparkles per burst
+HEAVENS_TP_RADIUS = 1.45                # tiles: sparkle ring radius
+COLOR_HEAVENS_TP = (0xB8, 0x9C, 0xFF)   # lavender celestial glow
+COLOR_HEAVENS_TP_CORE = (0xFF, 0xF6, 0xDC)  # warm halo gold-white core
 # Perk station (doc 12 B5): a wooden cabinet (SVG perk_station, no bottle) with a glass dome; the tonic bottle is
 # drawn on top in its perk's color: dark without power, glowing with it (additive glow after the lighting).
 PERK_STATION_SIZE = 2.0                 # tiles (the map object is 2 x 2)
@@ -1192,12 +1229,15 @@ CREATURE_RIGS["bat"] = dict(_BAT_RIG)
 CREATURE_RIGS["zigzag_bat"] = dict(_BAT_RIG, art="zigzag_bat", wing_l="zigzag_bat_wing_torn", flap_uneven=1.1,
                                    tilt=22.0, flap_rate=8.0)
 # Poison Zombie (doc 12 B3, slice 29): same shape as Zombie, greener skin, darker clothes, glowing toxic-green boils.
-CREATURE_RIGS["baby_zombie"] = dict(CREATURE_RIGS["zombie"], body=(0.56, 0.72), head=0.68,
-    arm=(0.52, 0.18), shoulder=(0, 0.29), hands=(0.45, 0.25), stride=0.85, sway=12)
-CREATURE_RIGS["carrier_zombie"] = dict(CREATURE_RIGS["zombie"], body=(1.55, 1.7), head_forward=0.42,
-    back=("baby_zombie_head", (1.12, 0.92), 0.68))
-CREATURE_RIGS["hound"] = dict(CREATURE_RIGS["zombie"], body=(1.45, 0.66), head=0.59, head_forward=0.57,
-    arm=(0.52, 0.16), shoulder=(0.23, 0.27), hands=(0.5, 0.35), stride=1.05, arm_bob=0.26)
+# Baby Zombie, Carrier Zombie & Latching Hound (doc 12 B3, slice 30)
+CREATURE_RIGS["baby_zombie"] = dict(CREATURE_RIGS["zombie"], body=(0.60, 0.92), head=0.76,
+    arm=(0.56, 0.22), shoulder=(0.0, 0.34), hands=(0.48, 0.28), head_forward=0.14, stride=0.85, sway=12.0)
+CREATURE_RIGS["carrier_zombie"] = dict(CREATURE_RIGS["zombie"], body=(1.18, 1.74), head=0.84, head_forward=0.38,
+    arm=(1.04, 0.38), shoulder=(0.08, 0.68), hands=(1.04, 0.42),
+    back=("baby_zombie_head", (1.08, 1.04), 0.40))
+# Latching Hound: ghostly pale-white visual drawn bigger than its 0.85-tile hitbox so it reads clearly on every floor.
+CREATURE_RIGS["hound"] = dict(CREATURE_RIGS["zombie"], body=(1.88, 1.12), head=0.96, head_forward=0.80,
+    arm=(0.76, 0.28), shoulder=(0.38, 0.44), hands=(0.82, 0.50), hands_uneven=0.04, stride=1.15, sway=6.5, arm_bob=0.30)
 CREATURE_RIGS["poison_zombie"] = dict(CREATURE_RIGS["zombie"], art="poison_zombie")
 # Splasher "Apothecary" (doc 12 B3, slice 29): plague-doctor alchemist drawn noticeably bigger (1.6-tile hitbox),
 # raising a glowing purple flask in its throwing hand during wind-up.
@@ -1316,21 +1356,61 @@ POISON_BUBBLE_RADIUS_PX = 3.6           # px starting bubble radius
 POISON_BUBBLE_RISE = 0.85               # tiles bubbles rise above player
 POISON_BOIL_PERIOD = 1.6                # s per slow boil pulse on Poison Zombies
 POISON_BOIL_SPOTS = ((0.14, -0.34, 3.0), (-0.08, 0.36, 3.2), (-0.22, -0.10, 2.4))  # (local x, y tiles, base px r)
-SLIME_COLOR = (115, 218, 59)
-SLIME_CORE = (212, 253, 134)
-SLIME_FLAME = (255, 125, 42)
-PULSE_COLOR = (80, 215, 255)
-PULSE_CORE = (218, 250, 255)
-PULSE_ARC_DEPTH = 0.42
-HOUND_DRAIN_COLOR = (218, 53, 48)
-HOUND_DRAIN_FLASH = 0.14
-SLIME_FLAME_COUNT = 3
-SLIME_FLAME_SPEED = 14.0
-SLIME_FLAME_SWAY = 0.3
-PULSE_LINE_PX = 4
-PULSE_POINT_PX = 2
-CARRIER_BABY_POSE = (("arm", (0.64, 0.15)), ("arm", (0.64, 0.85)),
-                     ("body", (0.35, 0.5)), ("head", (0.65, 0.5)))
+# Slices 30-32 visuals (doc 12 B2, B3, B7): Slime Gun (green ball + drips + fiery bounce ignition + layered burn fire),
+# Pulse Cannon (mint-teal crescent wave emerging from muzzle + muzzle & crosshair charge indicator), Hound drain tether.
+SLIME_COLOR = (106, 224, 58)
+SLIME_DARK = (54, 134, 24)
+SLIME_CORE = (224, 255, 152)
+SLIME_DRAW_RADIUS_PX = 6                # px base radius of the flying slime ball
+SLIME_BOUNCE_GROW_PX = 1                # px added per bounce (up to 3 bounces)
+SLIME_VISUAL_BLEND = 1.6                # tiles over which visual launch blends from muzzle to physics center
+SLIME_DRIPS = 4                         # small slime drips trailing behind the ball (doc 12 B2)
+SLIME_DRIP_SPAN = 0.72                  # tiles the trailing drips stretch behind the ball
+SLIME_BOUNCE_PARTICLES = 6              # droplets on each wall bounce
+SLIME_FIRE_GLOW_RADIUS = 0.9            # tiles additive fire halo around an ignited (bounced U2/U3) slime ball
+SLIME_FIRE_TAIL_LEN = 0.9               # tiles flickering flame tail behind an ignited slime ball
+SLIME_FIRE_FLAMES = 4                   # flame tongues licking behind an ignited slime ball
+SLIME_FLAME = (255, 138, 36)            # primary burn flame color (kept for compatibility)
+COLOR_BURN_OUTER = (224, 54, 16)        # deep red-orange outer flame tongue
+COLOR_BURN_MID = (255, 146, 36)         # bright amber-orange mid flame
+COLOR_BURN_CORE = (255, 242, 178)       # pale yellow-white hot flame core
+COLOR_BURN_SMOKE = (54, 48, 50)         # rising dark smoke wisps (doc 12 B7)
+SLIME_FLAME_COUNT = 5                   # organic flickering flame tongues per burning creature
+SLIME_FLAME_SPEED = 13.0                # rad / s flame flicker speed
+SLIME_FLAME_SWAY = 0.28                 # flame height & lean sway fraction
+BURN_GLOW_RADIUS = 1.0                  # tiles soft warm glow on burning creatures
+BURN_GLOW_ALPHA = 95                    # 0-255 additive glow strength
+BURN_SMOKE_COUNT = 3                    # rising smoke wisps above a burning creature
+BURN_SMOKE_PERIOD = 0.75                # s per smoke wisp rise cycle
+BURN_SMOKE_RISE = 1.15                  # tiles smoke rises above the creature
+BURN_EMBER_COUNT = 3                    # tiny rising ember sparks above a burning creature
+PULSE_COLOR = (64, 232, 178)            # mint-teal glow (doc 12 B2: mint, NOT cyan like Energy Shield)
+PULSE_GLOW = (28, 176, 132)             # deeper mint outer aura band
+PULSE_CORE = (242, 255, 248)            # crisp white-mint leading edge
+PULSE_RECALL_COLOR = (128, 250, 212)    # brighter mint-white shimmer while recalling
+PULSE_ARC_DEPTH = 0.45                  # tiles backward curve of the outer arc tips once away from muzzle
+PULSE_ARC_SUBDIV = 4                    # smooth curve subdivisions per adjacent surviving point pair
+PULSE_MUZZLE_FORWARD = 1.32             # tiles ahead of player center where the wave visually emerges
+PULSE_VISUAL_BLEND = 1.9                # tiles over which visual muzzle offset & width flare catch up to physics
+PULSE_MUZZLE_WIDTH = 0.65               # tiles initial visual width right at the flared muzzle
+PULSE_GLOW_PX = 9                       # px outer mint-teal wave glow width
+PULSE_LINE_PX = 5                       # px mid mint wave thickness
+PULSE_CORE_PX = 2                       # px bright white leading edge
+PULSE_POINT_PX = 2                      # px endpoint spark radius
+PULSE_CHARGE_GLOW_RADIUS = 0.95         # tiles additive mint-teal muzzle glow at full charge (doc 12 B7)
+PULSE_CHARGE_ORB_PX = (4, 10)           # px (min, max) muzzle charge orb radius
+PULSE_CHARGE_STREAKS = 6                # converging energy streaks pulled into the muzzle while charging
+PULSE_CHARGE_RING_RADIUS = 0.85         # tiles expanding pulse ring on crossing a charge stage
+PULSE_CHARGE_RING_TIME = 0.24           # s the stage-up pulse ring lasts
+PULSE_CROSSHAIR_GAP_DEG = 10            # degrees gap between Stage 1 and Stage 2 arcs on the crosshair
+PULSE_CROSSHAIR_WIDTH = 3               # px crosshair charge ring thickness
+COLOR_PULSE_CHARGE = (64, 232, 178)     # mint-teal crosshair charge fill
+COLOR_PULSE_CHARGE_MAX = (224, 255, 244)  # bright white-mint pulse at full Stage 2 charge
+HOUND_DRAIN_COLOR = (232, 54, 48)
+HOUND_DRAIN_FLASH = 0.20
+HOUND_DRAIN_PX = 2
+CARRIER_BABY_POSE = (("arm_l", (0.58, 0.26)), ("arm_r", (0.58, 0.74)),
+                     ("body", (0.38, 0.50)), ("head", (0.62, 0.50)))
 POISON_BOIL_PULSE_RANGE = (0.75, 1.20)  # min / max boil radius multiplier during pulse
 POISON_DRIP_COUNT = 5                   # green droplets flung on a Poison Zombie's attack
 POISON_DRIP_TIME = 0.32                 # s
@@ -1363,6 +1443,42 @@ COLOR_BLAST_FIRE = (0xC8, 0x5A, 0x1E)   # dirty orange
 COLOR_BLAST_CORE = (0xFF, 0xB8, 0x60)
 COLOR_BLAST_SMOKE = (0x22, 0x1E, 0x20)  # heavy black smoke
 BLAST_SMOKE_ALPHA = 170                 # 0-255 at its thickest
+# Slices 33-34 visuals (doc 12 B2, B7, C5): Tech Charge (blinking amber LED, arcing throw, bright white-gold/orange
+# player explosion with light smoke, HUD charge dots) & Robotic Boomerang (amber motion trail, spin shred, U3 vortex).
+C4_DRAW_SIZE = (0.88, 0.66)             # tiles: placed / flying Tech Charge size
+C4_MINI_DRAW_SCALE = 0.76               # scale multiplier for the U2 mini charge
+C4_THROW_ARC_HEIGHT = 0.55              # tiles peak visual arc lift during throw
+C4_BLINK_PERIOD = 0.72                  # s per steady amber LED blink cycle while landed
+C4_BLINK_FAST_PERIOD = 0.30             # s per faster blink cycle when U3 2nd blast is armed
+C4_LED_GLOW_RADIUS = 0.85               # tiles additive amber glow radius around landed charge
+C4_LED_PX = 4                           # px bright amber LED dot radius
+COLOR_C4_AMBER = (0xFF, 0xB8, 0x30)     # amber LED & glow
+COLOR_C4_AMBER_CORE = (0xFF, 0xF6, 0xD2)
+COLOR_PLAYER_BLAST_FLASH = (0xFF, 0xF4, 0xD4)   # white-gold player explosion flash (doc 12 B2, B7)
+COLOR_PLAYER_BLAST_RING = (0xFF, 0x8E, 0x24)    # bright orange fireball ring
+COLOR_PLAYER_BLAST_INNER = (0xFF, 0xD6, 0x6A)   # golden inner shockwave ring
+COLOR_PLAYER_BLAST_SMOKE = (0xC8, 0xC0, 0xB4)   # light warm smoke (distinct from enemy black smoke)
+PLAYER_BLAST_TIME = 0.38                # s bright fireball ring duration
+PLAYER_BLAST_SMOKE_TIME = 0.80          # s light smoke linger duration
+PLAYER_BLAST_SMOKE_PUFFS = 7
+PLAYER_BLAST_SMOKE_ALPHA = 125          # 0-255 lighter than enemy soot
+PLAYER_BLAST_SPARKS = 18                # golden-orange sparks on detonation
+HUD_C4_DOT_PX = 5                       # px radius of each placed-charge blinking amber dot on HUD
+HUD_C4_DOT_GAP = 14                     # px spacing between HUD placed-charge dots
+BOOMERANG_DRAW_SIZE = 1.05              # tiles: flying / parked / spinning Robotic Boomerang diameter
+BOOMERANG_SPIN_DEG_S = 1080.0           # deg / s rotation speed while flying out / back
+BOOMERANG_SHRED_DEG_S = 2160.0          # deg / s ultra-fast rotation speed during U2/U3 spin
+BOOMERANG_TRAIL_POINTS = 14             # recent flight positions kept for the amber motion trail
+BOOMERANG_TRAIL_WIDTH_PX = 7            # px max width of the fading amber motion trail
+BOOMERANG_GLOW_RADIUS = 0.95            # tiles additive amber glow while active / spinning
+BOOMERANG_PARKED_TINT = (130, 126, 122) # dimmed look while parked & powered off
+BOOMERANG_SHRED_RING_PX = 3             # px spinning blade ring width during U2/U3 spin
+BOOMERANG_VORTEX_ARCS = 4               # swirling inward wind-arc streams during U3 vortex
+BOOMERANG_VORTEX_SWIRL_SPEED = 5.5      # rad / s swirl rotation speed for U3 vortex
+BOOMERANG_HUD_DIM_ALPHA = 105           # 0-255 HUD icon opacity while boomerang is out (doc 12 C5)
+COLOR_BOOMERANG_TRAIL = (0xFF, 0xB4, 0x32)
+COLOR_BOOMERANG_CORE = (0xFF, 0xF2, 0xC8)
+COLOR_BOOMERANG_VORTEX = (0xFF, 0xC4, 0x48)
 
 # ==================================================================================================
 # CAMERA  (doc 01 §9)
@@ -1499,6 +1615,32 @@ PULSE_WIDTH = (1.5, 8.0)
 PULSE_CHARGE_STAGES = ((0.5, 11.0, 5), (1.0, 14.0, 4))
 PULSE_RECALL_DAMAGE = 0.5
 PULSE_END_WAIT = 0.5
+# Slice 33: Tech Charge (doc 05 §3, §5.1, §6.2-§6.5, §7).
+C4_THROW_SPEED = 20.0                   # tiles / s throw speed
+C4_THROW_RANGE = 20.0                   # tiles max throw distance
+C4_RADIUS = 3.0                         # tiles blast radius (edge to edge, with LOS)
+C4_SELF_DAMAGE = 8.0                    # HP self-damage to the player (2 hearts; armor & i-frames apply)
+C4_SELF_PUSH_MULT = 4.5                 # player push speed = knockback x this (9.0 = full max shove on main)
+C4_MAX_PLACED = 1                       # max charges out at once (U2 raises to C4_U2_MAX_PLACED)
+C4_U2_MAX_PLACED = 2                    # max charges out at U2 / U3 (1 full + 1 mini)
+C4_INTERVAL_AFTER_BLAST = 0.5           # s wait after detonation before next throw (and between U2 throws)
+C4_MINI_SCALE = 0.5                     # U2 mini charge: 50% damage, 50% self-damage (4 HP)
+C4_MINI_RADIUS = 2.0                    # U2 mini charge blast radius (tiles)
+C4_SECOND_BLAST_DELAY = 0.5             # U3 double blast: min s between 1st and 2nd detonation
+C4_HITBOX_RADIUS = 0.22                 # tiles wall-collision radius when thrown
+# Slice 34: Robotic Boomerang (doc 05 §3, §5.1, §6.2-§6.5, §7).
+BOOMERANG_THROW_INTERVAL = 0.6          # s throw-to-throw interval (caps point-blank spam)
+BOOMERANG_CATCH_DELAY = 0.1             # s min wait after catch before next throw
+BOOMERANG_SPEED_OUT = 16.0              # tiles / s outbound speed
+BOOMERANG_SPEED_BACK = 20.0             # tiles / s return speed (through walls)
+BOOMERANG_HITBOX = 0.6                  # tiles diameter (doc 05 §5.1)
+BOOMERANG_RADIUS = BOOMERANG_HITBOX / 2 # tiles collision radius
+BOOMERANG_SPIN_TIME = 1.5               # U2 spin duration (s)
+BOOMERANG_VORTEX_TIME = 2.5             # U3 vortex spin duration (s)
+BOOMERANG_SPIN_TICK = 0.25              # s between spin damage ticks
+BOOMERANG_SPIN_DAMAGE = 0.40            # fraction of boomerang damage per spin tick
+BOOMERANG_PULL_RADIUS = 3.0             # U3 vortex pull radius (tiles)
+BOOMERANG_PULL_SPEED = 3.0              # U3 vortex pull speed (tiles / s, reduced by kb_resist)
 
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
@@ -1561,6 +1703,22 @@ WEAPONS = {
                   {"damage": 46, "heat_shots": 9},
                   {"damage": 57, "heat_shots": 10, "unique": "heat_damage"},
                   {"damage": 68, "heat_shots": 12, "unique": "heat_speed"})},
+    "tech_charge": {"type": "gun", "fire_mode": "semi", "shot": "tech_charge", "damage": 150,
+                    "fire_interval": C4_INTERVAL_AFTER_BLAST, "magazine": None, "reserve": 20,
+                    "reload_time": None, "range": C4_THROW_RANGE, "pierce": INF, "knockback": 2.0,
+                    "ammo": "charges",
+                    "upgrades": (
+                        {"damage": 201, "reserve": 25},
+                        {"damage": 251, "reserve": 30, "unique": "mini_charge"},
+                        {"damage": 300, "reserve": 35, "unique": "double_blast"})},
+    "boomerang": {"type": "gun", "fire_mode": "semi", "shot": "boomerang", "damage": 40,
+                  "fire_interval": BOOMERANG_THROW_INTERVAL, "magazine": None, "reserve": None,
+                  "reload_time": None, "range": 12.0, "pierce": INF, "knockback": 0.5,
+                  "ammo": "none",
+                  "upgrades": (
+                      {"damage": 54},
+                      {"damage": 67, "unique": "spin"},
+                      {"damage": 80, "unique": "vortex"})},
     "knife": {"type": "melee", "damage": 15, "knockback": 8.0, "arc": 90, "reach": 2.0, "cooldown": 2.0,
               "hit_delay": 0.10, "interrupts": True,
               "upgrades": (
@@ -1839,6 +1997,7 @@ GOLDEN_BONUS = 100              # coins per lucky kill (x the creature's coin_mu
 SLOW_BULLETS_AMOUNT = 0.30      # slow strength (30% of the speed removed)
 SLOW_BULLETS_TIME = 1.5         # s, restarted by each hit
 PLAYER_SHIELD_RECHARGE = 20.0   # s (Energy Shield perk, slice 35)
+SHIELD_HOUND_BOUNCE = 2.5       # tiles push when Energy Shield bounces a pouncing Hound (slice 35)
 HEAVENS_TP_INVULN = 1.0         # s (Heaven's TP, slice 35)
 FAST_HANDS_RELOAD_MULT = 0.25   # reload time multiplier
 FAST_HANDS_SWITCH_TIME = 0.01   # s weapon switch with the perk
@@ -1853,6 +2012,9 @@ BOB_PLANKS_PER_TILE = 2
 BOB_WALL_TIME = 20.0            # s
 BOB_COOLDOWN = 45.0             # s, counted from building
 BOB_WALL_PATH_COST = 20         # extra flow-field tiles per wall plank tile
+BOB_BREAK_REACH = 0.35          # tiles: creature edge-to-wall reach to break Bob planks
+BOB_BREAK_ALIGN = 0.45          # tiles: along-wall alignment slack around a creature's window
+BOB_BOSS_SMASH_RANGE = 0.9      # tiles: boss edge-to-wall reach to smash Bob's wall in one hit
 
 # ==================================================================================================
 # MACHINES  (doc 10 §2-§6; doc 11 §4.5; doc 05 §6.1, §6.5) — the Upgrade Machine (slice 21), the Specialis Machine and
@@ -2220,7 +2382,7 @@ def load_checks():
         need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
     for name in ("OVERLAY_TILE_ALPHA", "OVERLAY_LABEL_ALPHA"):
         need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be a whole number 0-255")
-    tile_kinds = ("wall", "tall", "low", "door_closed", "door_open", "plank", "closet")
+    tile_kinds = ("wall", "tall", "low", "door_closed", "door_open", "plank", "closet", "bob_wall")
     need(isinstance(OVERLAY_TILE_COLORS, dict) and set(OVERLAY_TILE_COLORS) == set(tile_kinds)
          and all(is_rgb(c) for c in OVERLAY_TILE_COLORS.values()),
          f"OVERLAY_TILE_COLORS needs an (r, g, b) for each of: {', '.join(tile_kinds)}")
@@ -2632,12 +2794,21 @@ def load_checks():
          "WEB_FADE_TIME must not be longer than WEB_DURATION")
     need(isinstance(RANGED_KEYS, tuple) and all(k in ENEMIES for k in RANGED_KEYS),
          "RANGED_KEYS must be a tuple of ENEMIES keys")
-    for name in ("PULSE_COLOR", "PULSE_CORE", "SLIME_COLOR", "SLIME_CORE", "SLIME_FLAME", "HOUND_DRAIN_COLOR"):
+    for name in ("PULSE_COLOR", "PULSE_GLOW", "PULSE_CORE", "PULSE_RECALL_COLOR", "COLOR_PULSE_CHARGE",
+                 "COLOR_PULSE_CHARGE_MAX", "SLIME_COLOR", "SLIME_DARK", "SLIME_CORE", "SLIME_FLAME",
+                 "COLOR_BURN_OUTER", "COLOR_BURN_MID", "COLOR_BURN_CORE", "COLOR_BURN_SMOKE", "HOUND_DRAIN_COLOR"):
         need(is_rgb(g[name]), f"{name} must be an RGB color")
-    for name in ("SLIME_FLAME_COUNT", "PULSE_LINE_PX", "PULSE_POINT_PX"):
+    for name in ("SLIME_FLAME_COUNT", "SLIME_DRAW_RADIUS_PX", "SLIME_DRIPS", "SLIME_BOUNCE_PARTICLES",
+                 "SLIME_FIRE_FLAMES", "BURN_SMOKE_COUNT", "BURN_EMBER_COUNT", "PULSE_ARC_SUBDIV", "PULSE_GLOW_PX",
+                 "PULSE_LINE_PX", "PULSE_CORE_PX", "PULSE_POINT_PX", "PULSE_CHARGE_STREAKS",
+                 "PULSE_CROSSHAIR_WIDTH", "HOUND_DRAIN_PX"):
         need(is_int(g[name]) and g[name] > 0, f"{name} must be a positive integer")
+    need(is_int(BURN_GLOW_ALPHA) and 0 <= BURN_GLOW_ALPHA <= 255, "BURN_GLOW_ALPHA must be 0..255")
+    need(isinstance(PULSE_CHARGE_ORB_PX, tuple) and len(PULSE_CHARGE_ORB_PX) == 2
+         and all(is_int(v) and v > 0 for v in PULSE_CHARGE_ORB_PX) and PULSE_CHARGE_ORB_PX[0] <= PULSE_CHARGE_ORB_PX[1],
+         "PULSE_CHARGE_ORB_PX must be (min, max) positive ints")
     need(isinstance(CARRIER_BABY_POSE, (list, tuple)) and all(isinstance(row, (list, tuple)) and len(row) == 2
-         and row[0] in ("body", "arm", "head") and isinstance(row[1], (list, tuple)) and len(row[1]) == 2
+         and row[0] in ("body", "arm", "arm_l", "arm_r", "head") and isinstance(row[1], (list, tuple)) and len(row[1]) == 2
          and all(is_finite(n) and 0 <= n <= 1 for n in row[1]) for row in CARRIER_BABY_POSE),
          "CARRIER_BABY_POSE needs (part, normalized center) pairs")
     need(is_int(SLIME_MAX_BOUNCES) and SLIME_MAX_BOUNCES >= 0, "SLIME_MAX_BOUNCES must be a nonnegative integer")
@@ -2662,7 +2833,12 @@ def load_checks():
          and len(HOUND_LATCH_SLOW_BY_COUNT) == HOUND_MAX_LATCHED and
          all(is_finite(n) and 0 <= n < 1 for n in HOUND_LATCH_SLOW_BY_COUNT),
          "hound latch slots need one fractional slow each")
-    for name in ("SLIME_FLAME_SPEED", "SLIME_FLAME_SWAY", "PULSE_ARC_DEPTH", "SLIME_SPEED", "SLIME_RADIUS", "SLIME_BURN_TIME", "SLIME_SPREAD_RADIUS", "PULSE_SPEED",
+    for name in ("SLIME_FLAME_SPEED", "SLIME_FLAME_SWAY", "SLIME_VISUAL_BLEND", "SLIME_DRIP_SPAN",
+                 "SLIME_FIRE_GLOW_RADIUS", "SLIME_FIRE_TAIL_LEN", "DECAL_SLIME_RADIUS",
+                 "BURN_GLOW_RADIUS", "BURN_SMOKE_PERIOD", "BURN_SMOKE_RISE",
+                 "PULSE_ARC_DEPTH", "PULSE_MUZZLE_FORWARD", "PULSE_VISUAL_BLEND", "PULSE_MUZZLE_WIDTH",
+                 "PULSE_CHARGE_GLOW_RADIUS", "PULSE_CHARGE_RING_RADIUS", "PULSE_CHARGE_RING_TIME",
+                 "SLIME_SPEED", "SLIME_RADIUS", "SLIME_BURN_TIME", "SLIME_SPREAD_RADIUS", "PULSE_SPEED",
                  "PULSE_END_WAIT", "HOUND_DRAIN_FLASH", "HOUND_CIRCLE_RADIUS", "HOUND_DRAIN_INTERVAL", "POISON_TICK_DAMAGE", "POISON_TICK_INTERVAL", "POISON_DURATION",
                  "SPLASHER_PROJ_SPEED", "SPLASHER_RADIUS", "SPLASH_WALL_BACKOFF",
                  "POISON_BUBBLE_PERIOD", "POISON_BUBBLE_RADIUS_PX", "POISON_BUBBLE_RISE",
@@ -2880,6 +3056,8 @@ def load_checks():
     for name in ("QUICK_FIRE_RATE", "SLOW_BULLETS_TIME", "PLAYER_SHIELD_RECHARGE", "HEAVENS_TP_INVULN",
                  "FAST_HANDS_RELOAD_MULT", "FAST_HANDS_SWITCH_TIME", "SACRIFICE_DAMAGE_MULT", "BARRICADMAN_WINDUP",
                  "BARRICADMAN_INTERVAL", "BARRICADMAN_COIN_MULT", "BOB_WALL_TIME", "BOB_COOLDOWN",
+                 "BOB_READY_RING_TIME", "BOB_BUILD_ANIM_TIME", "BOB_BLINK_TIME", "BOB_BLINK_PERIOD",
+                 "BOB_POST_SIZE", "BOB_BREAK_REACH", "BOB_BREAK_ALIGN", "BOB_BOSS_SMASH_RANGE",
                  "TONIC_DRINK_TIME", "TONIC_PULSE_TIME", "TONIC_PULSE_RADIUS", "GOLDEN_FLASH_TIME",
                  "GOLDEN_FLASH_RADIUS", "GOLDEN_POPUP_TIME", "PERK_STATION_SIZE", "PERK_PLAQUE_SIZE",
                  "PERK_GLOW_RADIUS", "SIDE_PANEL_W", "SIDE_PANEL_ROW_H", "SIDE_PANEL_BUTTON_H",
@@ -2894,8 +3072,12 @@ def load_checks():
     for name in ("PERK_GLOW_ALPHA", "HUD_PERK_EMPTY_ALPHA"):
         need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be 0..255")
     for name in ("COLOR_SIDE_ROW", "COLOR_SIDE_SELECTED", "COLOR_SIDE_PRICE", "COLOR_SIDE_WARN", "COLOR_HUD_PERK_EMPTY",
+                 "COLOR_HUD_PERK_BOB_RING", "COLOR_BOB_POST", "COLOR_BOB_POST_CAP",
                  "COLOR_GOLDEN_FLASH", "PERK_COMING_SOON_TINT"):
         need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
+    need(isinstance(OVERLAY_BOB_COLORS, dict) and set(OVERLAY_BOB_COLORS) == {"wall", "gap", "blocked", "preview", "attacker"}
+         and all(is_rgb(c) for c in OVERLAY_BOB_COLORS.values()),
+         "OVERLAY_BOB_COLORS needs an (r, g, b) for wall, gap, blocked, preview and attacker")
     for name in ("PERK_BOTTLE_SIZE", "TONIC_BOTTLE_PX"):
         v = g.get(name)
         need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v), f"{name} must be (w, h) > 0")
@@ -3038,6 +3220,43 @@ def load_checks():
                                                    for e in SPECIALIS_EYES), "SPECIALIS_EYES must be (dx, dy) tiles")
     need(isinstance(SPECIALIS_GLOW_PULSE, tuple) and len(SPECIALIS_GLOW_PULSE) == 2
          and all(is_num(c) for c in SPECIALIS_GLOW_PULSE), "SPECIALIS_GLOW_PULSE must be 2 numbers")
+    # Slices 33-34: Tech Charge & Robotic Boomerang (doc 05 §3, §6.3, §7; doc 12 B2, B7, C5).
+    for name in ("C4_THROW_SPEED", "C4_THROW_RANGE", "C4_RADIUS", "C4_SELF_DAMAGE", "C4_SELF_PUSH_MULT",
+                 "C4_INTERVAL_AFTER_BLAST", "C4_MINI_SCALE", "C4_MINI_RADIUS", "C4_SECOND_BLAST_DELAY",
+                 "C4_HITBOX_RADIUS", "C4_MINI_DRAW_SCALE", "C4_THROW_ARC_HEIGHT", "C4_BLINK_PERIOD",
+                 "C4_BLINK_FAST_PERIOD", "C4_LED_GLOW_RADIUS", "PLAYER_BLAST_TIME", "PLAYER_BLAST_SMOKE_TIME",
+                 "BOOMERANG_THROW_INTERVAL", "BOOMERANG_CATCH_DELAY", "BOOMERANG_SPEED_OUT", "BOOMERANG_SPEED_BACK",
+                 "BOOMERANG_HITBOX", "BOOMERANG_RADIUS", "BOOMERANG_SPIN_TIME", "BOOMERANG_VORTEX_TIME",
+                 "BOOMERANG_SPIN_TICK", "BOOMERANG_SPIN_DAMAGE", "BOOMERANG_PULL_RADIUS", "BOOMERANG_PULL_SPEED",
+                 "BOOMERANG_DRAW_SIZE", "BOOMERANG_SPIN_DEG_S", "BOOMERANG_SHRED_DEG_S", "BOOMERANG_GLOW_RADIUS",
+                 "BOOMERANG_VORTEX_SWIRL_SPEED", "TECH_DETONATOR_GRIP"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    for name in ("C4_MAX_PLACED", "C4_U2_MAX_PLACED", "C4_LED_PX", "PLAYER_BLAST_SMOKE_PUFFS", "PLAYER_BLAST_SPARKS",
+                 "HUD_C4_DOT_PX", "HUD_C4_DOT_GAP", "BOOMERANG_TRAIL_POINTS", "BOOMERANG_TRAIL_WIDTH_PX",
+                 "BOOMERANG_SHRED_RING_PX", "BOOMERANG_VORTEX_ARCS"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_int(C4_MAX_PLACED) and is_int(C4_U2_MAX_PLACED) and C4_U2_MAX_PLACED > C4_MAX_PLACED,
+         "C4_U2_MAX_PLACED must be greater than C4_MAX_PLACED")
+    need(is_num(BOOMERANG_VORTEX_TIME) and is_num(BOOMERANG_SPIN_TIME) and BOOMERANG_VORTEX_TIME > BOOMERANG_SPIN_TIME,
+         "BOOMERANG_VORTEX_TIME must be greater than BOOMERANG_SPIN_TIME")
+    for name in ("PLAYER_BLAST_SMOKE_ALPHA", "BOOMERANG_HUD_DIM_ALPHA"):
+        need(is_int(g.get(name)) and 0 <= g[name] <= 255, f"{name} must be 0..255")
+    for name in ("C4_DRAW_SIZE", "TECH_DETONATOR_SIZE"):
+        v = g.get(name)
+        need(isinstance(v, tuple) and len(v) == 2 and all(is_num(c) and c > 0 for c in v),
+             f"{name} must be (w, h) > 0 in tiles")
+    need(is_rgb(BOOMERANG_PARKED_TINT), "BOOMERANG_PARKED_TINT must be an (r, g, b) tuple")
+    # Slice 35: Hard perks (Energy Shield, Heaven's TP, +1 Weapon Slot, Sacrifice of Arms).
+    for name in ("PLAYER_SHIELD_RECHARGE", "SHIELD_HOUND_BOUNCE", "HEAVENS_TP_INVULN", "SACRIFICE_DAMAGE_MULT",
+                 "PLAYER_SHIELD_BUBBLE_SCALE", "PLAYER_SHIELD_FADE_IN", "PLAYER_SHIELD_RING_TIME",
+                 "PLAYER_SHIELD_SHARD_SPEED", "HEAVENS_TP_FX_TIME", "HEAVENS_TP_RADIUS"):
+        need(is_num(g.get(name)) and g[name] > 0, f"{name} must be a number > 0")
+    need(is_num(SACRIFICE_DAMAGE_MULT) and SACRIFICE_DAMAGE_MULT > 1.0, "SACRIFICE_DAMAGE_MULT must be > 1")
+    for name in ("SACRIFICE_SLOTS_REMOVED", "HUD_PERK_RING_WIDTH", "PLAYER_SHIELD_SHARDS", "HEAVENS_TP_SPARKLES"):
+        need(is_int(g.get(name)) and g[name] > 0, f"{name} must be a whole number > 0")
+    need(is_int(HUD_PERK_DIM_ALPHA) and 0 <= HUD_PERK_DIM_ALPHA <= 255, "HUD_PERK_DIM_ALPHA must be 0..255")
+    for name in ("COLOR_HUD_PERK_RING_BG", "COLOR_HUD_PERK_SHIELD_RING", "COLOR_HEAVENS_TP", "COLOR_HEAVENS_TP_CORE"):
+        need(is_rgb(g.get(name)), f"{name} must be an (r, g, b) tuple")
     for name in RESTART_ONLY + NEEDS_MAP_RELOAD:
         need(name in g, f"reload rules name unknown value {name!r}")
     need(isinstance(ROUNDS, dict) and len(ROUNDS) > 0,
@@ -3165,8 +3384,8 @@ def check_enemies(table):
     return errors
 
 
-UPGRADE_FIELDS = {"damage", "total", "magazine", "heat_shots", "knockback", "battery", "unique", "double",
-                  "speed_bonus", "stab", "pellets", "pierce", "fire_interval", "rear", "arc"}   # slice 27-28 rows
+UPGRADE_FIELDS = {"damage", "total", "magazine", "reserve", "heat_shots", "knockback", "battery", "unique", "double",
+                  "speed_bonus", "stab", "pellets", "pierce", "fire_interval", "rear", "arc"}   # slice 27-28, 33 rows
 
 
 def check_upgrades(key, w):
@@ -3193,14 +3412,20 @@ def check_upgrades(key, w):
             errors.append(f"{at} needs a 'unique' name (doc 05 §6.3)")
         if i == 0 and "unique" in u:
             errors.append(f"{at}: U1 is the general upgrade only (no 'unique')")
-        if w["type"] == "gun" and w.get("ammo") != "heat":
+        ammo_kind = w.get("ammo", "mag")
+        if w["type"] == "gun" and ammo_kind == "mag":
             for f in ("total", "magazine"):
                 if not (isinstance(level[f], int) and not isinstance(level[f], bool) and level[f] >= 1):
                     errors.append(f"{at}: {f} must be a whole number >= 1")
             if isinstance(level["total"], int) and isinstance(level["magazine"], int) and level["total"] < level["magazine"]:
                 errors.append(f"{at}: total ammo must be >= the magazine")
-        elif "total" in u or "magazine" in u:
-            errors.append(f"{at}: only guns with a magazine have total / magazine")
+        elif w["type"] == "gun" and ammo_kind == "charges":
+            if "total" in u or "magazine" in u:
+                errors.append(f"{at}: charge weapons use 'reserve', not total / magazine")
+            if not (isinstance(level["reserve"], int) and not isinstance(level["reserve"], bool) and level["reserve"] >= 1):
+                errors.append(f"{at}: reserve charges must be a whole number >= 1")
+        elif "total" in u or "magazine" in u or "reserve" in u:
+            errors.append(f"{at}: only guns with a magazine or charges have total / magazine / reserve")
         if "heat_shots" in u and not (isinstance(u["heat_shots"], int) and u["heat_shots"] >= 1):
             errors.append(f"{at}: heat_shots must be a whole number >= 1")
         if "battery" in u and not (isinstance(u["battery"], int) and u["battery"] >= 1):
@@ -3250,14 +3475,14 @@ def check_weapons(table):
         if w["type"] == "gun":
             if w["fire_mode"] not in ("auto", "semi"):
                 errors.append(f"{where}['fire_mode'] must be 'auto' or 'semi'")
-            if w["shot"] not in ("hitscan", "pulse", "slime"):
+            if w["shot"] not in ("hitscan", "pulse", "slime", "tech_charge", "boomerang"):
                 errors.append(f"{where}['shot'] has unknown shot kind")
             if not num(w["fire_interval"], strict=True):
                 errors.append(f"{where}['fire_interval'] must be a number > 0")
-            heat = w.get("ammo") == "heat"
-            if w.get("ammo", "mag") not in ("mag", "heat"):
-                errors.append(f"{where}['ammo'] must be 'mag' (default) or 'heat'")
-            if heat:
+            ammo_kind = w.get("ammo", "mag")
+            if ammo_kind not in ("mag", "heat", "charges", "none"):
+                errors.append(f"{where}['ammo'] must be 'mag' (default), 'heat', 'charges' or 'none'")
+            if ammo_kind == "heat":
                 if w["magazine"] is not None or w["reserve"] is not None:
                     errors.append(f"{where}: a heat gun has magazine None and reserve None (no ammo, no reload)")
                 if not (isinstance(w.get("heat_shots"), int) and not isinstance(w.get("heat_shots"), bool)
@@ -3267,13 +3492,21 @@ def check_weapons(table):
                     if not num(w.get(field), strict=field != "cool_delay"):
                         errors.append(f"{where}['{field}'] must be a number" + (" >= 0" if field == "cool_delay"
                                                                                  else " > 0"))
-            for field in ("magazine", "reserve"):
-                if heat:
-                    continue
-                v = w[field]
-                low = 1 if field == "magazine" else 0
-                if not (isinstance(v, int) and not isinstance(v, bool) and v >= low):
-                    errors.append(f"{where}['{field}'] must be a whole number >= {low}")
+            elif ammo_kind == "charges":
+                if w["magazine"] is not None:
+                    errors.append(f"{where}: a charges gun has magazine None (no reload)")
+                v = w["reserve"]
+                if not (isinstance(v, int) and not isinstance(v, bool) and v >= 1):
+                    errors.append(f"{where}['reserve'] must be a whole number >= 1")
+            elif ammo_kind == "none":
+                if w["magazine"] is not None or w["reserve"] is not None:
+                    errors.append(f"{where}: a no-ammo gun has magazine None and reserve None")
+            else:
+                for field in ("magazine", "reserve"):
+                    v = w[field]
+                    low = 1 if field == "magazine" else 0
+                    if not (isinstance(v, int) and not isinstance(v, bool) and v >= low):
+                        errors.append(f"{where}['{field}'] must be a whole number >= {low}")
             v = w["pierce"]
             if not (v == float("inf") or (isinstance(v, int) and not isinstance(v, bool) and v >= 0)):
                 errors.append(f"{where}['pierce'] must be a whole number >= 0 or INF")

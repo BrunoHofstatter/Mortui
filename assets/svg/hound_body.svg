@@ -1,1 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g stroke="#271c1b" stroke-width="3"><path d="M21 47 Q10 48 8 26 L3 9 Q0 38 12 56Z" fill="#574735"/><path d="M4 51 Q17 19 45 24 L70 10 L95 30 L92 69 L70 89 L43 73 Q19 85 4 51Z" fill="#645544"/><path d="M9 51 L82 48 M37 47 L29 31 M49 45 L41 27 M61 46 L55 28 M38 55 L32 68 M50 55 L44 73 M62 55 L58 74" stroke="#c1a78d" stroke-width="4"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="96" viewBox="0 0 150 96">
+  <!-- Latching Hound torso from above: pale ghostly-white mangy hound with bony spine ridge, visible ribs, hunched shoulders, thin whip tail at rear (-x). Facing right (+x). -->
+  <defs>
+    <radialGradient id="hfur" cx="62%" cy="44%" r="62%">
+      <stop offset="0%" stop-color="#f7f4ec"/>
+      <stop offset="62%" stop-color="#ddd6c8"/>
+      <stop offset="100%" stop-color="#afa798"/>
+    </radialGradient>
+    <linearGradient id="htail" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c9c2b4"/>
+      <stop offset="100%" stop-color="#ebe6dc"/>
+    </linearGradient>
+  </defs>
+  <!-- Thin crooked tail trailing at back (-x) -->
+  <path d="M40 48 C26 48 16 40 6 24 C10 38 18 52 38 54 Z"
+        fill="url(#htail)" stroke="#1b1216" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Lean, muscular pale-white hound body (broad shoulders +x, narrow waist, haunches -x) -->
+  <path d="M32 48 C34 28 52 20 74 22 C88 12 114 10 132 22 C142 30 144 40 144 48 C144 56 142 66 132 74 C114 86 88 84 74 74 C52 76 34 68 32 48 Z"
+        fill="url(#hfur)" stroke="#1b1216" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Shaggy shoulder fur tufts & top-left highlight -->
+  <path d="M98 16 L108 26 L124 20 L114 32" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
+  <!-- Visible gaunt rib shadows -->
+  <path d="M64 31 C68 38 68 41 64 43 M78 29 C82 37 82 40 78 43 M92 27 C96 36 96 40 92 43"
+        fill="none" stroke="#8f8778" stroke-width="3" stroke-linecap="round"/>
+  <path d="M64 65 C68 58 68 55 64 53 M78 67 C82 59 82 56 78 53 M92 69 C96 60 96 56 92 53"
+        fill="none" stroke="#8f8778" stroke-width="3" stroke-linecap="round"/>
+  <!-- Exposed bony spine ridge running down the back -->
+  <path d="M42 48 L128 48" fill="none" stroke="#7d7669" stroke-width="6" stroke-linecap="round"/>
+  <path d="M45 48 L125 48" fill="none" stroke="#fffdf7" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="56" cy="48" r="3.2" fill="#fffdf7" stroke="#5c564c" stroke-width="1.5"/>
+  <circle cx="72" cy="48" r="3.6" fill="#fffdf7" stroke="#5c564c" stroke-width="1.5"/>
+  <circle cx="88" cy="48" r="3.8" fill="#fffdf7" stroke="#5c564c" stroke-width="1.5"/>
+  <circle cx="104" cy="48" r="3.5" fill="#fffdf7" stroke="#5c564c" stroke-width="1.5"/>
+  <circle cx="118" cy="48" r="3.0" fill="#fffdf7" stroke="#5c564c" stroke-width="1.5"/>
+</svg>

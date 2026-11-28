@@ -83,7 +83,7 @@ class SlimeBall(PlayerShot):
             self.x += nx * balance.TIME_EPSILON
             self.y += ny * balance.TIME_EPSILON
             world.emit("weapon", self.describe(), what="bounce", weapon=self.gun.key, shot=self.sid,
-                       bounces=self.bounces, x=self.x, y=self.y)
+                       bounces=self.bounces, ignited=self.level >= 2, x=self.x, y=self.y)
         return self.distance < self.limit - balance.TIME_EPSILON
 
     def land(self, world, creature):

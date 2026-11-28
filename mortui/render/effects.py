@@ -22,10 +22,11 @@ _SMOKE_STEPS = 6
 
 class Effects:
     NAMES = (
-        "MUZZLE_FLASH_RADIUS", "COLOR_MUZZLE_FLASH", "TILE_PX", "EFFECTS_MAX", "PARTICLES_MAX", "DECAL_MAX",
-        "DECAL_HIT_RADIUS", "DECAL_KILL_RADIUS", "DECAL_BULLET_RADIUS", "DECAL_EXPLOSION_RADIUS", "DECAL_SPLASH_RADIUS",
+        "MUZZLE_FLASH_RADIUS", "COLOR_MUZZLE_FLASH", "PULSE_COLOR", "SLIME_COLOR", "TILE_PX", "EFFECTS_MAX",
+        "PARTICLES_MAX", "DECAL_MAX", "DECAL_HIT_RADIUS", "DECAL_KILL_RADIUS", "DECAL_BULLET_RADIUS",
+        "DECAL_EXPLOSION_RADIUS", "DECAL_SPLASH_RADIUS", "DECAL_SLIME_RADIUS",
         "DECAL_ALPHA", "DECAL_COLORS", "WALL_DUST_RADIUS", "COLOR_WALL_DUST", "BOMB_RADIUS", "COLOR_BLAST_SMOKE",
-        "BLAST_SMOKE_ALPHA",
+        "BLAST_SMOKE_ALPHA", "C4_RADIUS", "COLOR_PLAYER_BLAST_SMOKE", "PLAYER_BLAST_SMOKE_ALPHA",
     )
 
     def __init__(self):
@@ -46,16 +47,13 @@ class Effects:
     def load(self) -> None:
         """Pre-render muzzle flash, wall dust steps, and floor decals (never allocate during play)."""
         px = balance.TILE_PX
-        # Muzzle flash glow
+        # Muzzle flash glows (gold default, mint-teal for Pulse Cannon, green-gold for Slime Gun)
         r = max(2, round(balance.MUZZLE_FLASH_RADIUS * px))
-        surf = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
-        cr, cg, cb = balance.COLOR_MUZZLE_FLASH
-        for i in range(r, 0, -1):
-            f = i / r
-            a = round(255 * (1 - f) ** 1.5)
-            pygame.draw.circle(surf, (round(cr * (1 - f * 0.6)), round(cg * (1 - f * 0.7)), round(cb * (1 - f)), a),
-                               (r, r), i)
-        self._flash = surf.convert_alpha()
+        self._flash = self._make_flash(r, balance.COLOR_MUZZLE_FLASH)
+        self._flash_by_weapon = {
+            "pulse_cannon": self._make_flash(max(2, round(r * 1.25)), balance.PULSE_COLOR),
+            "slime_gun": self._make_flash(r, balance.SLIME_COLOR),
+        }
 
         # Enemy blast smoke puffs: SMOKE_STEPS growing sizes (doc 12 B7: heavy black smoke)
         self._smoke = []
@@ -65,6 +63,15 @@ class Effects:
             s = pygame.Surface((rad * 2, rad * 2), pygame.SRCALPHA)
             pygame.draw.circle(s, (*balance.COLOR_BLAST_SMOKE, balance.BLAST_SMOKE_ALPHA), (rad, rad), rad)
             self._smoke.append(s.convert_alpha())
+
+        # Player Tech Charge light smoke puffs (doc 12 B7: distinctly lighter than enemy black smoke)
+        self._light_smoke = []
+        r_c4 = balance.C4_RADIUS * px
+        for i in range(_SMOKE_STEPS):
+            rad = max(2, round(r_c4 * (0.18 + 0.20 * i / (_SMOKE_STEPS - 1))))
+            s = pygame.Surface((rad * 2, rad * 2), pygame.SRCALPHA)
+            pygame.draw.circle(s, (*balance.COLOR_PLAYER_BLAST_SMOKE, balance.PLAYER_BLAST_SMOKE_ALPHA), (rad, rad), rad)
+            self._light_smoke.append(s.convert_alpha())
 
         # Wall dust puff sprites in 4 fade steps
         dr = max(2, int(balance.WALL_DUST_RADIUS))
@@ -85,6 +92,7 @@ class Effects:
             "bullet": balance.DECAL_BULLET_RADIUS,
             "scorch": balance.DECAL_EXPLOSION_RADIUS,
             "splash": balance.DECAL_SPLASH_RADIUS,
+            "slime": balance.DECAL_SLIME_RADIUS,
         }
         alpha = int(balance.DECAL_ALPHA)
         for style, rgb in balance.DECAL_COLORS.items():
@@ -94,6 +102,8 @@ class Effects:
                 kinds = ("scorch",)
             elif style == "purple_splat":
                 kinds = ("splash",)
+            elif style == "slime_splat":
+                kinds = ("slime",)
             else:
                 kinds = ("hit", "kill")
             for kind in kinds:
@@ -107,6 +117,17 @@ class Effects:
             self.particles = deque(self.particles, maxlen=balance.PARTICLES_MAX)
         if self.decals.maxlen != balance.DECAL_MAX:
             self.decals = deque(self.decals, maxlen=balance.DECAL_MAX)
+
+    @staticmethod
+    def _make_flash(r: int, color) -> pygame.Surface:
+        surf = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+        cr, cg, cb = color
+        for i in range(r, 0, -1):
+            f = i / r
+            a = round(255 * (1 - f) ** 1.5)
+            pygame.draw.circle(surf, (round(cr * (1 - f * 0.45)), round(cg * (1 - f * 0.45)), round(cb * (1 - f * 0.45)), a),
+                               (r, r), i)
+        return surf.convert_alpha()
 
     def _make_decal(self, rgb: tuple[int, int, int], rad_px: int, alpha: int, kind: str, var: int) -> pygame.Surface:
         pad = max(3, rad_px // 2 + 2)
@@ -204,6 +225,8 @@ class Effects:
         if kind == "weapon":
             what = d.get("what")
             if what == "shot":
+                if d.get("stop") == "throw":
+                    return
                 self.items.append(("tracer", ev.time, d))
                 self.items.append(("flash", ev.time, d))
                 # A Shotgun blast: one spark / dust / scuff per pellet end (the event's x1, y1 is the middle one).
@@ -217,6 +240,13 @@ class Effects:
                         self._add_decal(ev.time, e["x1"], e["y1"], "bullet", "bullet")
             elif what == "swing_hit":
                 self.items.append(("arc", ev.time, d))
+            elif what == "bounce" and self.particles_enabled and "x" in d and "y" in d:
+                self._add_decal(ev.time, d["x"], d["y"], "slime_splat", "slime")
+                self._spawn_family_particles(ev.time, d["x"], d["y"], "slime", balance.SLIME_BOUNCE_PARTICLES,
+                                             0.0, spread=math.pi, directional=False)
+                if d.get("ignited"):
+                    self._spawn_family_particles(ev.time, d["x"], d["y"], "fire", balance.SLIME_BOUNCE_PARTICLES,
+                                                 0.0, spread=math.pi, directional=False)
         elif kind == "hit" and d.get("shield"):
             return                                       # an Energy Shield took it: the pop (render/hazards.py)
         elif kind == "hit":
@@ -248,12 +278,19 @@ class Effects:
                 self._add_decal(ev.time, d["x"], d["y"], "purple_splat", "splash")
         elif kind == "explosion":
             self.add_shake(ev.time, balance.SHAKE_EXPLOSION_PX, balance.SHAKE_EXPLOSION_TIME)
-            if self.particles_enabled and "x" in d and "y" in d:
-                self._add_decal(ev.time, d["x"], d["y"], "scorch", "scorch")
-                if d.get("style") == "enemy":
-                    self.items.append(("blast", ev.time, d))
-                self._spawn_family_particles(ev.time, d["x"], d["y"], "ash_bone", balance.BLAST_DEBRIS_COUNT,
-                                             0.0, spread=math.pi, directional=False)
+            if "x" in d and "y" in d:
+                if d.get("style") == "player":
+                    self.items.append(("player_blast", ev.time, d))
+                    if self.particles_enabled:
+                        self._add_decal(ev.time, d["x"], d["y"], "scorch", "scorch")
+                        self._spawn_family_particles(ev.time, d["x"], d["y"], "fire", balance.PLAYER_BLAST_SPARKS,
+                                                     0.0, spread=math.pi, directional=False)
+                elif self.particles_enabled:
+                    self._add_decal(ev.time, d["x"], d["y"], "scorch", "scorch")
+                    if d.get("style") == "enemy":
+                        self.items.append(("blast", ev.time, d))
+                    self._spawn_family_particles(ev.time, d["x"], d["y"], "ash_bone", balance.BLAST_DEBRIS_COUNT,
+                                                 0.0, spread=math.pi, directional=False)
         elif kind == "boss_slam":
             self.add_shake(ev.time, balance.SHAKE_BOSS_SLAM_PX, balance.SHAKE_BOSS_SLAM_TIME)
 
@@ -339,7 +376,8 @@ class Effects:
         px = balance.TILE_PX
         if self.items:
             life = {"tracer": balance.TRACER_TIME, "flash": balance.MUZZLE_FLASH_TIME, "spark": balance.SPARK_TIME,
-                    "arc": balance.SWING_ARC_TIME, "blast": balance.BLAST_SMOKE_TIME}
+                    "arc": balance.SWING_ARC_TIME, "blast": balance.BLAST_SMOKE_TIME,
+                    "player_blast": balance.PLAYER_BLAST_SMOKE_TIME}
             styles = balance.TRACER_STYLE
             max_life = max(list(life.values()) + [v[0] for v in styles.values()])
             while self.items and now - self.items[0][1] > max_life:
@@ -360,6 +398,8 @@ class Effects:
                     self._arc(target, cam, d, px, age / balance.SWING_ARC_TIME)
                 elif kind == "blast":
                     self._blast(target, cam, d, px, age)
+                elif kind == "player_blast":
+                    self._player_blast(target, cam, d, px, age)
         if self.particles_enabled and self.particles:
             self._draw_particles(target, cam, now, px)
 
@@ -435,10 +475,12 @@ class Effects:
 
     def _muzzle(self, target, cam, d, px) -> None:
         ang = d["angle"]
-        mx = (d["x0"] + math.cos(ang) * balance.MUZZLE_FORWARD) * px
-        my = (d["y0"] + math.sin(ang) * balance.MUZZLE_FORWARD) * px
+        weapon = d.get("weapon")
+        fwd = balance.PULSE_MUZZLE_FORWARD if weapon == "pulse_cannon" else balance.MUZZLE_FORWARD
+        mx = (d["x0"] + math.cos(ang) * fwd) * px
+        my = (d["y0"] + math.sin(ang) * fwd) * px
         sx, sy = cam.world_to_screen(mx, my)
-        img = self._flash
+        img = self._flash_by_weapon.get(weapon, self._flash)
         target.blit(img, (sx - img.get_width() // 2, sy - img.get_height() // 2), special_flags=pygame.BLEND_ADD)
 
     def _spark(self, target, cam, d, px, f) -> None:
@@ -475,6 +517,36 @@ class Effects:
             dist = r_full * (0.25 + 0.6 * f) * (0.6 + 0.4 * ((k * 0.37) % 1.0))
             target.blit(img, (cx + math.cos(a) * dist - rad, cy + math.sin(a) * dist - rad - f * px))
         img.set_alpha(255)   # 255, not None: None drops per-pixel blending (black boxes)
+
+    def _player_blast(self, target, cam, d, px, age: float) -> None:
+        """Player Tech Charge blast (doc 12 B2, B7): bright white-gold flash, crisp orange fireball ring, light smoke."""
+        cx, cy = cam.world_to_screen(d["x"] * px, d["y"] * px)
+        r_full = d.get("radius", balance.C4_RADIUS) * px
+        if age < balance.PLAYER_BLAST_TIME:
+            f = age / balance.PLAYER_BLAST_TIME
+            r = r_full * (0.28 + 0.72 * (1.0 - (1.0 - f) ** 2))
+            if f < 0.35:
+                flash_k = 1.0 - f / 0.35
+                pygame.draw.circle(target, balance.COLOR_PLAYER_BLAST_FLASH, (round(cx), round(cy)),
+                                   max(3, round(r * (0.55 + 0.30 * flash_k))))
+            if f < 0.65:
+                inner_r = max(2, round(r * 0.74))
+                pygame.draw.circle(target, balance.COLOR_PLAYER_BLAST_INNER, (round(cx), round(cy)), inner_r,
+                                   max(1, round(5 * (1.0 - f / 0.65))))
+            pygame.draw.circle(target, balance.COLOR_PLAYER_BLAST_RING, (round(cx), round(cy)), max(3, round(r)),
+                               max(1, round(8 * (1.0 - f))))
+        f = age / balance.PLAYER_BLAST_SMOKE_TIME
+        if f > 1.0 or not self.particles_enabled:
+            return
+        steps = self._light_smoke
+        img = steps[min(len(steps) - 1, int(f * len(steps)))]
+        rad = img.get_width() // 2
+        img.set_alpha(round(255 * (1.0 - f)))
+        for k in range(balance.PLAYER_BLAST_SMOKE_PUFFS):
+            a = k * _GOLDEN + d["x"] + 0.7
+            dist = r_full * (0.20 + 0.52 * f) * (0.55 + 0.45 * ((k * 0.41) % 1.0))
+            target.blit(img, (cx + math.cos(a) * dist - rad, cy + math.sin(a) * dist - rad - f * px * 0.8))
+        img.set_alpha(255)
 
     def _arc(self, target, cam, d, px, f) -> None:
         cx, cy = cam.world_to_screen(d["x"] * px, d["y"] * px)

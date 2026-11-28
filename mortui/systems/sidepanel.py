@@ -26,9 +26,10 @@ class SidePanel:
     def __init__(self):
         self.kind: str | None = None             # None = closed
         self.station: int | None = None          # the map object it belongs to
-        self.view = "station"                    # perk: "station" | "replace"
+        self.view = "station"                    # perk: "station" | "replace" | "sacrifice"
         self.selected = 0
         self.detail: int | None = None           # upgrade: the track square being read (None = the next one)
+        self.pending_replace: str | None = None  # perk: chosen perk to give up while choosing a gun for Sacrifice
         self.opened_at = -1.0
         self.closed_at = -1.0
         self.last_close = ""                     # why the last one closed (panel / log)
@@ -78,6 +79,7 @@ def open(world, kind: str, station: int) -> None:
     if sp.open and (sp.kind, sp.station) == (kind, station):
         return
     sp.kind, sp.station, sp.view, sp.selected, sp.detail = kind, station, "station", 0, None
+    sp.pending_replace = None
     if kind == "upgrade" and world.player is not None:
         from mortui.systems import machines
         sp.selected = machines.start_index(world.player)       # starts on the weapon in your hands (doc 10 §2)
@@ -92,6 +94,7 @@ def close(world, why: str) -> None:
         return
     kind, station = sp.kind, sp.station
     sp.kind, sp.station, sp.view, sp.selected, sp.detail = None, None, "station", 0, None
+    sp.pending_replace = None
     sp.closed_at = world.time
     sp.last_close = why
     world.emit("panel", f"{kind} panel #{station} closed ({why})", what="close", panel=kind, station=station, why=why)

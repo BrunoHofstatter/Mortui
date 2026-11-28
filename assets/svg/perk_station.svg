@@ -1,32 +1,109 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk station, top view (2 x 2 tiles): a wooden cabinet with brass corners, a glass dome (the tonic bottle under
-       it is drawn by code in the perk's color, render/perks.py, at balance.PERK_BOTTLE_OFFSET = 50, 36) and a brass
-       plaque on the front (the perk badge goes on it, balance.PERK_PLAQUE_OFFSET = 50, 77). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Ornate Victorian Gothic apothecary perk dispenser (2 x 2 tiles).
+       Bottle sits inside the glass dome at (60, 43.2) [PERK_BOTTLE_OFFSET = (0, -0.28)].
+       Perk medallion sits on the brass nameplate at (60, 93.0) [PERK_PLAQUE_OFFSET = (0, 0.55)]. -->
   <defs>
-    <linearGradient id="wood" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0" stop-color="#7a4a26"/>
-      <stop offset="1" stop-color="#4a2a14"/>
+    <linearGradient id="woodBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#8a5229"/>
+      <stop offset="45%" stop-color="#623618"/>
+      <stop offset="100%" stop-color="#3a1e0d"/>
     </linearGradient>
-    <linearGradient id="brass" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0" stop-color="#e6c26a"/>
-      <stop offset="1" stop-color="#9a7230"/>
+    <linearGradient id="woodTrim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9e6234"/>
+      <stop offset="100%" stop-color="#472510"/>
     </linearGradient>
-    <radialGradient id="dome" cx="40%" cy="35%" r="65%">
-      <stop offset="0" stop-color="#e8f4f8" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#9ab8c4" stop-opacity="0.18"/>
+    <linearGradient id="velvetBay" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2c1718"/>
+      <stop offset="55%" stop-color="#1e1012"/>
+      <stop offset="100%" stop-color="#140a0c"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7dd8a"/>
+      <stop offset="45%" stop-color="#c9973e"/>
+      <stop offset="100%" stop-color="#724e18"/>
+    </linearGradient>
+    <linearGradient id="brassHoriz" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f4d782"/>
+      <stop offset="50%" stop-color="#be8c36"/>
+      <stop offset="100%" stop-color="#6c4916"/>
+    </linearGradient>
+    <radialGradient id="domeGlass" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52"/>
+      <stop offset="38%" stop-color="#cde6f0" stop-opacity="0.22"/>
+      <stop offset="82%" stop-color="#6d92a4" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#e2f4fc" stop-opacity="0.48"/>
+    </radialGradient>
+    <radialGradient id="pedestal" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#66222c"/>
+      <stop offset="100%" stop-color="#260c10"/>
     </radialGradient>
   </defs>
-  <rect x="5" y="7" width="90" height="90" rx="6" fill="#1a0f0a"/>
-  <rect x="6" y="5" width="88" height="88" rx="6" fill="url(#wood)" stroke="#24140c" stroke-width="3"/>
-  <rect x="12" y="11" width="76" height="52" rx="5" fill="#3a2214" stroke="#24140c" stroke-width="2"/>
-  <g fill="url(#brass)" stroke="#5a3c14" stroke-width="1.5">
-    <path d="M6 6 h14 v4 h-10 v10 h-4 z"/><path d="M94 6 h-14 v4 h10 v10 h4 z"/>
-    <path d="M6 92 h14 v-4 h-10 v-10 h-4 z"/><path d="M94 92 h-14 v-4 h10 v-10 h4 z"/>
+
+  <!-- Ground drop shadow -->
+  <rect x="6" y="9" width="108" height="107" rx="10" fill="#0d0808" opacity="0.65"/>
+
+  <!-- Main mahogany cabinet body -->
+  <rect x="7" y="6" width="106" height="106" rx="8" fill="url(#woodBody)" stroke="#1b0e08" stroke-width="3"/>
+  <!-- Outer beveled mahogany frame line -->
+  <rect x="11" y="10" width="98" height="98" rx="6" fill="none" stroke="url(#woodTrim)" stroke-width="2" opacity="0.75"/>
+  <!-- Subtle wood grain grooves on lower woodwork -->
+  <line x1="15" y1="82" x2="31" y2="82" stroke="#2d1509" stroke-width="1.4" opacity="0.55"/>
+  <line x1="89" y1="82" x2="105" y2="82" stroke="#2d1509" stroke-width="1.4" opacity="0.55"/>
+  <line x1="15" y1="96" x2="30" y2="96" stroke="#2d1509" stroke-width="1.4" opacity="0.55"/>
+  <line x1="90" y1="96" x2="105" y2="96" stroke="#2d1509" stroke-width="1.4" opacity="0.55"/>
+
+  <!-- Recessed upper display alcove -->
+  <rect x="15" y="14" width="90" height="60" rx="7" fill="url(#velvetBay)" stroke="#1b0e08" stroke-width="2.4"/>
+  <!-- Inner brass lining inside alcove -->
+  <rect x="18" y="17" width="84" height="54" rx="5" fill="none" stroke="#8a6324" stroke-width="1.2" opacity="0.65"/>
+
+  <!-- Side decorative brass pipes / conduits flanking the dome -->
+  <rect x="21" y="25" width="5" height="38" rx="2" fill="url(#brass)" stroke="#3b250c" stroke-width="1.2"/>
+  <rect x="94" y="25" width="5" height="38" rx="2" fill="url(#brass)" stroke="#3b250c" stroke-width="1.2"/>
+  <rect x="19.5" y="34" width="8" height="4" rx="1" fill="#e8c468" stroke="#3b250c" stroke-width="1"/>
+  <rect x="19.5" y="50" width="8" height="4" rx="1" fill="#e8c468" stroke="#3b250c" stroke-width="1"/>
+  <rect x="92.5" y="34" width="8" height="4" rx="1" fill="#e8c468" stroke="#3b250c" stroke-width="1"/>
+  <rect x="92.5" y="50" width="8" height="4" rx="1" fill="#e8c468" stroke="#3b250c" stroke-width="1"/>
+
+  <!-- Stepped brass & crimson-velvet pedestal under the bottle -->
+  <ellipse cx="60" cy="64" rx="27" ry="6.5" fill="#12090a"/>
+  <ellipse cx="60" cy="62" rx="25" ry="5.5" fill="url(#brassHoriz)" stroke="#38230a" stroke-width="1.5"/>
+  <ellipse cx="60" cy="60.5" rx="20" ry="4" fill="url(#pedestal)" stroke="#5c3d16" stroke-width="1"/>
+
+  <!-- Blown-glass bell-jar dome centered on bottle (60, 43) -->
+  <circle cx="60" cy="43" r="25.5" fill="url(#domeGlass)" stroke="#c8e4f0" stroke-opacity="0.72" stroke-width="2"/>
+  <circle cx="60" cy="43" r="23" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.2"/>
+  <!-- Curved specular highlights on the glass dome -->
+  <path d="M41 32 Q46 21 58 20" fill="none" stroke="#ffffff" stroke-opacity="0.78" stroke-width="3" stroke-linecap="round"/>
+  <path d="M39 40 Q39 36 41 33" fill="none" stroke="#ffffff" stroke-opacity="0.52" stroke-width="2" stroke-linecap="round"/>
+  <path d="M77 52 Q74 58 67 61" fill="none" stroke="#d8f0ff" stroke-opacity="0.38" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Tiny brass crown finial atop the dome -->
+  <rect x="55" y="14.5" width="10" height="4" rx="1.5" fill="url(#brassHoriz)" stroke="#3b250c" stroke-width="1"/>
+  <circle cx="60" cy="14" r="2.6" fill="#f6dc8a" stroke="#3b250c" stroke-width="1"/>
+
+  <!-- Ornate brass corner brackets with rivets -->
+  <g fill="url(#brass)" stroke="#3e270c" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M7 7 h18 v5 h-13 v13 h-5 z"/>
+    <path d="M113 7 h-18 v5 h13 v13 h5 z"/>
+    <path d="M7 112 h18 v-5 h-13 v-13 h-5 z"/>
+    <path d="M113 112 h-18 v-5 h13 v-13 h5 z"/>
   </g>
-  <ellipse cx="50" cy="58" rx="24" ry="5" fill="#2a180e"/>
-  <circle cx="50" cy="36" r="23" fill="url(#dome)" stroke="#cfe2ea" stroke-opacity="0.7" stroke-width="2"/>
-  <path d="M34 26 q6 -9 16 -10" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2.5"/>
-  <rect x="34" y="66" width="32" height="23" rx="3" fill="url(#brass)" stroke="#5a3c14" stroke-width="2"/>
-  <g fill="#5a3c14"><circle cx="37.5" cy="69.5" r="1.4"/><circle cx="62.5" cy="69.5" r="1.4"/>
-    <circle cx="37.5" cy="85.5" r="1.4"/><circle cx="62.5" cy="85.5" r="1.4"/></g>
+  <g fill="#422a0e">
+    <circle cx="11" cy="11" r="1.4"/><circle cx="109" cy="11" r="1.4"/>
+    <circle cx="11" cy="108" r="1.4"/><circle cx="109" cy="108" r="1.4"/>
+  </g>
+
+  <!-- Embossed lower brass nameplate centered at (60, 93) -->
+  <rect x="31" y="79" width="58" height="29" rx="5" fill="#1a0f08" opacity="0.55"/>
+  <rect x="32" y="78" width="56" height="28" rx="4.5" fill="url(#brassHoriz)" stroke="#3a240b" stroke-width="2"/>
+  <rect x="35.5" y="81.5" width="49" height="21" rx="3" fill="none" stroke="#fff0b8" stroke-opacity="0.45" stroke-width="1"/>
+  <!-- Side scroll accents flanking the medallion socket -->
+  <path d="M39 92 h5 M76 92 h5" stroke="#5a3a14" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Dark recessed medallion bed directly behind the perk badge (60, 93) -->
+  <circle cx="60" cy="93" r="14.5" fill="#2c1a0a" stroke="#5e3e16" stroke-width="1.5"/>
+  <!-- 4 brass nameplate rivets -->
+  <g fill="#4c3110">
+    <circle cx="37" cy="83" r="1.6"/><circle cx="83" cy="83" r="1.6"/>
+    <circle cx="37" cy="101" r="1.6"/><circle cx="83" cy="101" r="1.6"/>
+  </g>
 </svg>

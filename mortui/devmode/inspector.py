@@ -43,6 +43,10 @@ class Inspector:
         if p is not None and math.hypot(p.x - x, p.y - y) <= p.hitbox + slack:
             self.target = ("player",)
             return "Inspecting the player."
+        wall = getattr(getattr(world, "bob", None), "wall", None)
+        if wall is not None and wall.slot_of(math.floor(x), math.floor(y)) is not None:
+            self.target = ("bob",)
+            return f"Inspecting Bob wall #{wall.id}."
         obj = world.map.data.object_at(math.floor(x), math.floor(y))
         if obj is not None:
             self.target = ("object", obj.id)
@@ -102,6 +106,11 @@ class Inspector:
         if kind == "player":
             p = world.player
             return ("player", (p.x, p.y), p.debug_info()) if p is not None else None
+        if kind == "bob":
+            wall = getattr(getattr(world, "bob", None), "wall", None)
+            if wall is None:
+                return ("Bob wall (gone)", None, {"removed": "crumbled or broken"})
+            return (f"Bob wall #{wall.id}", wall.position, wall.debug_info(world))
         if kind == "creature":
             c = self.creature(world)
             if c is None:

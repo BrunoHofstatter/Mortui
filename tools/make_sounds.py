@@ -740,6 +740,51 @@ def _perk_sounds() -> dict[str, list[float]]:
     out["bleed_start"] = _render(0.25, lambda t, d: math.sin(2 * math.pi * (300 - 400 * t) * t) * 0.24
                                  * _env(t, d, 0.004, 1.3))
     out["bleed_tick"] = _render(0.07, lambda t, d: math.sin(2 * math.pi * 190 * t) * 0.12 * _env(t, d, 0.002, 1.5))
+    # Slice 35: Energy Shield break / recharge, Heaven's TP celestial teleport, Sacrifice of Arms dark chord.
+    r_sb = _rng("player_shield_break")
+    sb_crack = _highpass(_render(0.10, lambda t, d: r_sb.uniform(-1, 1) * _env(t, d, 0.001, 2.5)), 0.72)
+    sb_ring = _render(0.38, lambda t, d: (math.sin(2 * math.pi * (2200 - 1350 * t / d) * t) * 0.34
+                                          + math.sin(2 * math.pi * (3300 - 1900 * t / d) * t) * 0.18)
+                      * _env(t, d, 0.002, 1.5))
+    out["player_shield_break"] = _mix([x * 0.65 for x in sb_crack], sb_ring)
+    out["player_shield_ready"] = _mix(*[_shift(_render(0.26, lambda t, d, f=f: (
+        math.sin(2 * math.pi * f * t) * 0.28 + math.sin(2 * math.pi * f * 2.0 * t) * 0.12)
+        * _env(t, d, 0.004, 1.6)), i * 0.06) for i, f in enumerate((880.0, 1174.66, 1760.0))])
+    tp_sweep = _render(0.55, lambda t, d: (math.sin(2 * math.pi * (420 + 1300 * (t / d) ** 1.3) * t) * 0.24
+                                           + math.sin(2 * math.pi * (840 + 2600 * (t / d) ** 1.3) * t) * 0.12)
+                       * _env(t, d, 0.015, 1.3))
+    tp_chime = _mix(*[_shift(_render(0.32, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.22
+                                     * _env(t, d, 0.004, 1.4)), 0.08 + i * 0.055)
+                      for i, f in enumerate((1046.5, 1318.5, 1568.0, 2093.0))])
+    out["heavens_tp"] = _mix(tp_sweep, tp_chime)
+    out["perk_sacrifice"] = _mix(
+        _render(0.55, lambda t, d: (math.sin(2 * math.pi * 130.81 * t) * 0.36
+                                    + math.sin(2 * math.pi * 155.56 * t) * 0.28
+                                    + math.sin(2 * math.pi * 196.0 * t) * 0.22) * _env(t, d, 0.008, 1.4)),
+        _shift(_render(0.24, lambda t, d: math.sin(2 * math.pi * (1400 - 900 * t / d) * t) * 0.22
+                       * _env(t, d, 0.002, 2.0)), 0.03),
+    )
+    # Slice 36: Bob the Builder? plank wall build, crumble, cooldown ready, boss smash.
+    r_bb = _rng("bob_build")
+    thumps = [_shift(_mix(
+        _render(0.08, lambda t, d, f=210 + i * 32: math.sin(2 * math.pi * f * t) * 0.42 * _env(t, d, 0.002, 2.4)),
+        _lowpass(_render(0.06, lambda t, d: r_bb.uniform(-0.5, 0.5) * _env(t, d, 0.001, 2.5)), 0.45),
+    ), i * 0.045) for i in range(4)]
+    out["bob_build"] = _mix(*thumps)
+    r_bc = _rng("bob_crumble")
+    clatter = [_shift(_mix(
+        _render(0.11, lambda t, d, f=260 - i * 28: math.sin(2 * math.pi * f * t) * 0.30 * _env(t, d, 0.002, 2.2)),
+        _lowpass(_render(0.10, lambda t, d: r_bc.uniform(-0.6, 0.6) * _env(t, d, 0.002, 2.0)), 0.40),
+    ), i * 0.055) for i in range(5)]
+    out["bob_crumble"] = _mix(*clatter)
+    out["bob_ready"] = _mix(*[_shift(_render(0.16, lambda t, d, f=f: math.sin(2 * math.pi * f * t) * 0.26
+                                             * _env(t, d, 0.003, 1.8)), i * 0.05)
+                              for i, f in enumerate((587.33, 880.0))])
+    r_bs = _rng("bob_boss_smash")
+    boom = _render(0.32, lambda t, d: math.sin(2 * math.pi * (120 * math.exp(-t * 9) + 38) * t) * 0.75
+                   * _env(t, d, 0.003, 1.6))
+    shatter = _highpass(_render(0.28, lambda t, d: r_bs.uniform(-0.9, 0.9) * _env(t, d, 0.002, 2.0)), 0.55)
+    out["bob_boss_smash"] = _mix(boom, shatter, _shift(clatter[0], 0.04), _shift(clatter[2], 0.09))
     return out
 
 
@@ -847,6 +892,11 @@ def _weapon_sounds() -> dict[str, list[float]]:
     out["pulse_cannon_shot"] = _mix(_zap("pulse", 820, 200, 0.28, 0.3), _thud("pulse", 75, 0.2, 0.22))
     out["pulse_cannon_reload"] = _zap("pulse_load", 150, 480, 0.20, 0.14)
     out["pulse_cannon_reloaded"] = _zap("pulse_ready", 480, 820, 0.13, 0.12)
+    out["pulse_cannon_recall"] = _mix(_zap("pulse_recall", 240, 960, 0.22, 0.28),
+                                      _zap("pulse_recall_hi", 620, 1340, 0.16, 0.14))
+    out["pulse_charge_stage"] = _mix(_zap("pulse_stage", 520, 1180, 0.12, 0.18),
+                                     _render(0.11, lambda t, d: math.sin(2 * math.pi * 1046.5 * t) * 0.22
+                                             * _env(t, d, 0.002, 2.2)))
     out["ray_gun_shot"] = _mix(_zap("ray_gun_shot", 1400, 180, 0.32, 0.3), _thud("ray_gun_thump", 90, 0.18, 0.2))
     out["ray_gun_reload"] = _zap("ray_gun_reload", 200, 900, 0.3, 0.1)
     out["ray_gun_reloaded"] = _zap("ray_gun_reloaded", 900, 1500, 0.12, 0.05)
@@ -864,6 +914,28 @@ def _weapon_sounds() -> dict[str, list[float]]:
     crackle = _highpass(_render(0.14, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.001, 2.0)), 0.6)
     out["saber_hit"] = _mix(_hum("saber_hit_hum", 210, 0.16, 0.1), [x * 0.7 for x in crackle])
     out["saber_hilt"] = _thud("saber_hilt", 260, 0.1, 0.3)
+    # Slice 33: Tech Charge (throw whoosh + click, magnetic land + arm beep, remote clack + clean bright blast)
+    out["tech_charge_shot"] = _mix(_whoosh("c4_throw", 0.15, 0.32, 420, 0.12),
+                                   _clicks("c4_arm_click", (1250,), (), 0.03))
+    out["tech_charge_land"] = _mix(_thud("c4_land", 190, 0.08, 0.45),
+                                   _shift(_render(0.08, lambda t, d: math.sin(2 * math.pi * 1560 * t) * 0.28
+                                                  * _env(t, d, 0.002, 2.2)), 0.03))
+    r = _rng("tech_charge_detonate")
+    c4_click = _clicks("c4_clacker", (1850, 2400), (0.018,), 0.025)
+    c4_boom = _render(0.42, lambda t, d: (math.sin(2 * math.pi * (120 * math.exp(-t * 9) + 38) * t) * 0.85
+                                          + r.uniform(-0.8, 0.8) * _env(t, d, 0.002, 1.8)) * _env(t, d, 0.002, 1.5))
+    c4_crack = _highpass(_render(0.18, lambda t, d: r.uniform(-1, 1) * _env(t, d, 0.001, 2.5)), 0.70)
+    out["tech_charge_detonate"] = _mix(c4_click, _shift(_mix(_lowpass(c4_boom, 0.48), [x * 0.65 for x in c4_crack]), 0.025))
+    # Slice 34: Robotic Boomerang (servo throw whoosh, rising recall chime, magnetic catch snap, high-speed spin buzz)
+    out["boomerang_shot"] = _mix(_whoosh("bm_throw", 0.20, 0.35, 580, 0.15),
+                                 _zap("bm_gyro", 420, 960, 0.14, 0.14))
+    out["boomerang_recall"] = _mix(_zap("bm_recall_a", 340, 1280, 0.18, 0.22),
+                                   _shift(_zap("bm_recall_b", 760, 1620, 0.12, 0.14), 0.05))
+    out["boomerang_catch"] = _mix(_thud("bm_catch_t", 240, 0.08, 0.45),
+                                  _clicks("bm_catch_c", (1350, 1980), (0.03,), 0.04))
+    out["boomerang_spin"] = _mix(_hum("bm_spin_h", 260, 0.34, 0.30),
+                                 _whoosh("bm_spin_w", 0.34, 0.42, 820, 0.18),
+                                 _zap("bm_spin_z", 540, 1420, 0.22, 0.16))
     return out
 
 

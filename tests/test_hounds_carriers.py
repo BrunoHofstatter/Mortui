@@ -48,3 +48,14 @@ def test_three_latches_drain_follow_and_release_for_nearest():
     assert not closest.circle
     sim.run(1)
     assert len(w.latched_hounds) == 3 and h.id not in w.latched_hounds
+
+
+@pytest.mark.parametrize("melee_key", ("knife", "hammer", "saber"))
+def test_any_melee_weapon_detaches_latched_hound(melee_key):
+    sim = Sim(start=(14, 4))
+    p, w = sim.p, sim.world
+    h = sim.spawn("hound", p.x + 1.5, p.y)
+    sim.run(.4)
+    assert h.id in w.latched_hounds
+    combat.hit_creature(w, h, combat.CreatureHit(1, melee_key, melee=True))
+    assert h.id not in w.latched_hounds and h.state == "walk"

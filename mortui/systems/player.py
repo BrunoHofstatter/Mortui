@@ -79,6 +79,19 @@ class Player:
         self.speed_trail_on = False             # ... and runs this step (weapons/uniques.update)
         self.perks: list[str] = []              # owned perks in bought order (systems/perks.py, slice 20)
         self.drink: tuple[str, float] | None = None   # (perk, game time): the tonic drink animation (look only)
+        # Slice 35: Energy Shield perk & Heaven's TP invulnerability look
+        self.shield_ready_at = math.inf         # game time when Energy Shield is up (inf = not owned)
+        self.shield_broken_at = -1e9            # game time of last shield break (HUD ring / shatter)
+        self.shield_recharged_at = -1e9         # game time shield last came back (fade-in / pulse)
+        self.shield_was_up = False              # tracks recharge transition for sound / pulse event
+        self.shield_blocks = 0                  # hits absorbed this match (dev / checks)
+        self.heavens_invuln_until = -1.0        # Heaven's TP 1 s arrival invulnerability (look only)
+        # Slice 36: Bob the Builder? perk cooldown
+        self.bob_ready_at = math.inf            # game time when B can build again (inf = not owned)
+        self.bob_built_at = -1e9                # game time of last Bob wall build
+        self.bob_recharged_at = -1e9            # game time Bob cooldown finished (HUD pulse)
+        self.bob_was_ready = False              # tracks cooldown-ready transition for sound / HUD pulse
+        self.bob_walls_built = 0                # walls built this match (dev / checks)
 
     # ---- what other systems read -----------------------------------------------------------------
     @property
@@ -270,7 +283,7 @@ def update(world, p: Player, dt: float) -> None:
     resolve_hits(world, p)
     if p.dead:
         return
-    if p.invulnerable(now):
+    if p.invulnerable(now) and p.last_hit is not None and now - p.last_hit["time"] < balance.INVULN_TIME:
         state = "hurt"
     elif sprinting:
         state = "sprint"
@@ -353,6 +366,8 @@ def _apply(world, p: Player, hit: Hit) -> None:
                                                               f"{p.invuln_until - now:.2f} s more"),
                    source=hit.source, blocked=True)
         return
+    if perks.absorb_player_hit(world, p, hit):
+        return
     before = p.hp
     final = combat.final_damage(hit, d)
     note = ""
@@ -385,6 +400,11 @@ def _apply(world, p: Player, hit: Hit) -> None:
         return
     if hit.poison:
         status.apply_poison(world, p, source=hit.source, tier=hit.tier_mult, pierce=hit.pierce)
+    if hit.slow is not None:
+        amount, secs, source = hit.slow
+        status.set_slow(p, source, amount, now + secs)
+        world.emit("status", f"player slowed {amount * 100:.0f}% for {secs:g} s by {hit.source}",
+                   what="slow", source=source, amount=amount, x=p.x, y=p.y)
 
 
 def damage_status(world, p: Player, hit: Hit, status_kind: str = "poison") -> float:

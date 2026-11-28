@@ -171,11 +171,6 @@ class HazardLook:
         if blits:
             target.fblits(blits)
         self._draw_creature_slows(target, cam, now, px, w, h)
-        for hound in world.latched_hounds.values():
-            if now - hound.last_drain <= balance.HOUND_DRAIN_FLASH:
-                pygame.draw.line(target, balance.HOUND_DRAIN_COLOR,
-                                 (world.player.x * px - cam.x, world.player.y * px - cam.y),
-                                 (hound.x * px - cam.x, hound.y * px - cam.y))
         self._draw_poison_zombies(target, cam, now, px, w, h)
         for hx, hy in held:
             g = self.held_glow
@@ -386,3 +381,12 @@ class HazardLook:
                 pygame.draw.circle(target, balance.COLOR_POISON, (x, y), size)
                 if size >= 2:
                     pygame.draw.circle(target, balance.COLOR_POISON_LIGHT, (x - 1, y - 1), max(1, size // 2))
+        # Latching Hound drain tether (doc 12 B7): thin bright crimson line + moving drain bead on each drain tick
+        for hound in self.world.latched_hounds.values():
+            age = now - hound.last_drain
+            if 0.0 <= age <= balance.HOUND_DRAIN_FLASH:
+                f = age / balance.HOUND_DRAIN_FLASH
+                hx, hy = hound.x * px - cam.x, hound.y * px - cam.y
+                pygame.draw.line(target, balance.HOUND_DRAIN_COLOR, (cx, cy), (hx, hy), balance.HOUND_DRAIN_PX)
+                bx, by = cx + (hx - cx) * f, cy + (hy - cy) * f
+                pygame.draw.circle(target, balance.COLOR_HEART_HI, (round(bx), round(by)), 3)

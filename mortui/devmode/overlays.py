@@ -71,6 +71,8 @@ OVERLAYS = {
     "boss": "the Round 10 fight: gates (rule, open / closed) + the lock-in depth, the big-body field's valid tiles "
             "(blue tiles) and root, the queen (hitbox, phase / lock line / mode / steering), her keep band, hug, web and "
             "bite reach, the brood ring (3-8, up to 12 tiles), the last brood spots and the egg sacs",
+    "bob": "Bob the Builder? (slice 36): live placement preview (green build, yellow gaps, red hard stops), plus any "
+           "active wall's planks per tile, time left, path cost (+20) and attackers",
 }
 
 # 8 arrow directions (dx, dy) -> index into the pre-drawn arrow glyphs
@@ -85,10 +87,11 @@ _TILE_MARKS = {
     ms.DOOR_OPEN: ("door_open", "d"),
     ms.PLANK: ("plank", "P"),
     ms.CLOSET: ("closet", "C"),
+    ms.BOB_WALL: ("bob_wall", "B"),
 }
 _LEGEND = (("wall", "#", "wall"), ("tall", "O", "tall: blocks shots"), ("low", "+", "low: shots pass"),
            ("door_closed", "D", "door closed"), ("door_open", "d", "door open"),
-           ("plank", "P", "plank row"), ("closet", "C", "closet"))
+           ("plank", "P", "plank row"), ("closet", "C", "closet"), ("bob_wall", "B", "bob wall"))
 _PROP_LEGEND = (("OVERLAY_PROP_TAG_COLOR", "[ ]", "prop tag + kind"),
                 ("OVERLAY_PROP_UNTAGGED_COLOR", "[ ]", "untagged / 2 tags"))
 
@@ -191,6 +194,8 @@ class Overlays:
             self._draw_boss(target, cam, getattr(scene, "world", None))
         if "uniques" in self.on:
             self._draw_uniques(target, cam, getattr(scene, "world", None))
+        if "bob" in self.on:
+            self._draw_bob(target, cam, getattr(scene, "world", None))
 
     def draw_screen(self, target: pygame.Surface) -> None:
         """Legends, in screen space (bottom-left)."""
@@ -379,7 +384,7 @@ class Overlays:
 
     # `shots`: rays (start -> where they stopped), hits numbered in order, melee arcs (reach to the edge).
     def _draw_shots(self, target, cam, world) -> None:
-        if world is None or not self.traces:
+        if world is None or (not self.traces and not world.moving_shots):
             return
         now = world.time
         px = balance.TILE_PX
@@ -389,6 +394,26 @@ class Overlays:
             if wave.gun.key == "slime_gun":
                 path = [cam.world_to_screen(x * px, y * px) for x, y in wave.path + [(wave.x, wave.y)]]
                 pygame.draw.lines(target, balance.OVERLAY_SHOT_COLOR, False, path)
+                continue
+            if wave.gun.key == "tech_charge":
+                c = cam.world_to_screen(wave.x * px, wave.y * px)
+                col = balance.COLOR_C4_AMBER if wave.can_detonate(now) else balance.OVERLAY_SHOT_WALL_COLOR
+                pygame.draw.circle(target, col, (round(c[0]), round(c[1])), max(2, round(wave.radius * px)), 1)
+                pygame.draw.circle(target, col, (round(c[0]), round(c[1])), max(2, round(wave.hitbox * px)), 1)
+                tag = f"{'MINI' if wave.mini else 'C4'} x{wave.blasts_left}"
+                labels.append((tag, (round(c[0]), round(c[1]))))
+                continue
+            if wave.gun.key == "boomerang":
+                c = cam.world_to_screen(wave.x * px, wave.y * px)
+                col = balance.COLOR_BOOMERANG_TRAIL if wave.state != "parked" else balance.OVERLAY_SHOT_WALL_COLOR
+                if len(wave.trail) >= 2:
+                    pts = [cam.world_to_screen(x * px, y * px) for x, y in wave.trail]
+                    pygame.draw.lines(target, col, False, pts, 1)
+                pygame.draw.circle(target, col, (round(c[0]), round(c[1])), max(2, round(wave.hitbox * px)), 1)
+                if wave.state == "spin" and wave.vortex:
+                    pygame.draw.circle(target, balance.COLOR_BOOMERANG_VORTEX, (round(c[0]), round(c[1])),
+                                       max(2, round(balance.BOOMERANG_PULL_RADIUS * px)), 1)
+                labels.append((f"BM {wave.state}", (round(c[0]), round(c[1]))))
                 continue
             for point in wave.points:
                 if point is not None:
@@ -502,8 +527,10 @@ class Overlays:
         if world is None:
             return
         info = (world.flow_fly if fly else world.flow).debug_info()
+        f = (world.flow_fly if fly else world.flow).field
+        wtag = f" · weighted (+{balance.BOB_WALL_PATH_COST} Bob)" if (f is not None and getattr(f, "weighted", False)) else ""
         text = ("flying flow · " + f"{world.flyers_alive} flying · " if fly else "flow · ") + " · ".join(
-            f"{k} {v}" for k, v in info.items())
+            f"{k} {v}" for k, v in info.items()) + wtag
         surf = self.app.assets.text("ui", balance.FONT_SIZE_DEV, text, balance.OVERLAY_FLOW_TEXT_COLOR)
         m = balance.DEV_TEXT_MARGIN
         y = target.get_height() - surf.get_height() - 2 * m - (surf.get_height() + m if "tiles" in self.on else 0)
@@ -708,6 +735,11 @@ class Overlays:
             bleed = status.dot_dps(world, c, "bleed")
             if bleed:
                 lines.append((balance.COLOR_BLEED, f"bleed {bleed:g}/s"))
+            burn = status.dot_dps(world, c, "burn")
+            if burn:
+                dot = world.dots.get(c.id)
+                spread = " [spread]" if dot is not None and dot.primary_fire else ""
+                lines.append((balance.COLOR_BURN_MID, f"burn {burn:g}/s{spread}"))
             if not lines:
                 continue
             sx, sy = cam.world_to_screen(c.x * px, c.y * px)
@@ -1070,6 +1102,67 @@ class Overlays:
                     f"{' (moon)' if lighting.outdoor.get(letter) else f' · power {lighting.room_power(letter, now):.2f}'}")
             surf = self._label_text(text, balance.OVERLAY_LIGHT_COLORS["ambient"])
             target.blit(surf, surf.get_rect(center=(sx, sy)))
+
+    def _draw_bob(self, target, cam, world) -> None:
+        """`bob` overlay (doc 13 §13.10): live placement preview + active Bob wall planks, gaps, timer and attackers."""
+        if world is None:
+            return
+        from mortui.systems import bob as bob_sys
+        from mortui.systems import perks as perks_sys
+        px = balance.TILE_PX
+        colors = balance.OVERLAY_BOB_COLORS
+        lw = balance.OVERLAY_LINE_PX
+        p = world.player
+        now = world.time
+        # Live placement preview when the player owns Bob (or always in test mode with overlay on)
+        plan = bob_sys.preview(world, p)
+        if plan is not None:
+            for tx, ty in plan["built"]:
+                sx, sy = cam.world_to_screen(tx * px, ty * px)
+                pygame.draw.rect(target, colors["preview"], (round(sx) + 2, round(sy) + 2, px - 4, px - 4), 1)
+            for tx, ty in plan["gaps"]:
+                sx, sy = cam.world_to_screen(tx * px, ty * px)
+                pygame.draw.rect(target, colors["gap"], (round(sx) + 2, round(sy) + 2, px - 4, px - 4), 1)
+            for tx, ty in plan["stops"]:
+                sx, sy = cam.world_to_screen(tx * px, ty * px)
+                r = pygame.Rect(round(sx) + 3, round(sy) + 3, px - 6, px - 6)
+                pygame.draw.line(target, colors["blocked"], r.topleft, r.bottomright, lw)
+                pygame.draw.line(target, colors["blocked"], r.topright, r.bottomleft, lw)
+        wall = world.bob.wall
+        if wall is not None:
+            for i, (tx, ty) in enumerate(wall.tiles):
+                sx, sy = cam.world_to_screen(tx * px, ty * px)
+                r = pygame.Rect(round(sx), round(sy), px, px)
+                n = wall.planks[i]
+                if not wall.built_slots[i]:
+                    pygame.draw.rect(target, colors["gap"], r, lw)
+                    lbl = self._label_text("gap", colors["gap"])
+                elif n > 0:
+                    pygame.draw.rect(target, colors["wall"], r, lw)
+                    lbl = self._label_text(str(n), colors["wall"])
+                else:
+                    pygame.draw.rect(target, colors["wall"], r, 1)
+                    lbl = self._label_text("0", colors["wall"])
+                target.blit(lbl, lbl.get_rect(center=r.center))
+                hit = wall.breaking.get(i)
+                if hit is not None:
+                    cid, t0, dur = hit
+                    pct = min(100, round((now - t0) / max(1e-6, dur) * 100))
+                    hl = self._label_text(f"#{cid} {pct}%", colors["attacker"])
+                    target.blit(hl, hl.get_rect(midbottom=(r.centerx, r.top - 2)))
+            cx, cy = wall.position
+            sx, sy = cam.world_to_screen(cx * px, cy * px)
+            hdr = self._label_text(
+                f"Bob #{wall.id} · {wall.planks_left()}/{wall.full_planks()} planks · "
+                f"{wall.time_left(now):.1f}s · cost +{balance.BOB_WALL_PATH_COST}",
+                colors["wall"],
+            )
+            target.blit(hdr, hdr.get_rect(midtop=(round(sx), round(sy) + px)))
+        elif p is not None and perks_sys.has(p, "bob_the_builder"):
+            cd = "ready (B)" if perks_sys.bob_ready(p, now) else f"cd {perks_sys.bob_cooldown_left(p, now):.1f}s"
+            sx, sy = cam.world_to_screen(p.x * px, (p.y - p.hitbox) * px)
+            lbl = self._label_text(f"Bob: {cd}", colors["preview"])
+            target.blit(lbl, lbl.get_rect(midbottom=(round(sx), round(sy) - 6)))
 
     def _fill(self, color) -> pygame.Surface:
         key = (tuple(color), balance.OVERLAY_TILE_ALPHA, balance.TILE_PX)

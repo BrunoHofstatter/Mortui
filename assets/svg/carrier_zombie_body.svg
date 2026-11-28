@@ -1,1 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g stroke="#271c1b" stroke-width="3"><ellipse cx="50" cy="50" rx="46" ry="47" fill="#924e35"/><path d="M17 16 L80 83 M18 83 L80 17" stroke="#392b21" stroke-width="11"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="110" height="164" viewBox="0 0 110 164">
+  <!-- Carrier Zombie torso from above (doc 12 B3): bigger, broad hunched zombie shoulders, weathered rust apron with leather shoulder straps & brass buckles holding the baby sling on its back. Facing right (+x). -->
+  <defs>
+    <radialGradient id="cshirt" cx="62%" cy="48%" r="64%">
+      <stop offset="0%" stop-color="#69523d"/>
+      <stop offset="100%" stop-color="#3c2e22"/>
+    </radialGradient>
+    <radialGradient id="apron" cx="55%" cy="46%" r="65%">
+      <stop offset="0%" stop-color="#b45a3c"/>
+      <stop offset="65%" stop-color="#8d3f27"/>
+      <stop offset="100%" stop-color="#622818"/>
+    </radialGradient>
+  </defs>
+  <!-- Broad hunched shoulders base -->
+  <path d="M56 5 C86 8 103 42 104 82 C103 122 86 156 56 159 L46 151 L38 156 C18 144 6 114 5 82 C6 48 18 18 38 8 L46 13 Z"
+        fill="url(#cshirt)" stroke="#1b1216" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Torn skin patch on shoulder -->
+  <path d="M68 24 L84 32 L78 48 L62 42 Z" fill="#9d9664" stroke="#1b1216" stroke-width="2" stroke-linejoin="round"/>
+  <ellipse cx="73" cy="36" rx="4.5" ry="3" fill="#6b6740"/>
+  <!-- Heavy weathered rust apron draped across shoulders & back -->
+  <path d="M22 24 C44 16 74 20 88 38 C94 56 96 108 88 126 C74 144 44 148 22 140 C12 118 10 46 22 24 Z"
+        fill="url(#apron)" stroke="#1b1216" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Apron dirt stains & stitching -->
+  <ellipse cx="48" cy="54" rx="12" ry="16" fill="#5e2414" opacity="0.4"/>
+  <ellipse cx="64" cy="116" rx="11" ry="13" fill="#5e2414" opacity="0.35"/>
+  <path d="M26 32 C46 26 70 28 82 42" fill="none" stroke="#c87252" stroke-width="2" opacity="0.5"/>
+  <!-- Heavy dark leather harness straps crossing over shoulders to hold the baby -->
+  <path d="M18 46 L86 38 L88 52 L18 60 Z" fill="#463124" stroke="#1b1216" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M18 104 L88 112 L86 126 L18 118 Z" fill="#463124" stroke="#1b1216" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Cross-chest harness band -->
+  <path d="M46 42 L58 42 L58 122 L46 122 Z" fill="#3a281e" stroke="#1b1216" stroke-width="2.5"/>
+  <!-- Brass buckles on the shoulder straps -->
+  <rect x="64" y="38" width="12" height="14" rx="2" fill="#c39a4c" stroke="#1b1216" stroke-width="2"/>
+  <rect x="67" y="42" width="6" height="6" fill="#463124"/>
+  <rect x="64" y="112" width="12" height="14" rx="2" fill="#c39a4c" stroke="#1b1216" stroke-width="2"/>
+  <rect x="67" y="116" width="6" height="6" fill="#463124"/>
+</svg>

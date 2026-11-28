@@ -36,7 +36,7 @@ def _additive_glow(radius_px: float, k: float, color) -> pygame.Surface:
 
 class UniqueLook:
     NAMES = ("TILE_PX", "CRIT_FLASH_RADIUS", "COLOR_CRIT_FLASH", "FONT_SIZE_CRIT_POPUP",
-             "SABER_PARRY_RADIUS", "COLOR_SABER_BLOCK")
+             "SABER_PARRY_RADIUS", "COLOR_SABER_BLOCK", "PULSE_CHARGE_GLOW_RADIUS", "COLOR_PULSE_CHARGE")
     FLASH_STEPS = 6
 
     def __init__(self, world, assets):
@@ -46,6 +46,7 @@ class UniqueLook:
         self.crits: deque = deque(maxlen=32)          # (time, x, y, r)
         self.parries: deque = deque(maxlen=16)        # (time, x, y, angle)
         self.reflects: deque = deque(maxlen=16)       # (time, x0, y0, x1, y1)
+        self.charge_rings: deque = deque(maxlen=8)    # (time, stage): Pulse Cannon stage-up flash rings
         self.load()
 
     def load(self) -> None:
@@ -55,6 +56,8 @@ class UniqueLook:
                                      balance.COLOR_CRIT_FLASH) for i in range(n)]
         self.parry_flash = [_additive_glow(balance.SABER_PARRY_RADIUS * px * (0.5 + 0.5 * (i + 1) / n), (i + 1) / n,
                                            balance.COLOR_SABER_BLOCK) for i in range(n)]
+        self.pulse_charge_glow = [_additive_glow(balance.PULSE_CHARGE_GLOW_RADIUS * px * (0.45 + 0.55 * (i + 1) / n),
+                                                 0.35 + 0.65 * (i + 1) / n, balance.COLOR_PULSE_CHARGE) for i in range(n)]
         self.assets.font("ui", balance.FONT_SIZE_CRIT_POPUP)
 
     def refresh(self, changed: list[str]) -> None:
@@ -72,11 +75,14 @@ class UniqueLook:
             self.parries.append((ev.time, d["x"], d["y"], d.get("angle", 0.0)))
         elif what == "reflect" and "x0" in d:
             self.reflects.append((ev.time, d["x0"], d["y0"], d["x1"], d["y1"]))
+        elif what == "charge_stage":
+            self.charge_rings.append((ev.time, d.get("stage", 1)))
 
     def clear(self) -> None:
         self.crits.clear()
         self.parries.clear()
         self.reflects.clear()
+        self.charge_rings.clear()
 
     # ---- trails ---------------------------------------------------------------------------------------
     def _trails(self, now: float):
@@ -204,6 +210,57 @@ class UniqueLook:
                         wy = cy + math.sin(ang) * rad
                         sz = max(1, round(px0 + px1 * frac))
                         pygame.draw.circle(target, balance.COLOR_LASER_HEAT_AURA, (round(wx), round(wy)), sz)
+        # Pulse Cannon U2/U3 charge visual at the muzzle (doc 12 B7): growing mint-teal glow, converging streaks,
+        # bright stage-ready core & expanding stage-up pulse rings.
+        charge = wb.pulse_charge_info(self.world, p)
+        if charge is not None:
+            _held, stage, frac = charge
+            fwd = balance.PULSE_MUZZLE_FORWARD
+            mx = p.x + math.cos(p.facing) * fwd
+            my = p.y + math.sin(p.facing) * fwd
+            sx, sy = cam.world_to_screen(mx * px, my * px)
+            # Additive mint-teal glow growing with charge progress (pulses at full Stage 2)
+            pulse = (0.82 + 0.18 * math.sin(now * 20.0)) if stage >= 2 else 1.0
+            idx = min(self.FLASH_STEPS - 1, max(0, int((0.15 + 0.85 * frac) * pulse * self.FLASH_STEPS)))
+            g = self.pulse_charge_glow[idx]
+            target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+            # Converging energy streaks pulling into the muzzle
+            if self.particles_enabled:
+                ns = balance.PULSE_CHARGE_STREAKS
+                for i in range(ns):
+                    cy_f = ((now * (2.6 + 1.4 * frac)) + i / ns) % 1.0
+                    a = i * _GOLDEN + now * (1.2 + stage * 0.8)
+                    d_out = (0.75 * (1.0 - cy_f) + 0.12) * px * (0.65 + 0.55 * frac)
+                    d_in = max(2.0, d_out - (5.0 + 4.0 * frac))
+                    p0 = (sx + math.cos(a) * d_out, sy + math.sin(a) * d_out)
+                    p1 = (sx + math.cos(a) * d_in, sy + math.sin(a) * d_in)
+                    col = balance.COLOR_PULSE_CHARGE_MAX if stage >= 2 else balance.COLOR_PULSE_CHARGE
+                    pygame.draw.line(target, col, p0, p1, 2 if stage >= 1 else 1)
+            # Growing energy orb & stage rings at muzzle tip
+            r_min, r_max = balance.PULSE_CHARGE_ORB_PX
+            orb_r = max(2, round(r_min + (r_max - r_min) * frac * pulse))
+            pygame.draw.circle(target, balance.PULSE_GLOW, (round(sx), round(sy)), orb_r + 2)
+            pygame.draw.circle(target, balance.COLOR_PULSE_CHARGE, (round(sx), round(sy)), orb_r)
+            pygame.draw.circle(target, balance.PULSE_CORE, (round(sx), round(sy)), max(2, round(orb_r * (0.45 + 0.2 * stage))))
+            if stage >= 1:
+                ring_r = orb_r + 4 + (2 if stage >= 2 else 0)
+                ring_col = balance.COLOR_PULSE_CHARGE_MAX if stage >= 2 else balance.COLOR_PULSE_CHARGE
+                pygame.draw.circle(target, ring_col, (round(sx), round(sy)), ring_r, 2 if stage >= 2 else 1)
+        # Expanding stage-up flash rings around the muzzle
+        life = balance.PULSE_CHARGE_RING_TIME
+        while self.charge_rings and now - self.charge_rings[0][0] > life:
+            self.charge_rings.popleft()
+        if self.charge_rings:
+            fwd = balance.PULSE_MUZZLE_FORWARD
+            sx, sy = cam.world_to_screen((p.x + math.cos(p.facing) * fwd) * px, (p.y + math.sin(p.facing) * fwd) * px)
+            for t0, st in self.charge_rings:
+                age = now - t0
+                if 0.0 <= age <= life:
+                    f = age / life
+                    rad = max(3, round(balance.PULSE_CHARGE_RING_RADIUS * px * (0.3 + 0.85 * f) * (1.0 + 0.25 * (st - 1))))
+                    col = balance.COLOR_PULSE_CHARGE_MAX if st >= 2 else balance.COLOR_PULSE_CHARGE
+                    pygame.draw.circle(target, col, (round(sx), round(sy)), rad, max(1, round(3 * (1.0 - f))))
 
     def _draw_parries(self, target: pygame.Surface, cam, now: float, px: int) -> None:
         life = balance.SABER_PARRY_TIME

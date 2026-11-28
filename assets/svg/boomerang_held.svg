@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Robotic Boomerang held & spinning world sprite, top-down view (doc 12 B2):
+       4 symmetrical swept dark-armored robotic blades around an open center hole, brass gyro ring, glowing amber strips. -->
+  <defs>
+    <linearGradient id="bmhWing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5c6773"/>
+      <stop offset="50%" stop-color="#313840"/>
+      <stop offset="100%" stop-color="#181c22"/>
+    </linearGradient>
+    <linearGradient id="bmhBrass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f4d884"/>
+      <stop offset="50%" stop-color="#c4943a"/>
+      <stop offset="100%" stop-color="#704e18"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 4 symmetrical curved robotic wings around (48, 48) -->
+  <!-- East wing -->
+  <path d="M62 39 Q78 24 91 34 Q93 43 82 49 Q71 54 62 52 Z"
+        fill="url(#bmhWing)" stroke="#0f1216" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M65 44 Q77 36 86 38" fill="none" stroke="#ffba30" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M67 43 Q77 37 84 38.5" fill="none" stroke="#fff8de" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- South wing -->
+  <path d="M57 62 Q72 78 62 91 Q53 93 47 82 Q42 71 44 62 Z"
+        fill="url(#bmhWing)" stroke="#0f1216" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M52 65 Q60 77 58 86" fill="none" stroke="#ffba30" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M53 67 Q59 77 57.5 84" fill="none" stroke="#fff8de" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- West wing -->
+  <path d="M34 57 Q18 72 5 62 Q3 53 14 47 Q25 42 34 44 Z"
+        fill="url(#bmhWing)" stroke="#0f1216" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M31 52 Q19 60 10 58" fill="none" stroke="#ffba30" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M29 53 Q19 59 12 57.5" fill="none" stroke="#fff8de" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- North wing -->
+  <path d="M39 34 Q24 18 34 5 Q43 3 49 14 Q54 25 52 34 Z"
+        fill="url(#bmhWing)" stroke="#0f1216" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M44 31 Q36 19 38 10" fill="none" stroke="#ffba30" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M43 29 Q37 19 38.5 12" fill="none" stroke="#fff8de" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Armored Gyro Hub with genuine open transparent hole (evenodd) -->
+  <path fill-rule="evenodd"
+        d="M48 25 A23 23 0 1 0 48 71 A23 23 0 1 0 48 25 Z M48 36 A12 12 0 1 1 48 60 A12 12 0 1 1 48 36 Z"
+        fill="url(#bmhWing)" stroke="#0f1216" stroke-width="2.6"/>
+  <circle cx="48" cy="48" r="14" fill="none" stroke="url(#bmhBrass)" stroke-width="3.2"/>
+  <circle cx="48" cy="48" r="11.5" fill="none" stroke="#0f1216" stroke-width="1.8"/>
+
+  <!-- 4 glowing amber hub pips -->
+  <circle cx="48" cy="30" r="2.6" fill="#ffbe32"/>
+  <circle cx="66" cy="48" r="2.6" fill="#ffbe32"/>
+  <circle cx="48" cy="66" r="2.6" fill="#ffbe32"/>
+  <circle cx="30" cy="48" r="2.6" fill="#ffbe32"/>
+</svg>

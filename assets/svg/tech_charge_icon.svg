@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- Tech Charge icon, side/angled tactical view (doc 12 B2): dark armored block with reinforced tape bands,
+       recessed green circuit board with gold traces & microchip, red & blue braided wires to a brass blasting cap,
+       and a prominent glowing amber blinking indicator light. All gradients use percentages for nanosvg. -->
+  <defs>
+    <linearGradient id="tcBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4e565e"/>
+      <stop offset="35%" stop-color="#30363c"/>
+      <stop offset="100%" stop-color="#191d22"/>
+    </linearGradient>
+    <linearGradient id="tcTop" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#606a74"/>
+      <stop offset="50%" stop-color="#444c54"/>
+      <stop offset="100%" stop-color="#2c3238"/>
+    </linearGradient>
+    <linearGradient id="tcTape" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c6bba4"/>
+      <stop offset="50%" stop-color="#9e927c"/>
+      <stop offset="100%" stop-color="#6e6452"/>
+    </linearGradient>
+    <linearGradient id="tcPcb" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2e7c44"/>
+      <stop offset="55%" stop-color="#1e5c30"/>
+      <stop offset="100%" stop-color="#123b1e"/>
+    </linearGradient>
+    <linearGradient id="tcBrass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f2d682"/>
+      <stop offset="50%" stop-color="#c4943a"/>
+      <stop offset="100%" stop-color="#765218"/>
+    </linearGradient>
+    <radialGradient id="tcAmber" cx="38%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fff8d6"/>
+      <stop offset="42%" stop-color="#ffc238"/>
+      <stop offset="80%" stop-color="#e07a10"/>
+      <stop offset="100%" stop-color="#8c3c06"/>
+    </radialGradient>
+    <radialGradient id="tcHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffc440" stop-opacity="0.72"/>
+      <stop offset="60%" stop-color="#e88218" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#e88218" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Stubby side antenna & wireless transceiver module -->
+  <rect x="200" y="14" width="8" height="28" rx="3" fill="#2c3238" stroke="#111418" stroke-width="2.5"/>
+  <circle cx="204" cy="14" r="5" fill="url(#tcBrass)" stroke="#111418" stroke-width="2"/>
+  <rect x="194" y="34" width="20" height="16" rx="4" fill="#3a424a" stroke="#111418" stroke-width="2.5"/>
+
+  <!-- Top bevel lid giving strong 3D tactical brick silhouette -->
+  <path d="M26 30 L48 16 L196 16 L216 30 Z" fill="url(#tcTop)" stroke="#111418" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Top mounting latches & brass blasting cap housing -->
+  <rect x="148" y="18" width="32" height="12" rx="3" fill="url(#tcBrass)" stroke="#111418" stroke-width="2.5"/>
+  <line x1="156" y1="18" x2="156" y2="30" stroke="#5e4010" stroke-width="2"/>
+  <line x1="164" y1="18" x2="164" y2="30" stroke="#5e4010" stroke-width="2"/>
+  <line x1="172" y1="18" x2="172" y2="30" stroke="#5e4010" stroke-width="2"/>
+
+  <!-- Main rugged explosive brick housing -->
+  <rect x="22" y="28" width="196" height="78" rx="10" fill="url(#tcBody)" stroke="#111418" stroke-width="3.5"/>
+  <!-- Armored corner bumpers -->
+  <path d="M22 44 L22 36 Q22 28 30 28 L42 28 L34 44 Z" fill="#22262c" stroke="#111418" stroke-width="2"/>
+  <path d="M218 44 L218 36 Q218 28 210 28 L198 28 L206 44 Z" fill="#22262c" stroke="#111418" stroke-width="2"/>
+  <path d="M22 90 L22 98 Q22 106 30 106 L42 106 L34 90 Z" fill="#22262c" stroke="#111418" stroke-width="2"/>
+  <path d="M218 90 L218 98 Q218 106 210 106 L198 106 L206 90 Z" fill="#22262c" stroke="#111418" stroke-width="2"/>
+  <!-- Metallic bevel highlights & grip grooves -->
+  <line x1="34" y1="33" x2="206" y2="33" stroke="#6d7884" stroke-width="2" opacity="0.7"/>
+  <line x1="28" y1="54" x2="40" y2="54" stroke="#161a1e" stroke-width="3" stroke-linecap="round"/>
+  <line x1="28" y1="64" x2="40" y2="64" stroke="#161a1e" stroke-width="3" stroke-linecap="round"/>
+  <line x1="28" y1="74" x2="40" y2="74" stroke="#161a1e" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Reinforced industrial tape bands wrapping the brick (left & right) -->
+  <path d="M46 25 L66 25 L62 109 L42 109 Z" fill="url(#tcTape)" stroke="#1a1814" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="52" y1="27" x2="48" y2="107" stroke="#dfd4be" stroke-width="2" opacity="0.55"/>
+  <line x1="60" y1="27" x2="56" y2="107" stroke="#5c5242" stroke-width="1.5" opacity="0.6"/>
+
+  <path d="M174 25 L194 25 L190 109 L170 109 Z" fill="url(#tcTape)" stroke="#1a1814" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="180" y1="27" x2="176" y2="107" stroke="#dfd4be" stroke-width="2" opacity="0.55"/>
+  <line x1="188" y1="27" x2="184" y2="107" stroke="#5c5242" stroke-width="1.5" opacity="0.6"/>
+
+  <!-- Recessed green PCB circuit board bay -->
+  <rect x="69" y="38" width="96" height="58" rx="5" fill="#101518" stroke="#0c0f12" stroke-width="2"/>
+  <rect x="73" y="42" width="88" height="50" rx="3" fill="url(#tcPcb)" stroke="#122818" stroke-width="2"/>
+
+  <!-- Gold PCB copper circuit traces & solder pads -->
+  <path d="M80 54 L96 54 L104 62 L114 62" fill="none" stroke="#d9b44a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M80 82 L94 82 L102 74 L114 74" fill="none" stroke="#d9b44a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M128 58 L142 58 L148 52 L155 52" fill="none" stroke="#d9b44a" stroke-width="2" stroke-linecap="round"/>
+  <path d="M128 76 L144 76 L152 84" fill="none" stroke="#d9b44a" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="80" cy="54" r="2.6" fill="#f0d478"/>
+  <circle cx="80" cy="82" r="2.6" fill="#f0d478"/>
+  <circle cx="155" cy="52" r="2.6" fill="#f0d478"/>
+  <circle cx="152" cy="84" r="2.6" fill="#f0d478"/>
+
+  <!-- Central dark silicon microchip with silver pins -->
+  <rect x="104" y="55" width="24" height="24" rx="2.5" fill="#1b2024" stroke="#0b0e10" stroke-width="2"/>
+  <rect x="109" y="60" width="14" height="14" rx="1.5" fill="#2b333a"/>
+  <circle cx="112" cy="63" r="1.5" fill="#d9b44a"/>
+  <!-- Pins top/bottom -->
+  <line x1="108" y1="51" x2="108" y2="55" stroke="#c8d0d8" stroke-width="2"/>
+  <line x1="116" y1="51" x2="116" y2="55" stroke="#c8d0d8" stroke-width="2"/>
+  <line x1="124" y1="51" x2="124" y2="55" stroke="#c8d0d8" stroke-width="2"/>
+  <line x1="108" y1="79" x2="108" y2="83" stroke="#c8d0d8" stroke-width="2"/>
+  <line x1="116" y1="79" x2="116" y2="83" stroke="#c8d0d8" stroke-width="2"/>
+  <line x1="124" y1="79" x2="124" y2="83" stroke="#c8d0d8" stroke-width="2"/>
+
+  <!-- Small amber charge status bars on left of PCB -->
+  <rect x="78" y="62" width="12" height="4" rx="1.5" fill="#ffbe38"/>
+  <rect x="78" y="69" width="12" height="4" rx="1.5" fill="#ff9820"/>
+
+  <!-- Red & blue insulated detonator wires looping cleanly from PCB to brass cap -->
+  <path d="M134 48 Q144 26 158 24" fill="none" stroke="#140808" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M134 48 Q144 26 158 24" fill="none" stroke="#e03630" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M138 46 Q146 28 158 24" fill="none" stroke="#ff8278" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+
+  <path d="M144 86 Q166 96 172 60 Q176 34 168 25" fill="none" stroke="#081020" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M144 86 Q166 96 172 60 Q176 34 168 25" fill="none" stroke="#2c7ce8" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M146 84 Q165 93 171 60" fill="none" stroke="#80baff" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+
+  <!-- Prominent glowing amber LED beacon with brass bezel -->
+  <circle cx="148" cy="67" r="20" fill="url(#tcHalo)"/>
+  <circle cx="148" cy="67" r="11.5" fill="url(#tcBrass)" stroke="#141414" stroke-width="2.5"/>
+  <circle cx="148" cy="67" r="8.2" fill="url(#tcAmber)" stroke="#5c2804" stroke-width="1.5"/>
+  <circle cx="145" cy="64" r="2.6" fill="#fffce8"/>
+
+  <!-- Corner bolts -->
+  <circle cx="31" cy="36" r="2.4" fill="#828d98" stroke="#111418" stroke-width="1.2"/>
+  <circle cx="209" cy="36" r="2.4" fill="#828d98" stroke="#111418" stroke-width="1.2"/>
+  <circle cx="31" cy="98" r="2.4" fill="#828d98" stroke="#111418" stroke-width="1.2"/>
+  <circle cx="209" cy="98" r="2.4" fill="#828d98" stroke="#111418" stroke-width="1.2"/>
+</svg>

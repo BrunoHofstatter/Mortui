@@ -143,7 +143,8 @@ class Hud:
                    "COLOR_HEART_FULL", "COLOR_HEART_HI", "COLOR_HEART_EMPTY", "COLOR_HEART_CRACK",
                    "COLOR_SHIELD_FULL", "COLOR_SHIELD_HI", "COLOR_SHIELD_EMPTY", "COLOR_OUTLINE",
                    "WEAPONS", "SVG_SCALE", "HUD_PERK_SIZE", "HUD_PERK_DASH", "COLOR_HUD_PERK_EMPTY",
-                   "HUD_PERK_EMPTY_ALPHA", "PERK_ORDER")
+                   "HUD_PERK_EMPTY_ALPHA", "HUD_PERK_RING_WIDTH", "HUD_PERK_DIM_ALPHA",
+                   "COLOR_HUD_PERK_RING_BG", "COLOR_HUD_PERK_SHIELD_RING", "PERK_ORDER")
 
     def __init__(self, app):
         self.app = app
@@ -222,7 +223,7 @@ class Hud:
         self._bottom_right(target, world, p)
         if not menu_open and not p.dead:
             _window, mouse = self.app.screen.mouse()
-            self._crosshair(target, mouse, wb.ring_progress(world, p))
+            self._crosshair(target, mouse, wb.ring_progress(world, p), wb.pulse_charge_info(world, p), world.time)
 
     # ---- top-left: round Roman numeral + coins + merged gains ------------------------------------
     def _top_left(self, target: pygame.Surface, world) -> None:
@@ -356,12 +357,67 @@ class Hud:
         ps, pg = balance.HUD_PERK_SIZE, balance.HUD_PERK_GAP
         py = top - balance.HUD_ROW_GAP - ps
         owned = perks.owned(p)
+        now = world.time
+        ring_draws: list[tuple[int, int, float | None, float, tuple]] = []
         for i in range(max(perks.slots(p), len(owned))):
-            icon = self._perk_icons.get(owned[i]) if i < len(owned) else self._perk_empty
-            if icon is not None:
-                blits.append((icon, (m + i * (ps + pg), py)))
+            px_x = m + i * (ps + pg)
+            if i < len(owned):
+                pkey = owned[i]
+                icon = self._perk_icons.get(pkey)
+                if icon is None:
+                    continue
+                if pkey == "energy_shield":
+                    prog = perks.shield_recharge_progress(p, now)
+                    if prog is not None:
+                        if blits:
+                            target.fblits(blits)
+                            blits.clear()
+                        icon.set_alpha(balance.HUD_PERK_DIM_ALPHA)
+                        target.blit(icon, (px_x, py))
+                        icon.set_alpha(255)
+                        ring_draws.append((px_x, py, prog, 0.0, balance.COLOR_HUD_PERK_SHIELD_RING))
+                    else:
+                        blits.append((icon, (px_x, py)))
+                        age = now - p.shield_recharged_at
+                        if 0.0 <= age < balance.PLAYER_SHIELD_RING_TIME:
+                            ring_draws.append((px_x, py, None, 1.0 - age / balance.PLAYER_SHIELD_RING_TIME,
+                                               balance.COLOR_HUD_PERK_SHIELD_RING))
+                elif pkey == "bob_the_builder":
+                    prog = perks.bob_cooldown_progress(p, now)
+                    if prog is not None:
+                        if blits:
+                            target.fblits(blits)
+                            blits.clear()
+                        icon.set_alpha(balance.HUD_PERK_DIM_ALPHA)
+                        target.blit(icon, (px_x, py))
+                        icon.set_alpha(255)
+                        ring_draws.append((px_x, py, prog, 0.0, balance.COLOR_HUD_PERK_BOB_RING))
+                    else:
+                        blits.append((icon, (px_x, py)))
+                        age = now - p.bob_recharged_at
+                        if 0.0 <= age < balance.BOB_READY_RING_TIME:
+                            ring_draws.append((px_x, py, None, 1.0 - age / balance.BOB_READY_RING_TIME,
+                                               balance.COLOR_HUD_PERK_BOB_RING))
+                else:
+                    blits.append((icon, (px_x, py)))
+            elif self._perk_empty is not None:
+                blits.append((self._perk_empty, (px_x, py)))
         if blits:
             target.fblits(blits)
+        rw = balance.HUD_PERK_RING_WIDTH
+        for rx, ry, prog, flash, rcol in ring_draws:
+            cx, cy = rx + ps // 2, ry + ps // 2
+            rad = ps // 2 + 2
+            rect = pygame.Rect(cx - rad, cy - rad, rad * 2, rad * 2)
+            if prog is not None:
+                pygame.draw.circle(target, balance.COLOR_HUD_PERK_RING_BG, (cx, cy), rad, rw)
+                if prog > 0.0:
+                    end = math.pi / 2
+                    start = end - 2 * math.pi * prog
+                    pygame.draw.arc(target, rcol, rect, start, end, rw)
+            elif flash > 0.0:
+                col = tuple(min(255, round(c + (255 - c) * 0.45 * flash)) for c in rcol)
+                pygame.draw.circle(target, col, (cx, cy), rad + round(3 * (1.0 - flash)), max(1, round(rw * flash)))
 
     # ---- bottom-right: weapon boxes + holstered reload bar + ammo text ---------------------------
     def _bottom_right(self, target: pygame.Surface, world, p) -> None:
@@ -397,7 +453,16 @@ class Hud:
             if w is not None:
                 icon = self._weapon_icons.get(w.key)
                 if icon is not None:
-                    target.blit(icon, icon.get_rect(center=(rect.centerx + 3, rect.centery + 2)))
+                    dim = False
+                    if isinstance(w, wb.Gun) and w.key == "boomerang":
+                        from mortui.weapons import boomerang as bm_mod
+                        dim = bm_mod.active_for(world, w) is not None
+                    if dim:
+                        icon.set_alpha(balance.BOOMERANG_HUD_DIM_ALPHA)
+                        target.blit(icon, icon.get_rect(center=(rect.centerx + 3, rect.centery + 2)))
+                        icon.set_alpha(255)
+                    else:
+                        target.blit(icon, icon.get_rect(center=(rect.centerx + 3, rect.centery + 2)))
             kcolor = balance.COLOR_HUD_BOX_ACTIVE if held else balance.COLOR_MENU_MUTED
             ksurf = assets.text("ui", balance.HUD_SLOT_KEY_FONT_SIZE, key_lbl, kcolor)
             target.blit(ksurf, (rect.left + 4, rect.top + 2))
@@ -414,13 +479,37 @@ class Hud:
                     pygame.draw.rect(target, bar_color, (bar_rect.left, bar_rect.top, fill_w, bar_h))
 
         # Ammo next to the weapon boxes (doc 12 C1, C5): plain text "6 / 48" (no red warnings), the Laser's heat
-        # bar, the Saber's battery in kJ.
+        # bar, Tech Charge count + blinking amber dots per placed charge, Boomerang no number, Saber battery in kJ.
         w = lo.held_weapon()
         right, mid_y = x0 - 14, y0 + bh // 2
         if isinstance(w, wb.Gun) and w.heat is not None:
             self._heat_bar(target, world, w, right, mid_y)
         elif isinstance(w, wb.Gun):
-            self._ammo_text(target, f"{w.mag} / {w.reserve}", balance.COLOR_AMMO_TEXT, right, mid_y)
+            mode = wb.wstats(w).get("ammo", "mag")
+            if mode == "charges":
+                from mortui.weapons import tech_charge as c4_mod
+                placed = c4_mod.active_for(world, w)
+                self._ammo_text(target, str(w.reserve), balance.COLOR_AMMO_TEXT, right, mid_y)
+                if placed:
+                    # Small blinking amber dot per placed charge (left of the count, doc 12 C5)
+                    num_w = assets.text("ui", balance.FONT_SIZE_AMMO, str(w.reserve), balance.COLOR_AMMO_TEXT).get_width()
+                    dot_r = balance.HUD_C4_DOT_PX
+                    dot_gap = balance.HUD_C4_DOT_GAP
+                    base_x = right - num_w - 14
+                    for idx, ch in enumerate(placed):
+                        dx = base_x - idx * dot_gap
+                        fast = ch.double_blast and ch.blasts_left == 1
+                        period = balance.C4_BLINK_FAST_PERIOD if fast else balance.C4_BLINK_PERIOD
+                        lit = ch.state == "landed" and ((now % period) / period) < 0.55
+                        pygame.draw.circle(target, balance.COLOR_OUTLINE, (dx, mid_y), dot_r + 2)
+                        col = balance.COLOR_C4_AMBER if lit else (120, 82, 24)
+                        pygame.draw.circle(target, col, (dx, mid_y), dot_r)
+                        if lit:
+                            pygame.draw.circle(target, balance.COLOR_C4_AMBER_CORE, (dx - 1, mid_y - 1), max(1, dot_r // 2))
+            elif mode == "none":
+                pass                                      # Boomerang: no ammo number (doc 12 C5)
+            else:
+                self._ammo_text(target, f"{w.mag} / {w.reserve}", balance.COLOR_AMMO_TEXT, right, mid_y)
         elif isinstance(w, wb.MeleeWeapon) and w.battery is not None:
             text = texts.HUD_BATTERY_EMPTY if w.hilt() else texts.HUD_BATTERY.format(kj=w.battery)
             color = balance.COLOR_SABER_LOW if w.battery <= balance.SABER_LOW_KJ else balance.COLOR_AMMO_TEXT
@@ -476,8 +565,8 @@ class Hud:
             surf = self.app.assets.text("ui", balance.FONT_SIZE_OVERHEAT, texts.HUD_OVERHEAT, color)
             target.blit(surf, surf.get_rect(midbottom=(x + width // 2, y - 3)))
 
-    # ---- crosshair (doc 12 C2) -------------------------------------------------------------------
-    def _crosshair(self, target, pos, progress: float | None) -> None:
+    # ---- crosshair (doc 12 C2 + Pulse Cannon U2/U3 2-stage charge ring) --------------------------
+    def _crosshair(self, target, pos, progress: float | None, charge=None, now: float = 0.0) -> None:
         x, y = round(pos[0]), round(pos[1])
         r = balance.CROSSHAIR_RING_PX
         width = balance.CROSSHAIR_RING_WIDTH
@@ -491,4 +580,37 @@ class Hud:
                 end = math.pi / 2
                 start = end - 2 * math.pi * progress
                 pygame.draw.arc(target, color, rect, start, end, width)
+        # Pulse Cannon U2/U3 charge gauge around the crosshair: 2 clear half-ring stages (0 -> Stage 1 -> Stage 2)
+        if charge is not None and progress is None:
+            held, stage, _frac = charge
+            t1, t2 = balance.PULSE_CHARGE_STAGES[0][0], balance.PULSE_CHARGE_STAGES[1][0]
+            s1 = min(1.0, held / t1) if t1 > 0 else 1.0
+            s2 = min(1.0, max(0.0, (held - t1) / max(1e-6, t2 - t1)))
+            cr = r + 5
+            crect = pygame.Rect(x - cr, y - cr, 2 * cr, 2 * cr)
+            cw = balance.PULSE_CROSSHAIR_WIDTH
+            gap = math.radians(balance.PULSE_CROSSHAIR_GAP_DEG)
+            # Two semicircular segments: right half (Stage 1: top -> bottom clockwise) & left half (Stage 2: bottom -> top)
+            pulse_hi = stage >= 2 and int(now * 14.0) % 2 == 0
+            # Background tracks
+            a1_top, a1_bot = math.pi / 2 - gap / 2, -math.pi / 2 + gap / 2
+            a2_bot, a2_top = -math.pi / 2 - gap / 2, -3 * math.pi / 2 + gap / 2
+            pygame.draw.arc(target, balance.COLOR_CROSSHAIR_RING_BG, crect, a1_bot, a1_top, cw)
+            pygame.draw.arc(target, balance.COLOR_CROSSHAIR_RING_BG, crect, a2_top, a2_bot, cw)
+            if s1 > 0:
+                span1 = a1_top - a1_bot
+                c1 = balance.COLOR_PULSE_CHARGE_MAX if (stage >= 1 and (stage < 2 or pulse_hi)) else balance.COLOR_PULSE_CHARGE
+                pygame.draw.arc(target, c1, crect, a1_top - span1 * s1, a1_top, cw)
+            if s2 > 0:
+                span2 = a2_bot - a2_top
+                c2 = balance.COLOR_PULSE_CHARGE_MAX if pulse_hi else balance.COLOR_PULSE_CHARGE
+                pygame.draw.arc(target, c2, crect, a2_bot - span2 * s2, a2_bot, cw)
+            # Two crisp stage pips directly under the crosshair so stage 0 / 1 / 2 is readable at a glance
+            py_pip = y + cr + 5
+            for idx, dx_pip in enumerate((-4, 4), 1):
+                lit = stage >= idx
+                pcol = balance.COLOR_PULSE_CHARGE_MAX if (lit and (idx == 2 or stage >= 2)) else (
+                    balance.COLOR_PULSE_CHARGE if lit else balance.COLOR_CROSSHAIR_RING_BG)
+                pygame.draw.circle(target, balance.COLOR_OUTLINE, (x + dx_pip, py_pip), 3)
+                pygame.draw.circle(target, pcol, (x + dx_pip, py_pip), 2)
         pygame.draw.circle(target, color, (x, y), balance.CROSSHAIR_DOT_PX)

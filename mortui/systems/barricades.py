@@ -508,6 +508,15 @@ def refuse(world, key: str) -> None:
     interact.refuse(world, key)
 
 
+def stop_repair(world, why: str = "stopped") -> bool:
+    """Cancel an active repair (e.g. Heaven's TP teleporting out of range)."""
+    r = world.repair
+    if r.bid is None:
+        return False
+    _stop(world, r, why)
+    return True
+
+
 def _stop(world, r: RepairState, why: str) -> None:
     b = world.barricades.get(r.bid)
     if b is not None:

@@ -23,7 +23,7 @@ from mortui.world.world import World
 
 DT = 1 / 60
 QUICK_FIRE, SPEED, MORE_HP, GOLDEN, SLOW, PERK_SLOT, FAST_HANDS, BARRICADMAN = 30, 38, 58, 45, 117, 49, 65, 31
-SACRIFICE = 66
+BOB = 116
 
 
 @pytest.fixture(scope="module")
@@ -152,7 +152,7 @@ def test_holding_e_from_opening_never_buys(map_data):
     assert w.panel.open and not perks.has(w.player, "quick_fire")
 
 
-def test_refusals_power_coins_and_coming_soon(map_data):
+def test_refusals_power_coins_and_coming_soon(map_data, monkeypatch):
     w = make_world(map_data, coins=100, power=False)
     stand_at(w, QUICK_FIRE)
     press(w)
@@ -161,9 +161,11 @@ def test_refusals_power_coins_and_coming_soon(map_data):
     press(w)
     press(w)
     assert "no_coins" in refusals(w) and not perks.has(w.player, "quick_fire") and w.wallet.coins == 100
-    stand_at(w, SACRIFICE)
+    # All 13/13 perks are built as of slice 36; monkeypatch BUILT to keep the Coming Soon fallback covered.
+    monkeypatch.setattr(perks, "BUILT", tuple(k for k in perks.BUILT if k != "bob_the_builder"))
+    stand_at(w, BOB)
     press(w)
-    assert w.panel.open and perks.station_state(w, w.player, SACRIFICE) == "soon"
+    assert w.panel.open and perks.station_state(w, w.player, BOB) == "soon"
     press(w)
     assert "perk_soon" in refusals(w)
 

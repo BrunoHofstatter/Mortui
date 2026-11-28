@@ -34,13 +34,16 @@ _DIAGONALS = ((1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
 class Grid:
-    """Walkable tiles and their side-neighbor arrays."""
+    """Walkable tiles and their side-neighbor arrays. When `weighted` is True (ground & flying creature fields),
+    BOB_WALL tiles stay walkable in the field with `extra_cost[i] = balance.BOB_WALL_PATH_COST` (Dial's queue)."""
 
-    def __init__(self, width: int, height: int, walkable, kinds=None):
-        self.kinds = kinds                           # map tile kinds that are walkable (None: CREATURE_WALKABLE)
+    def __init__(self, width: int, height: int, walkable, kinds=None, weighted: bool = False):
+        self.kinds = kinds                           # map tile kinds that are walkable (None: FLOW_GROUND_KINDS)
+        self.weighted = weighted
         self.width = width
         self.height = height
-        self.walkable = bytearray(walkable)          # 1 = ground creatures may stand here
+        self.walkable = bytearray(walkable)          # 1 = field may step through this tile
+        self.extra_cost: dict[int, int] = {}         # tile index -> extra step cost (BOB_WALL tiles only)
         self.nbrs: list[tuple[int, ...]] = [()] * (width * height)
         self.revision = 0
         for i in range(width * height):
@@ -48,19 +51,34 @@ class Grid:
                 self.nbrs[i] = self._neighbors(i)
 
     @classmethod
-    def from_rows(cls, rows: list[str], blocked: str = "#") -> "Grid":
+    def from_rows(cls, rows: list[str], blocked: str = "#", weighted: bool = False) -> "Grid":
         """Tests: a grid from text rows (`blocked` characters are walls, anything else is walkable)."""
         w, h = len(rows[0]), len(rows)
-        return cls(w, h, [0 if ch in blocked else 1 for row in rows for ch in row])
+        return cls(w, h, [0 if ch in blocked else 1 for row in rows for ch in row], weighted=weighted)
 
     @classmethod
-    def from_map(cls, state, kinds=None) -> "Grid":
-        from mortui.world.mapstate import CREATURE_WALKABLE
-        ok = CREATURE_WALKABLE if kinds is None else kinds
+    def from_map(cls, state, kinds=None, weighted: bool = False) -> "Grid":
+        import balance
+        from mortui.world.mapstate import BOB_WALL, FLOW_GROUND_KINDS
+        ok = FLOW_GROUND_KINDS if kinds is None else kinds
         walk = bytes(1 if k in ok else 0 for k in state.kinds)
-        grid = cls(state.width, state.height, walk, kinds)
+        grid = cls(state.width, state.height, walk, kinds, weighted=weighted)
+        if weighted:
+            cost = int(balance.BOB_WALL_PATH_COST)
+            if cost > 0:
+                for i, k in enumerate(state.kinds):
+                    if k == BOB_WALL:
+                        grid.extra_cost[i] = cost
         grid.revision = state.revision
         return grid
+
+    def set_extra_cost(self, costs: dict[int, int]) -> None:
+        """Set extra step cost on specific tiles (0 removes it). Used by tests and weighted sync."""
+        for i, c in costs.items():
+            if c > 0:
+                self.extra_cost[i] = int(c)
+            else:
+                self.extra_cost.pop(i, None)
 
     def _neighbors(self, i: int) -> tuple[int, ...]:
         w, h = self.width, self.height
@@ -78,11 +96,14 @@ class Grid:
         return tuple(out)
 
     def set_walkable(self, changed: dict[int, bool]) -> None:
-        """Change some tiles; only they and their side neighbors get new neighbor arrays."""
+        """Change some tiles; only tiles whose walkability flipped and their side neighbors rebuild nbrs."""
         w = self.width
         touched = set()
         for i, ok in changed.items():
-            self.walkable[i] = 1 if ok else 0
+            v = 1 if ok else 0
+            if self.walkable[i] == v:
+                continue
+            self.walkable[i] = v
             x = i % w
             touched.add(i)
             if x + 1 < w:
@@ -90,27 +111,38 @@ class Grid:
             if x > 0:
                 touched.add(i - 1)
             touched.update((i + w, i - w))
+        if not touched:
+            return
         n = len(self.walkable)
         for j in touched:
             if 0 <= j < n:
                 self.nbrs[j] = self._neighbors(j) if self.walkable[j] else ()
 
     def sync(self, state) -> bool:
-        """Catch up with the map state (doors opened / closed since). Returns True if anything changed."""
+        """Catch up with the map state (doors opened / closed, Bob walls placed / broken). Returns True if changed."""
         if state.revision == self.revision:
             return False
-        from mortui.world.mapstate import CREATURE_WALKABLE
-        ok = CREATURE_WALKABLE if self.kinds is None else self.kinds
+        import balance
+        from mortui.world.mapstate import BOB_WALL, FLOW_GROUND_KINDS
+        ok = FLOW_GROUND_KINDS if self.kinds is None else self.kinds
         pending = [c for c in state.changes if c[0] > self.revision]
         if not pending or pending[0][0] != self.revision + 1:
             # Too far behind the change log: rebuild everything (rare, never during normal play).
-            fresh = Grid.from_map(state, self.kinds)
-            self.walkable, self.nbrs, self.revision = fresh.walkable, fresh.nbrs, state.revision
+            fresh = Grid.from_map(state, self.kinds, weighted=self.weighted)
+            self.walkable, self.nbrs, self.extra_cost, self.revision = (
+                fresh.walkable, fresh.nbrs, fresh.extra_cost, state.revision)
             return True
         changed = {}
+        cost = int(balance.BOB_WALL_PATH_COST) if self.weighted else 0
         for _rev, tiles in pending:
             for i in tiles:
-                changed[i] = state.kinds[i] in ok
+                k = state.kinds[i]
+                changed[i] = k in ok
+                if self.weighted:
+                    if k == BOB_WALL and cost > 0:
+                        self.extra_cost[i] = cost
+                    else:
+                        self.extra_cost.pop(i, None)
         self.set_walkable(changed)
         self.revision = state.revision
         return True
@@ -140,32 +172,60 @@ class Grid:
 class Field:
     """A finished field: walking distance per tile (UNREACHED = -1), tagged with its root and revision."""
 
-    def __init__(self, root: int, revision: int, dist: array, serial: int):
+    def __init__(self, root: int, revision: int, dist: array, serial: int, weighted: bool = False):
         self.root = root
         self.revision = revision
         self.dist = dist
         self.serial = serial                  # counts finished builds (caches compare it)
+        self.weighted = weighted              # True when Dial's queue ran with BOB_WALL_PATH_COST
         self.reached = 0
         self.steps = 0                        # calls it took to build (1 = one shot)
         self.build_ms = 0.0                   # wall-clock time spent building (diagnostics only)
 
 
 def bfs(grid: Grid, root: int) -> array:
-    """One-shot BFS (tests and `bench flow`). The same visit order as the budgeted build."""
+    """One-shot BFS (or Dial's bucket queue when `grid.extra_cost` is non-empty). Matches the budgeted build."""
     dist = array("i", [UNREACHED]) * (grid.width * grid.height)
     if root is None or not grid.walkable[root]:
         return dist
-    dist[root] = 0
-    q = deque((root,))
+    extra = grid.extra_cost
     nbrs = grid.nbrs
-    popleft, append = q.popleft, q.append
-    while q:
-        i = popleft()
-        d = dist[i] + 1
+    if not extra:
+        dist[root] = 0
+        q = deque((root,))
+        popleft, append = q.popleft, q.append
+        while q:
+            i = popleft()
+            d = dist[i] + 1
+            for j in nbrs[i]:
+                if dist[j] < 0:
+                    dist[j] = d
+                    append(j)
+        return dist
+    max_w = 1 + max(extra.values())
+    mod = max_w + 1
+    buckets = [deque() for _ in range(mod)]
+    dist[root] = 0
+    buckets[0].append(root)
+    cur_d = 0
+    queued = 1
+    get = extra.get
+    while queued > 0:
+        b = buckets[cur_d % mod]
+        while not b:
+            cur_d += 1
+            b = buckets[cur_d % mod]
+        i = b.popleft()
+        queued -= 1
+        d_i = dist[i]
+        if d_i < cur_d:
+            continue
         for j in nbrs[i]:
-            if dist[j] < 0:
-                dist[j] = d
-                append(j)
+            nd = d_i + 1 + get(j, 0)
+            if dist[j] < 0 or nd < dist[j]:
+                dist[j] = nd
+                buckets[nd % mod].append(j)
+                queued += 1
     return dist
 
 
@@ -224,11 +284,24 @@ class Builder:
         else:
             dist[:] = _filled(n)
         self._spare = None
-        q = deque()
-        if self.grid.walkable[root]:
-            dist[root] = 0
-            q.append(root)
-        self._job = [root, revision, dist, q, 0, 0, 0.0]
+        extra = self.grid.extra_cost
+        if extra:
+            max_w = 1 + max(extra.values())
+            mod = max_w + 1
+            buckets = [deque() for _ in range(mod)]
+            queued = 0
+            if self.grid.walkable[root]:
+                dist[root] = 0
+                buckets[0].append(root)
+                queued = 1
+            # [root, revision, dist, buckets, visited, steps, ms, weighted, mod, cur_d, queued]
+            self._job = [root, revision, dist, buckets, 0, 0, 0.0, True, mod, 0, queued]
+        else:
+            q = deque()
+            if self.grid.walkable[root]:
+                dist[root] = 0
+                q.append(root)
+            self._job = [root, revision, dist, q, 0, 0, 0.0, False, 0, 0, 0]
 
     # ---- working ---------------------------------------------------------------------------------
     def step(self, budget: int) -> int:
@@ -239,33 +312,58 @@ class Builder:
             self.nodes_last, self.ms_last = 0, 0.0
             return 0
         t0 = time.perf_counter()
-        dist, q = job[2], job[3]
+        dist = job[2]
         nbrs = self.grid.nbrs
-        popleft, append = q.popleft, q.append
         n = 0
-        while q and n < budget:
-            i = popleft()
-            d = dist[i] + 1
-            for j in nbrs[i]:
-                if dist[j] < 0:
-                    dist[j] = d
-                    append(j)
-            n += 1
+        if job[7]:
+            buckets, mod, cur_d, queued = job[3], job[8], job[9], job[10]
+            get = self.grid.extra_cost.get
+            while queued > 0 and n < budget:
+                b = buckets[cur_d % mod]
+                while not b:
+                    cur_d += 1
+                    b = buckets[cur_d % mod]
+                i = b.popleft()
+                queued -= 1
+                d_i = dist[i]
+                if d_i < cur_d:
+                    continue
+                for j in nbrs[i]:
+                    nd = d_i + 1 + get(j, 0)
+                    if dist[j] < 0 or nd < dist[j]:
+                        dist[j] = nd
+                        buckets[nd % mod].append(j)
+                        queued += 1
+                n += 1
+            job[9], job[10] = cur_d, queued
+            done = queued == 0
+        else:
+            q = job[3]
+            popleft, append = q.popleft, q.append
+            while q and n < budget:
+                i = popleft()
+                d = dist[i] + 1
+                for j in nbrs[i]:
+                    if dist[j] < 0:
+                        dist[j] = d
+                        append(j)
+                n += 1
+            done = not q
         job[4] += n
         job[5] += 1
         ms = (time.perf_counter() - t0) * 1000.0
         job[6] += ms
         self.nodes_last, self.ms_last = n, ms
-        if not q:
+        if done:
             self._finish()
         return n
 
     def _finish(self) -> None:
-        root, revision, dist, _q, visited, steps, ms = self._job
+        root, revision, dist, _q, visited, steps, ms, weighted, _mod, _cur, _qd = self._job
         self._job = None
         old = self.field
         self.serial += 1
-        f = Field(root, revision, dist, self.serial)
+        f = Field(root, revision, dist, self.serial, weighted=weighted)
         f.reached, f.steps, f.build_ms = visited, steps, ms
         self.field = f
         self.builds += 1
@@ -340,12 +438,16 @@ def next_tile(field: Field | None, grid: Grid, tx: int, ty: int) -> tuple[int, i
             d = dist[ny * w + nx]
             if 0 <= d < best_d:
                 best, best_d = (nx, ny), d
+    extra = grid.extra_cost
     for dx, dy in _DIAGONALS:
         nx, ny = tx + dx, ty + dy
         if not (0 <= nx < w and 0 <= ny < grid.height):
             continue
-        if not (walk[ty * w + nx] and walk[ny * w + tx]):
+        i1, i2 = ty * w + nx, ny * w + tx
+        if not (walk[i1] and walk[i2]):
             continue                                   # would cut a corner
+        if extra and (i1 in extra or i2 in extra):
+            continue                                   # never cut a corner across a solid Bob wall tile
         d = dist[ny * w + nx]
         if 0 <= d < best_d:
             best, best_d = (nx, ny), d
@@ -410,9 +512,10 @@ def clearance(walkable, width: int, height: int, cap: int) -> bytearray:
 
 
 def big_grid(state, min_clearance: int) -> tuple[Grid, bytearray]:
-    """The big-body grid of the map state now (tiles with clearance >= min_clearance) and the clearance map."""
-    from mortui.world.mapstate import DOOR_OPEN, FLOOR
-    walk = walkable_bytes(state.kinds, (FLOOR, DOOR_OPEN))
+    """The big-body grid of the map state now (tiles with clearance >= min_clearance) and the clearance map.
+    BOB_WALL tiles stay walkable here so bosses walk straight up to a Bob wall and smash it in one hit."""
+    from mortui.world.mapstate import BOB_WALL, DOOR_OPEN, FLOOR
+    walk = walkable_bytes(state.kinds, (FLOOR, DOOR_OPEN, BOB_WALL))
     clear = clearance(walk, state.width, state.height, min_clearance + 1)
     valid = bytes(clear).translate(bytes(1 if i >= min_clearance else 0 for i in range(256)))
     grid = Grid(state.width, state.height, valid)

@@ -105,6 +105,8 @@ WEAPON_NAMES = {
     "pulse_cannon": "Pulse Cannon",
     "ray_gun": "Ray Gun",
     "laser": "Laser Pistol",
+    "tech_charge": "Tech Charge",
+    "boomerang": "Robotic Boomerang",
     "knife": "Knife",
     "hammer": "Hammer",
     "saber": "Red Light Saber",
@@ -343,8 +345,16 @@ PERK_BUY = "Buy"
 PERK_REPLACE = "Replace"
 PERK_REPLACE_TITLE = "Your perk slots are full"
 PERK_REPLACE_LINE = "Choose a perk to give up."
+PERK_LOSE_GUN_WARN = "You'll lose your {weapon}."
+PERK_SACRIFICE_TITLE = "Sacrifice of Arms"
+PERK_SACRIFICE_DROP_LINE = "Choose the gun you give up. Its upgrades are lost."
+PERK_SACRIFICE_KEEP_LINE = "Choose the one gun to keep. The other two are lost."
+PERK_SACRIFICE_DROP_BTN = "Give up"
+PERK_SACRIFICE_KEEP_BTN = "Keep"
 SIDE_PANEL_HINT = "E buys · Esc closes"
 SIDE_PANEL_REPLACE_HINT = "1 / 2 / 3 choose · E gives it up · Esc closes"
+SIDE_PANEL_SACRIFICE_DROP_HINT = "1 / 2 / 3 choose · E gives it up · Esc cancels"
+SIDE_PANEL_SACRIFICE_KEEP_HINT = "1 / 2 / 3 choose · E keeps it · Esc cancels"
 GOLDEN_POPUP = "+{n}"                  # Golden Bullets lucky kill: the real bonus (doc 09 §3.5)
 CRIT_POPUP = "CRIT"                    # Sniper U3 headshot pop-up (doc 12 B7: the only word over a hit)
 

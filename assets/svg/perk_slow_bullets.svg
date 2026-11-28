@@ -1,14 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk badge slow_bullets (doc 12 C3): a white symbol on a round badge in the perk's color (#8fb8d4). HUD icon, station
-       plaque and side panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Slow Bullets (#8fb8d4 Frost): brass-rimmed enamel medallion with a crystalline 6-point snowflake. -->
   <defs>
-    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7de8c"/>
+      <stop offset="45%" stop-color="#c9983f"/>
+      <stop offset="100%" stop-color="#6e4a16"/>
+    </linearGradient>
+    <radialGradient id="face" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#c8e6fa"/>
+      <stop offset="48%" stop-color="#8fb8d4"/>
+      <stop offset="100%" stop-color="#3f6685"/>
     </radialGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
   </defs>
-  <circle cx="50" cy="50" r="46" fill="#8fb8d4" stroke="#1b1216" stroke-width="5"/>
-  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
-  <g fill="none" stroke="#1b1216" stroke-width="9" stroke-linecap="round"><path d="M50 18 v64 M22 34 l56 32 M22 66 l56 -32"/></g><g fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"><path d="M50 18 v64 M22 34 l56 32 M22 66 l56 -32"/><path d="M42 22 l8 8 l8 -8 M42 78 l8 -8 l8 8"/></g>
+  <circle cx="60" cy="60" r="57" fill="#181012"/>
+  <circle cx="60" cy="60" r="54" fill="url(#rim)"/>
+  <circle cx="60" cy="60" r="48.5" fill="#1f3447"/>
+  <circle cx="60" cy="60" r="46.5" fill="url(#face)"/>
+  <circle cx="60" cy="60" r="42.5" fill="none" stroke="#eef8ff" stroke-opacity="0.48" stroke-width="1.5"/>
+  <path d="M22 46 A42 42 0 0 1 98 46 Q60 56 22 46 Z" fill="url(#gloss)"/>
+  <g fill="#fff0b8" stroke="#5a3910" stroke-width="1">
+    <circle cx="60" cy="8.5" r="2.2"/><circle cx="60" cy="111.5" r="2.2"/>
+    <circle cx="8.5" cy="60" r="2.2"/><circle cx="111.5" cy="60" r="2.2"/>
+  </g>
+  <!-- Shadow outline of 6-arm snowflake -->
+  <g stroke="#24425c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.65" transform="translate(0,3)">
+    <line x1="60" y1="25" x2="60" y2="95"/>
+    <line x1="30" y1="42.5" x2="90" y2="77.5"/>
+    <line x1="90" y1="42.5" x2="30" y2="77.5"/>
+  </g>
+  <!-- Dark crisp outer stroke -->
+  <g fill="none" stroke="#24425c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="60" y1="24" x2="60" y2="96"/>
+    <line x1="29" y1="42" x2="91" y2="78"/>
+    <line x1="91" y1="42" x2="29" y2="78"/>
+    <path d="M51 32 L60 40 L69 32 M51 88 L60 80 L69 88"/>
+    <path d="M31 53 L42 50 L40 39 M89 67 L78 70 L80 81"/>
+    <path d="M89 53 L78 50 L80 39 M31 67 L42 70 L40 81"/>
+  </g>
+  <!-- Bright frosty white crystalline arms -->
+  <g fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="60" y1="24" x2="60" y2="96"/>
+    <line x1="29" y1="42" x2="91" y2="78"/>
+    <line x1="91" y1="42" x2="29" y2="78"/>
+    <path d="M51 32 L60 40 L69 32 M51 88 L60 80 L69 88"/>
+    <path d="M31 53 L42 50 L40 39 M89 67 L78 70 L80 81"/>
+    <path d="M89 53 L78 50 L80 39 M31 67 L42 70 L40 81"/>
+  </g>
+  <!-- Hexagonal ice core -->
+  <polygon points="60,48 70,54 70,66 60,72 50,66 50,54" fill="#e8f7ff" stroke="#24425c" stroke-width="2.4"/>
+  <circle cx="60" cy="60" r="4" fill="#8fb8d4"/>
 </svg>

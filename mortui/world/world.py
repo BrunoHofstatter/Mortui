@@ -48,14 +48,14 @@ from mortui.core.clock import Clocks
 from mortui.core.events import EventBus
 from mortui.core.rng import Streams
 from mortui.creatures import base as creature_base
-from mortui.systems import (armor, barricades, boss, chest, clue, doors, economy, gamble, interact, machines, perks,
-                            pickups, power, rounds, sidepanel, spawner, status)
+from mortui.systems import (armor, barricades, bob, boss, chest, clue, doors, economy, gamble, interact, machines,
+                            perks, pickups, power, rounds, sidepanel, spawner, status)
 from mortui.systems import player as player_sys
 from mortui.weapons import base as weapons
 from mortui.creatures.hound import assign_pounces
 from mortui.weapons import moving, projectiles, uniques
 from mortui.world import flowfield, lights
-from mortui.world.mapstate import FLYER_WALKABLE, MapState
+from mortui.world.mapstate import FLOW_FLY_KINDS, FLOW_GROUND_KINDS, MapState
 from mortui.world.spatial import SpatialHash
 from mortui.world.visibility import Visibility
 
@@ -83,13 +83,16 @@ class World:
         self.pickups: list = []                 # Max Ammo on the floor (systems/pickups.py)
         self.latched_hounds = {}
         self.ai_on = True                       # `ai off`: creatures stand still
-        self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate))
+        self.flow = flowfield.Builder(flowfield.Grid.from_map(mapstate, FLOW_GROUND_KINDS, weighted=True))
         self.flow.before_start = lambda: self.flow.grid.sync(self.map)
-        self.flow_fly = flowfield.Builder(flowfield.Grid.from_map(mapstate, FLYER_WALKABLE))
+        self.flow_plain = flowfield.Builder(flowfield.Grid.from_map(mapstate, FLOW_GROUND_KINDS, weighted=False))
+        self.flow_plain.before_start = lambda: self.flow_plain.grid.sync(self.map)
+        self.flow_fly = flowfield.Builder(flowfield.Grid.from_map(mapstate, FLOW_FLY_KINDS, weighted=True))
         self.flow_fly.before_start = lambda: self.flow_fly.grid.sync(self.map)
         self.flyers_alive = 0                   # living creatures that fly (the flying field runs only for them)
         self.flow_big = None                    # the big-body field (flowfield.BigBody) while a boss lives (slice 22)
         self.flow_budget: int | None = None     # tiles left this frame (begin_frame); None = a full budget per step
+        self.bob = bob.BobState()               # Bob the Builder? temporary plank wall (slice 36)
         self.spatial = SpatialHash(balance.SPATIAL_CELL)
         self.max_creature_radius = creature_base.max_radius()     # spatial hash queries pad by this
         # Wall-clock costs of the last frames (the F2 overlay reads and zeroes them; gameplay never does).
@@ -144,6 +147,8 @@ class World:
             return
         self.spatial.rebuild([c for c in self.creatures if not c.dead])
         status.update(self, dt)
+        perks.update(self, p)                    # Energy Shield & Bob cooldown completion (slices 35-36)
+        bob.update(self, dt)                     # Bob wall lifetime & crumble (slice 36)
         uniques.update(self, dt)                 # Rainbow trails: slow creatures, the speed boost (slice 27)
         player_sys.update(self, p, dt)
         for hound in self.latched_hounds.values():
@@ -159,24 +164,30 @@ class World:
         clue.update(self, dt)
         self.request_flow()
         budget = balance.FLOW_NODES_PER_FRAME if self.flow_budget is None else self.flow_budget
-        fly = self.flyers_alive > 0 and self.flow_fly.running()
-        big = self.flow_big.builder if self.flow_big is not None and self.flow_big.builder.running() else None
-        others = int(fly) + int(big is not None)
-        share = budget // (1 + others) if others and self.flow.running() else budget
-        nodes = self.flow.step(share) if share > 0 else 0
-        if fly and budget - nodes > 0:
-            fly_share = (budget - nodes) // 2 if big is not None else budget - nodes
-            fly_nodes = self.flow_fly.step(fly_share)
-            nodes += fly_nodes
-            self.perf["flow_ms"] += self.flow_fly.ms_last if fly_nodes else 0.0
-        if big is not None and budget - nodes > 0:
-            big_nodes = big.step(budget - nodes)
-            nodes += big_nodes
-            self.perf["flow_ms"] += big.ms_last if big_nodes else 0.0
+        active_builders = []
+        if self.flow.running():
+            active_builders.append(self.flow)
+        if self.bob.wall is not None and self.flow_plain.running():
+            active_builders.append(self.flow_plain)
+        if self.flyers_alive > 0 and self.flow_fly.running():
+            active_builders.append(self.flow_fly)
+        if self.flow_big is not None and self.flow_big.builder.running():
+            active_builders.append(self.flow_big.builder)
+        nodes = 0
+        rem = len(active_builders)
+        for bld in active_builders:
+            left = budget - nodes
+            if left <= 0:
+                break
+            share = max(1, left // rem)
+            got = bld.step(share)
+            nodes += got
+            if got:
+                self.perf["flow_ms"] += bld.ms_last
+            rem -= 1
         if self.flow_budget is not None:
             self.flow_budget -= nodes
         self.perf["flow_nodes"] += nodes
-        self.perf["flow_ms"] += self.flow.ms_last if nodes else 0.0
         t0 = time.perf_counter()
         for c in self.creatures:                 # separation from ONE snapshot of positions (hash in sync)
             if not c.dead and c.family != "dummy":
@@ -210,6 +221,10 @@ class World:
         p = self.player
         if p is not None:
             self.flow.request(self.flow.grid.root_for(p.x, p.y), self.map.revision)
+            if self.bob.wall is not None:
+                if not self.flow_plain.running():
+                    self.flow_plain.grid.sync(self.map)
+                self.flow_plain.request(self.flow_plain.grid.root_for(p.x, p.y), self.map.revision)
         self.flyers_alive = sum(1 for c in self.creatures if not c.dead and getattr(c, "flies", False))
         if self.flyers_alive and p is not None:
             if not self.flow_fly.running():

@@ -37,11 +37,13 @@ import balance
 from mortui.mapdata import (EMPTY, OBSTACLE_LOW, OBSTACLE_SOLID, WALL, MapData, MapObject, is_floor,
                             is_room_floor)
 
-OUTSIDE, WALL_KIND, FLOOR, TALL, LOW, DOOR_CLOSED, DOOR_OPEN, PLANK, CLOSET = range(9)
-KIND_NAMES = ("outside", "wall", "floor", "tall", "low", "door_closed", "door_open", "plank", "closet")
+OUTSIDE, WALL_KIND, FLOOR, TALL, LOW, DOOR_CLOSED, DOOR_OPEN, PLANK, CLOSET, BOB_WALL = range(10)
+KIND_NAMES = ("outside", "wall", "floor", "tall", "low", "door_closed", "door_open", "plank", "closet", "bob_wall")
 
-CREATURE_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET)   # ground creatures (flow field + physics)
-FLYER_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET, LOW)  # Bats fly over `+` (doc 03 §5 flying field), never # / O
+CREATURE_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET)   # ground creatures (physics; BOB_WALL blocks physically)
+FLYER_WALKABLE = (FLOOR, DOOR_OPEN, CLOSET, LOW)  # Bats fly over `+` (doc 03 §5 flying field), never # / O / BOB_WALL
+FLOW_GROUND_KINDS = CREATURE_WALKABLE + (BOB_WALL,)   # ground flow field routes through BOB_WALL at extra cost
+FLOW_FLY_KINDS = FLYER_WALKABLE + (BOB_WALL,)         # flying flow field routes through BOB_WALL at extra cost
 
 _LETTER_KIND = {EMPTY: OUTSIDE, WALL: WALL_KIND, OBSTACLE_SOLID: TALL, OBSTACLE_LOW: LOW}
 _NO_ROOMS: tuple[str, ...] = ()
@@ -64,6 +66,7 @@ class MapState:
         self.owner: dict[int, int] = {}              # plank / closet tile index -> barricade id
         self.parts: dict[int, tuple[list, list, list]] = {}    # barricade id -> (planks, closet, front) tiles
         self.plank_revision = 0
+        self.bob_prev: dict[int, int] = {}           # Bob wall tile index -> original tile kind (FLOOR / DOOR_OPEN)
         self._exit_blockers: dict[int, object] = {}
         self._build()
         # Prop groups (slice 11): every obstacle group with its prop tags. Static (obstacles never change).
@@ -180,9 +183,9 @@ class MapState:
         return self.kind(x, y) not in (FLOOR, DOOR_OPEN, LOW)
 
     def blocks_melee(self, x: int, y: int) -> bool:
-        """Melee swings stop at walls, closed doors and tall obstacles, but reach over `+` and through the
-        plank row into the closet (doc 01 §6: melee reaches into barricades)."""
-        return self.kind(x, y) in (OUTSIDE, WALL_KIND, TALL, DOOR_CLOSED)
+        """Melee swings stop at walls, closed doors, tall obstacles and Bob walls, but reach over `+` and through
+        the barricade plank row into the closet (doc 01 §6: melee reaches into barricades)."""
+        return self.kind(x, y) in (OUTSIDE, WALL_KIND, TALL, DOOR_CLOSED, BOB_WALL)
 
     def planks_at(self, x: int, y: int) -> int | None:
         """Planks left on a plank tile (None if it isn't one)."""
@@ -238,12 +241,51 @@ class MapState:
         changed = []
         for tx, ty in obj.tiles():
             if self.in_bounds(tx, ty):
-                self.kinds[ty * self.width + tx] = kind
-                changed.append(ty * self.width + tx)
+                idx = ty * self.width + tx
+                self.kinds[idx] = kind
+                if not is_open:
+                    self.bob_prev.pop(idx, None)      # a slammed gate overwrites any Bob tile in its footprint
+                changed.append(idx)
         self.revision += 1
         self.changes.append((self.revision, tuple(changed)))
         del self.changes[:-balance.MAP_CHANGES_KEPT]
         return True
+
+    def set_bob_tiles(self, tiles: list[tuple[int, int]]) -> list[int]:
+        """Turn walkable floor / open-door tiles into Bob wall tiles (slice 36). Bumps revision."""
+        changed = []
+        for tx, ty in tiles:
+            if not self.in_bounds(tx, ty):
+                continue
+            idx = ty * self.width + tx
+            k = self.kinds[idx]
+            if k in (FLOOR, DOOR_OPEN):
+                self.bob_prev[idx] = k
+                self.kinds[idx] = BOB_WALL
+                changed.append(idx)
+        if changed:
+            self.revision += 1
+            self.changes.append((self.revision, tuple(changed)))
+            del self.changes[:-balance.MAP_CHANGES_KEPT]
+        return changed
+
+    def clear_bob_tiles(self, tiles: list[tuple[int, int]] | None = None) -> list[int]:
+        """Restore Bob wall tiles (all if `tiles` is None) back to their original kind. Bumps revision."""
+        if tiles is None:
+            idxs = list(self.bob_prev)
+        else:
+            idxs = [ty * self.width + tx for tx, ty in tiles if self.in_bounds(tx, ty)]
+        changed = []
+        for idx in idxs:
+            prev = self.bob_prev.pop(idx, None)
+            if prev is not None and self.kinds[idx] == BOB_WALL:
+                self.kinds[idx] = prev
+                changed.append(idx)
+        if changed:
+            self.revision += 1
+            self.changes.append((self.revision, tuple(changed)))
+            del self.changes[:-balance.MAP_CHANGES_KEPT]
+        return changed
 
     def player_start(self) -> MapObject | None:
         for obj in self.data.objects:

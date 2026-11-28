@@ -1,14 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk badge more_hp (doc 12 C3): a white symbol on a round badge in the perk's color (#c8323c). HUD icon, station
-       plaque and side panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- More HP (#c8323c Crimson red): brass-rimmed enamel medallion with a sculpted heart and plus sign. -->
   <defs>
-    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7de8c"/>
+      <stop offset="45%" stop-color="#c9983f"/>
+      <stop offset="100%" stop-color="#6e4a16"/>
+    </linearGradient>
+    <radialGradient id="face" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#ef6872"/>
+      <stop offset="48%" stop-color="#c8323c"/>
+      <stop offset="100%" stop-color="#6c121a"/>
     </radialGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="icon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f7dce0"/>
+    </linearGradient>
   </defs>
-  <circle cx="50" cy="50" r="46" fill="#c8323c" stroke="#1b1216" stroke-width="5"/>
-  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
-  <path d="M50 78 L22 50 q-10 -12 0 -24 q12 -10 28 6 q16 -16 28 -6 q10 12 0 24 z" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><path d="M42 46 h16 M50 38 v16" fill="none" stroke="#c8323c" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="57" fill="#181012"/>
+  <circle cx="60" cy="60" r="54" fill="url(#rim)"/>
+  <circle cx="60" cy="60" r="48.5" fill="#2e0a0e"/>
+  <circle cx="60" cy="60" r="46.5" fill="url(#face)"/>
+  <circle cx="60" cy="60" r="42.5" fill="none" stroke="#ffb8be" stroke-opacity="0.38" stroke-width="1.5"/>
+  <path d="M22 46 A42 42 0 0 1 98 46 Q60 56 22 46 Z" fill="url(#gloss)"/>
+  <g fill="#fff0b8" stroke="#5a3910" stroke-width="1">
+    <circle cx="60" cy="8.5" r="2.2"/><circle cx="60" cy="111.5" r="2.2"/>
+    <circle cx="8.5" cy="60" r="2.2"/><circle cx="111.5" cy="60" r="2.2"/>
+  </g>
+  <!-- Heart shadow -->
+  <path d="M60 95 C42 82 26 67 26 50 C26 37 36 29 47 29 C54 29 58 33 60 38 C62 33 66 29 73 29 C84 29 94 37 94 50 C94 67 78 82 60 95 Z"
+        fill="#440a10" opacity="0.58" transform="translate(0,4)"/>
+  <!-- Sculpted ivory heart -->
+  <path d="M60 94 C42 81 26 66 26 49 C26 36 36 28 47 28 C54 28 58 32 60 37 C62 32 66 28 73 28 C84 28 94 36 94 49 C94 66 78 81 60 94 Z"
+        fill="url(#icon)" stroke="#4c0d14" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Soft top-left highlight on heart lobe -->
+  <path d="M35 46 C35 38 40 34 46 34" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <!-- Bold crimson medical plus carved cleanly in the center -->
+  <path d="M55 45 h10 v10 h10 v10 h-10 v10 h-10 v-10 h-10 v-10 h10 z"
+        fill="#c8323c" stroke="#5a0e16" stroke-width="2" stroke-linejoin="round"/>
 </svg>

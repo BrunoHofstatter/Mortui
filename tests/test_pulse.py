@@ -90,3 +90,26 @@ def test_fully_widened_wave_hits_a_small_target_between_samples():
     w.spatial.rebuild([baby])
     wave.update(w, .25)
     assert baby.dead
+
+
+def test_pulse_charge_info_and_stage_events():
+    sim = Sim()
+    equip(sim, 3)
+    stages = []
+    sim.world.events.subscribe(lambda ev: stages.append(ev.data["stage"]) if ev.data.get("what") == "charge_stage" else None,
+                               kinds=("weapon",))
+    assert base.pulse_charge_info(sim.world, sim.p) is None
+    sim.p.intent.fire = True
+    base.press_fire(sim.world, sim.p)
+    sim.run(.25)
+    info = base.pulse_charge_info(sim.world, sim.p)
+    assert info is not None and info[1] == 0 and 0.1 < info[2] < 0.5
+    sim.run(.35)
+    info = base.pulse_charge_info(sim.world, sim.p)
+    assert info is not None and info[1] == 1 and stages == [1]
+    sim.run(.55)
+    info = base.pulse_charge_info(sim.world, sim.p)
+    assert info is not None and info[1] == 2 and info[2] == pytest.approx(1.0) and stages == [1, 2]
+    sim.p.intent.fire = False
+    sim.step()
+    assert base.pulse_charge_info(sim.world, sim.p) is None

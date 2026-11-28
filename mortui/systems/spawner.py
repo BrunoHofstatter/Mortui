@@ -95,25 +95,35 @@ class WorldEnv:
         return self.world.emit(kind, text, **data)
 
 
+def spawn_flow(world):
+    """The plain walking-distance field for spawn eligibility (doc 04 §3.1): ignores Bob's wall cost."""
+    bob_st = getattr(world, "bob", None)
+    if bob_st is not None and bob_st.wall is not None:
+        return world.flow_plain
+    return world.flow
+
+
 def field_ready(world) -> bool:
     """A finished field of the current map whose root is within SPAWN_FIELD_ROOT_SLACK tiles of the player."""
-    f = world.flow.field
+    flow = spawn_flow(world)
+    f = flow.field
     p = world.player
     if f is None or p is None or f.revision != world.map.revision:
         return False
-    w = world.flow.grid.width
-    root = world.flow.grid.root_for(p.x, p.y)
+    w = flow.grid.width
+    root = flow.grid.root_for(p.x, p.y)
     if root is None:
         return False
     return max(abs(f.root % w - root % w), abs(f.root // w - root // w)) <= balance.SPAWN_FIELD_ROOT_SLACK
 
 
 def barricade_dists(world) -> list[tuple[int, int]]:
-    """(id, walking distance) of every barricade whose front tiles the finished field reaches."""
-    f = world.flow.field
+    """(id, walking distance) of every barricade whose front tiles the finished plain field reaches."""
+    flow = spawn_flow(world)
+    f = flow.field
     if f is None:
         return []
-    grid = world.flow.grid
+    grid = flow.grid
     out = []
     for bid in sorted(world.barricades):
         b = world.barricades[bid]

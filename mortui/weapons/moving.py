@@ -178,11 +178,29 @@ class Pulse(PlayerShot):
 
 def recall(world, gun):
     for shot in reversed(world.moving_shots):
-        if shot.gun is gun:
+        if shot.gun is gun and isinstance(shot, Pulse):
             if shot.can_recall and not shot.returning:
                 shot.recall()
                 world.emit("weapon", f"recall wave #{shot.sid}", what="recall", weapon=gun.key, shot=shot.sid)
             break
+
+
+def clear_for_gun(world, gun) -> int:
+    """Remove active placed charges / out boomerangs when their weapon is replaced (doc 05 §3)."""
+    if gun is None or not world.moving_shots:
+        return 0
+    keep = []
+    removed = 0
+    for s in world.moving_shots:
+        if s.gun is gun and s.gun.key in ("tech_charge", "boomerang"):
+            removed += 1
+        else:
+            keep.append(s)
+    if removed:
+        world.moving_shots[:] = keep
+        world.emit("weapon", f"{gun.key} replaced: {removed} active object(s) disappeared", what="cleared",
+                   weapon=gun.key, count=removed)
+    return removed
 
 
 def update(world, dt):

@@ -1,14 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk badge quick_fire (doc 12 C3): a white symbol on a round badge in the perk's color (#e8742a). HUD icon, station
-       plaque and side panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Quick Fire (#e8742a Orange): brass-rimmed enamel medallion with a streaking bullet and speed lines. -->
   <defs>
-    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7de8c"/>
+      <stop offset="45%" stop-color="#c9983f"/>
+      <stop offset="100%" stop-color="#6e4a16"/>
+    </linearGradient>
+    <radialGradient id="face" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#ffaa66"/>
+      <stop offset="48%" stop-color="#e8742a"/>
+      <stop offset="100%" stop-color="#8c370b"/>
     </radialGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="icon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f3dfc8"/>
+    </linearGradient>
   </defs>
-  <circle cx="50" cy="50" r="46" fill="#e8742a" stroke="#1b1216" stroke-width="5"/>
-  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
-  <path d="M44 38 h22 q14 0 18 12 q-4 12 -18 12 h-22 z" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><rect x="36" y="38" width="10" height="24" rx="2" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><path d="M14 42 h14 M10 50 h18 M14 58 h14" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="57" fill="#181012"/>
+  <circle cx="60" cy="60" r="54" fill="url(#rim)"/>
+  <circle cx="60" cy="60" r="48.5" fill="#2c180a"/>
+  <circle cx="60" cy="60" r="46.5" fill="url(#face)"/>
+  <circle cx="60" cy="60" r="42.5" fill="none" stroke="#ffd8a8" stroke-opacity="0.38" stroke-width="1.5"/>
+  <path d="M22 46 A42 42 0 0 1 98 46 Q60 56 22 46 Z" fill="url(#gloss)"/>
+  <g fill="#fff0b8" stroke="#5a3910" stroke-width="1">
+    <circle cx="60" cy="8.5" r="2.2"/><circle cx="60" cy="111.5" r="2.2"/>
+    <circle cx="8.5" cy="60" r="2.2"/><circle cx="111.5" cy="60" r="2.2"/>
+  </g>
+  <!-- Drop shadow -->
+  <g fill="#421804" opacity="0.55" transform="translate(0,4)">
+    <path d="M52 46 h23 c14 0 24 6 24 14 s-10 14 -24 14 h-23 z"/>
+    <rect x="20" y="47" width="24" height="6" rx="3"/>
+    <rect x="16" y="57" width="28" height="6" rx="3"/>
+    <rect x="24" y="67" width="20" height="6" rx="3"/>
+  </g>
+  <!-- Speed streaks -->
+  <g fill="url(#icon)" stroke="#4a1d06" stroke-width="2.2" stroke-linejoin="round">
+    <rect x="20" y="47" width="24" height="6" rx="3"/>
+    <rect x="16" y="57" width="28" height="6" rx="3"/>
+    <rect x="24" y="67" width="20" height="6" rx="3"/>
+    <!-- Streaking bullet casing + ogive nose -->
+    <path d="M51 45 h23 c15 0 26 6.5 26 15 s-11 15 -26 15 h-23 z"/>
+  </g>
+  <!-- Bullet crimp seam & bright top sheen -->
+  <line x1="65" y1="47" x2="65" y2="73" stroke="#9e4312" stroke-width="2.6"/>
+  <path d="M55 51 h21 c8 0 15 2.5 18 5" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
 </svg>

@@ -20,7 +20,7 @@ from mortui.ui.panels import SidePanelLayer
 
 class PerkPanel(SidePanelLayer):
     kind = "perk"
-    NAMES = ("SIDE_PANEL_ICON_PX", "SIDE_PANEL_ROW_ICON_PX", "PERK_ORDER", "SVG_SCALE")
+    NAMES = ("SIDE_PANEL_ICON_PX", "SIDE_PANEL_ROW_ICON_PX", "UPGRADE_ROW_ICON", "PERK_ORDER", "WEAPONS", "SVG_SCALE")
 
     def __init__(self, app, scene):
         super().__init__(app, scene)
@@ -30,6 +30,8 @@ class PerkPanel(SidePanelLayer):
         big, small = balance.SIDE_PANEL_ICON_PX, balance.SIDE_PANEL_ROW_ICON_PX
         self.icons = {k: self.app.assets.image(f"perk_{k}", (big, big)) for k in balance.PERK_ORDER}
         self.small = {k: self.app.assets.image(f"perk_{k}", (small, small)) for k in balance.PERK_ORDER}
+        iw, ih = balance.UPGRADE_ROW_ICON
+        self.weapon_icons = {k: self.app.assets.image(f"{k}_icon", (iw, ih)) for k in balance.WEAPONS}
 
     def refresh(self, changed: list[str]) -> None:
         if any(n in changed for n in self.NAMES):
@@ -42,6 +44,8 @@ class PerkPanel(SidePanelLayer):
         sp = world.panel
         if sp.view == "replace":
             return self._replace(world, p, width)
+        if sp.view == "sacrifice":
+            return self._sacrifice(world, p, width)
         return self._station(world, p, width)
 
     # ---- station view -----------------------------------------------------------------------------------
@@ -98,7 +102,64 @@ class PerkPanel(SidePanelLayer):
             row = self._row(k, texts.PERK_NAMES.get(k, k), width, keyname, i == sel, balance.COLOR_MENU_TEXT)
             parts.append((row, 0))
             self._row_parts.append((len(parts) - 1, i))
-        return self._stack(parts, width, texts.PERK_REPLACE, afford and bool(choices), texts.SIDE_PANEL_REPLACE_HINT)
+        if choices:
+            warn = perks.replace_warning(p, key, choices[sel])
+            if warn:
+                for line in widgets.wrap_lines(ui, warn, width):
+                    parts.append((self._text("ui", balance.FONT_SIZE_SIDE_TEXT, line, balance.COLOR_SIDE_WARN), 0))
+        return self._stack(parts, width, texts.PERK_REPLACE, afford and bool(choices), texts.SIDE_PANEL_REPLACE_HINT,
+                           has_rows=True)
+
+    # ---- Sacrifice of Arms gun-choice view (doc 09 §3.11, doc 12b §3) ------------------------------------
+    def _sacrifice(self, world, p, width: int) -> pygame.Surface:
+        sid = world.panel.station
+        key = perks.station_perk(world, sid)
+        replace = world.panel.pending_replace
+        mode = perks.sacrifice_mode(p, replace) or "drop"
+        ui = self.app.assets.font("ui", balance.FONT_SIZE_SIDE_TEXT)
+        title_font = self.app.assets.font("title", balance.FONT_SIZE_SIDE_TITLE)
+        parts: list[tuple[pygame.Surface, int]] = []
+        for line in widgets.wrap_lines(title_font, texts.PERK_SACRIFICE_TITLE, width):
+            parts.append((self._text("title", balance.FONT_SIZE_SIDE_TITLE, line, balance.COLOR_TITLE_TEXT), 0))
+        prompt = texts.PERK_SACRIFICE_KEEP_LINE if mode == "keep" else texts.PERK_SACRIFICE_DROP_LINE
+        for line in widgets.wrap_lines(ui, prompt, width):
+            parts.append((self._text("ui", balance.FONT_SIZE_SIDE_TEXT, line, balance.COLOR_MENU_TEXT), 0))
+        afford = economy.can_afford(world, perks.price(key))
+        price_surf = self._text("ui", balance.FONT_SIZE_SIDE_PRICE, texts.price(perks.price(key)),
+                                balance.COLOR_SIDE_PRICE if afford else balance.COLOR_PROMPT_REFUSAL)
+        parts.append((price_surf, (width - price_surf.get_width()) // 2))
+        self._row_parts = []
+        guns = p.weapons.guns() if p is not None and p.weapons is not None else []
+        sel = min(world.panel.selected, max(0, len(guns) - 1))
+        for i, (_slot_idx, gun) in enumerate(guns):
+            row = self._gun_row(gun, str(i + 1), width, i == sel)
+            parts.append((row, 0))
+            self._row_parts.append((len(parts) - 1, i))
+        btn = texts.PERK_SACRIFICE_KEEP_BTN if mode == "keep" else texts.PERK_SACRIFICE_DROP_BTN
+        hint = texts.SIDE_PANEL_SACRIFICE_KEEP_HINT if mode == "keep" else texts.SIDE_PANEL_SACRIFICE_DROP_HINT
+        return self._stack(parts, width, btn, afford and bool(guns), hint, has_rows=True)
+
+    def _gun_row(self, gun, keyname: str, width: int, selected: bool) -> pygame.Surface:
+        h = balance.SIDE_PANEL_ROW_H
+        surf = pygame.Surface((width, h), pygame.SRCALPHA)
+        r = surf.get_rect()
+        pygame.draw.rect(surf, balance.COLOR_SIDE_ROW, r)
+        pygame.draw.rect(surf, balance.COLOR_SIDE_SELECTED if selected else balance.COLOR_MENU_DISABLED, r,
+                         balance.MENU_BORDER_PX if selected else 1)
+        k = self._text("ui", balance.FONT_SIZE_SIDE_HINT, keyname, balance.COLOR_MENU_BORDER)
+        surf.blit(k, k.get_rect(midleft=(8, h // 2)))
+        x = 26
+        icon = self.weapon_icons.get(gun.key)
+        if icon is not None:
+            surf.blit(icon, icon.get_rect(midleft=(x, h // 2)))
+            x += icon.get_width() + 8
+        t = self._text("ui", balance.FONT_SIZE_SIDE_TEXT, texts.WEAPON_NAMES.get(gun.key, gun.key),
+                       balance.COLOR_MENU_TEXT)
+        surf.blit(t, t.get_rect(midleft=(x, h // 2)))
+        if gun.level:
+            lv = self._text("ui", balance.FONT_SIZE_SIDE_HINT, f"U{gun.level}", balance.COLOR_SIDE_PRICE)
+            surf.blit(lv, lv.get_rect(midright=(width - 8, h // 2)))
+        return surf
 
     def _row(self, key: str, label: str, width: int, keyname: str, selected: bool, color) -> pygame.Surface:
         h = balance.SIDE_PANEL_ROW_H
@@ -119,14 +180,14 @@ class PerkPanel(SidePanelLayer):
         return surf
 
     # ---- layout -------------------------------------------------------------------------------------------
-    def _stack(self, parts, width: int, label: str, enabled: bool, hint_text: str) -> pygame.Surface:
+    def _stack(self, parts, width: int, label: str, enabled: bool, hint_text: str, has_rows: bool = False) -> pygame.Surface:
         gap = balance.SIDE_PANEL_ROW_GAP
         hint = self._text("ui", balance.FONT_SIZE_SIDE_HINT, hint_text, balance.COLOR_MENU_MUTED)
         bh = balance.SIDE_PANEL_BUTTON_H
         total = sum(s.get_height() for s, _x in parts) + gap * len(parts) + bh + gap + hint.get_height()
         body = pygame.Surface((width, total), pygame.SRCALPHA)
         y = 0
-        rows = dict(getattr(self, "_row_parts", []) if parts and label == texts.PERK_REPLACE else [])
+        rows = dict(getattr(self, "_row_parts", []) if parts and has_rows else [])
         self.rows = []
         for i, (s, x) in enumerate(parts):
             body.blit(s, (x, y))

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 72" width="96" height="72">
+  <!-- Tech Charge held & world block, top-down view (doc 12 B2): dark armored block, tape bands, green PCB,
+       red & blue wires, brass blasting cap, and glowing amber LED beacon. -->
+  <defs>
+    <linearGradient id="tchBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#525b64"/>
+      <stop offset="50%" stop-color="#30363c"/>
+      <stop offset="100%" stop-color="#1a1e24"/>
+    </linearGradient>
+    <linearGradient id="tchTape" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c4b89e"/>
+      <stop offset="50%" stop-color="#9e9278"/>
+      <stop offset="100%" stop-color="#6e634e"/>
+    </linearGradient>
+    <linearGradient id="tchPcb" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2e8246"/>
+      <stop offset="100%" stop-color="#154222"/>
+    </linearGradient>
+    <radialGradient id="tchAmber" cx="38%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fff8d6"/>
+      <stop offset="48%" stop-color="#ffbe32"/>
+      <stop offset="100%" stop-color="#b85408"/>
+    </radialGradient>
+  </defs>
+  <!-- Main dark explosive block -->
+  <rect x="6" y="6" width="84" height="60" rx="9" fill="url(#tchBody)" stroke="#101317" stroke-width="3.5"/>
+  <rect x="10" y="10" width="76" height="52" rx="6" fill="none" stroke="#646e78" stroke-width="1.5" opacity="0.5"/>
+  <!-- Two vertical reinforced tape bands -->
+  <rect x="18" y="4" width="12" height="64" rx="2" fill="url(#tchTape)" stroke="#1a1814" stroke-width="2"/>
+  <rect x="66" y="4" width="12" height="64" rx="2" fill="url(#tchTape)" stroke="#1a1814" stroke-width="2"/>
+  <!-- Recessed green PCB -->
+  <rect x="31" y="14" width="34" height="44" rx="3" fill="url(#tchPcb)" stroke="#0e2214" stroke-width="2"/>
+  <!-- Gold traces & dark microchip -->
+  <path d="M35 24 L44 24 M35 48 L44 48 M54 24 L61 24 M54 48 L61 48" stroke="#e0bd52" stroke-width="2" stroke-linecap="round"/>
+  <rect x="41" y="28" width="14" height="16" rx="2" fill="#181c20" stroke="#0b0d0f" stroke-width="1.5"/>
+  <!-- Red & blue wires arching to brass cap -->
+  <path d="M48 22 Q56 12 72 18" fill="none" stroke="#180808" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M48 22 Q56 12 72 18" fill="none" stroke="#e43832" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M48 50 Q58 60 72 52" fill="none" stroke="#081020" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M48 50 Q58 60 72 52" fill="none" stroke="#2c7ee8" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Brass terminal cap (+x side) -->
+  <rect x="74" y="25" width="12" height="22" rx="3" fill="#d4a442" stroke="#101317" stroke-width="2"/>
+  <!-- Glowing amber LED dome -->
+  <circle cx="58" cy="36" r="8.5" fill="#c89438" stroke="#121416" stroke-width="2"/>
+  <circle cx="58" cy="36" r="6" fill="url(#tchAmber)"/>
+  <circle cx="56" cy="34" r="2" fill="#fffce8"/>
+</svg>

@@ -95,3 +95,14 @@ def test_u2_burn_never_spreads_and_refresh_keeps_strongest():
     before = a.hp
     s.run(3.2)
     assert (before - a.hp, b.hp) == (60, 1000)
+
+
+def test_bounce_event_marks_u2_slime_ignited():
+    s = Sim(start=(6, 4))
+    s.p.facing = math.pi
+    bounces = []
+    s.world.events.subscribe(lambda ev: bounces.append(ev.data) if ev.data.get("what") == "bounce" else None,
+                             kinds=("weapon",))
+    ball(s, 1).update(s.world, .5)
+    ball(s, 2).update(s.world, .5)
+    assert [b["ignited"] for b in bounces[:2]] == [False, True]

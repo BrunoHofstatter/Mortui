@@ -32,6 +32,7 @@ class Hit:
     sender: int | None = None                   # creature id of the attacker (Saber U3 reflect)
     sender_ref: object | None = None            # optional direct creature reference (avoids scanning world.creatures)
     poison: bool = False                        # Poison Zombie: applies poison when the hit lands (slice 29)
+    slow: tuple | None = None                   # (amount, seconds, source): Queen web glob slow when hit lands
 
 
 def reduction(defense: float, pierce: float = 0.0) -> float:
@@ -135,7 +136,16 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
     if shield_absorbs(creature, hit):
         return _absorb(world, creature, hit)
     before = creature.hp
-    damage = hit.damage
+    raw_damage = hit.damage
+    note = hit.note
+    if hit.pays and hit.source != "autokill":
+        from mortui.systems import perks
+        dmg_mult = perks.damage_mult(getattr(world, "player", None))
+        if dmg_mult != 1.0:
+            raw_damage = raw_damage * dmg_mult
+            sac_note = f"Sacrifice x{dmg_mult:g}"
+            note = f"{note}, {sac_note}" if note else sac_note
+    damage = raw_damage
     clamp = getattr(creature, "clamp_damage", None)
     if clamp is not None:                        # bosses: the HP lock and the summon's invulnerability (slice 22)
         damage = clamp(world, damage)
@@ -156,14 +166,14 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
         creature.interrupt(world, hit.source)
     name = creature.name
     hp_text = f"{_hp(before)}->{_hp(creature.hp)}"
-    text = (f"{hit.source} -> {name}: {hit.damage:g} dmg, hp {hp_text}, coins +{coins:g} (x{creature.coin_mult:g})"
-            + (", overkill" if killed and removed < hit.damage else "")
-            + (f", {_hp(hit.damage - damage)} stopped by the HP lock" if damage < hit.damage else "")
-            + (f" ({hit.note})" if hit.note else ""))
+    text = (f"{hit.source} -> {name}: {raw_damage:g} dmg, hp {hp_text}, coins +{coins:g} (x{creature.coin_mult:g})"
+            + (", overkill" if killed and removed < raw_damage else "")
+            + (f", {_hp(raw_damage - damage)} stopped by the HP lock" if damage < raw_damage else "")
+            + (f" ({note})" if note else ""))
     dx, dy = hit.direction if hit.direction is not None else (0.0, 0.0)
-    world.emit("hit", text, target=creature.id, weapon=hit.source, damage=hit.damage, removed=removed,
+    world.emit("hit", text, target=creature.id, weapon=hit.source, damage=raw_damage, removed=removed,
                coins=coins, killed=killed, shot=hit.shot, melee=hit.melee, x=creature.x, y=creature.y,
-               look=creature.look, family=creature.family, dx=dx, dy=dy, dot=hit.dot, locked=damage < hit.damage)
+               look=creature.look, family=creature.family, dx=dx, dy=dy, dot=hit.dot, locked=damage < raw_damage)
     if coins:
         economy.add(world, coins, "hit", f"{hit.source} -> {name}")
     if killed:
@@ -173,7 +183,7 @@ def hit_creature(world, creature, hit: CreatureHit) -> HitResult | None:
         if hit.pays:
             from mortui.systems import perks
             perks.on_kill(world, creature, hit)  # Golden Bullets: the shuffle bag
-    return HitResult(creature.id, hit.damage, removed, coins, before, creature.hp, killed)
+    return HitResult(creature.id, raw_damage, removed, coins, before, creature.hp, killed)
 
 
 def _absorb(world, creature, hit: CreatureHit) -> HitResult:

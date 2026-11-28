@@ -47,6 +47,7 @@ import math
 
 import balance
 from mortui.systems import barricades as bar
+from mortui.systems import bob
 from mortui.systems import roundplan as rp
 from mortui.systems import status
 from mortui.systems import player as player_sys
@@ -95,6 +96,10 @@ class Creature:
         self.break_slot: int | None = None   # the plank tile it is hitting
         self.break_start: float | None = None
         self.planks_broken = 0
+        self.bob_window: tuple[int, ...] | None = None   # Bob wall opening it committed to (slice 36)
+        self.bob_break_slot: int | None = None
+        self.bob_break_start: float | None = None
+        self.bob_side = 0                                # which side of Bob's wall (-1 / +1) it breaks from
         self._exit_goal: tuple[float, float] | None = None    # its opening is open: where it walks out to
         self.dead = False
         self.dev_killed = False              # killed by `kill` / `killall` / `endround` (no Volatile blast)
@@ -261,9 +266,12 @@ class Creature:
         self.interrupt(world, f"stun ({source})")
 
     def interrupt(self, world, source: str) -> None:
-        """A knife / hammer hit cancels the wind-up (doc 03 §4), or the plank it is hitting inside."""
+        """A knife / hammer hit cancels the wind-up (doc 03 §4), or the plank it is hitting (barricade or Bob wall)."""
         if self.state == "break" and not self.dead:
-            bar.stop_hitting(world.barricades.get(self.barricade), self)
+            if self.barricade is not None:
+                bar.stop_hitting(world.barricades.get(self.barricade), self)
+            else:
+                bob.stop_hitting(getattr(getattr(world, "bob", None), "wall", None), self)
             self._set_state("walk")
             return
         if self.state == "windup" and not self.dead:
@@ -287,6 +295,8 @@ class Creature:
             pickups.drop_max_ammo(world, self.x, self.y, self.name, self.barricade)
         if self.barricade is not None:
             bar.detach(world, self)
+        bob.stop_hitting(getattr(getattr(world, "bob", None), "wall", None), self)
+        self.bob_window = None
         self._set_state("dying")
 
     # ---- per step --------------------------------------------------------------------------------
@@ -316,6 +326,10 @@ class Creature:
                 bar.detach(world, self)
             elif self.state not in ("windup", "attack") and self._closet_update(world, b, dt):
                 return              # walking to / hitting its planks: no attacks from behind planks
+        elif getattr(getattr(world, "bob", None), "wall", None) is not None and bob.creature_step(world, self, dt):
+            return                  # walking to / breaking Bob's temporary plank wall (slice 36)
+        elif self.state == "break":
+            self._set_state("walk")
         p = world.player
         active = (world.ai_on and p is not None and not p.dead and not p.notarget)
         if self.state == "windup":
@@ -360,6 +374,7 @@ class Creature:
         b = world.barricades.get(self.barricade) if self.barricade is not None else None
         if b is not None:
             bar.stop_hitting(b, self)
+        bob.stop_hitting(getattr(getattr(world, "bob", None), "wall", None), self)
         self._walk(world, None, dt)
         self._set_state("idle", dt)
         self._fresh = False

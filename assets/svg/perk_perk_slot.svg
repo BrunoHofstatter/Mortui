@@ -1,14 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-  <!-- Perk badge perk_slot (doc 12 C3): a white symbol on a round badge in the perk's color (#e06aa8). HUD icon, station
-       plaque and side panel. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- +1 Perk Slot (#e06aa8 Pink): brass-rimmed enamel medallion with an apothecary tonic bottle and plus. -->
   <defs>
-    <radialGradient id="shade" cx="38%" cy="32%" r="70%">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
-      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7de8c"/>
+      <stop offset="45%" stop-color="#c9983f"/>
+      <stop offset="100%" stop-color="#6e4a16"/>
+    </linearGradient>
+    <radialGradient id="face" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#ffa6d4"/>
+      <stop offset="48%" stop-color="#e06aa8"/>
+      <stop offset="100%" stop-color="#7c2454"/>
     </radialGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="icon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#fae0ee"/>
+    </linearGradient>
   </defs>
-  <circle cx="50" cy="50" r="46" fill="#e06aa8" stroke="#1b1216" stroke-width="5"/>
-  <circle cx="50" cy="50" r="44" fill="url(#shade)"/>
-  <path d="M42 16 h16 v14 q16 8 16 26 q0 26 -24 26 q-24 0 -24 -26 q0 -18 16 -26 z" fill="#ffffff" stroke="#1b1216" stroke-width="2"/><path d="M30 58 q20 -8 40 0" fill="none" stroke="#e06aa8" stroke-width="4"/><path d="M70 62 h16 M78 54 v16" fill="none" stroke="#1b1216" stroke-width="8" stroke-linecap="round"/><path d="M70 62 h16 M78 54 v16" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="60" cy="60" r="57" fill="#181012"/>
+  <circle cx="60" cy="60" r="54" fill="url(#rim)"/>
+  <circle cx="60" cy="60" r="48.5" fill="#381026"/>
+  <circle cx="60" cy="60" r="46.5" fill="url(#face)"/>
+  <circle cx="60" cy="60" r="42.5" fill="none" stroke="#ffd2ea" stroke-opacity="0.42" stroke-width="1.5"/>
+  <path d="M22 46 A42 42 0 0 1 98 46 Q60 56 22 46 Z" fill="url(#gloss)"/>
+  <g fill="#fff0b8" stroke="#5a3910" stroke-width="1">
+    <circle cx="60" cy="8.5" r="2.2"/><circle cx="60" cy="111.5" r="2.2"/>
+    <circle cx="8.5" cy="60" r="2.2"/><circle cx="111.5" cy="60" r="2.2"/>
+  </g>
+  <!-- Shadow -->
+  <g fill="#4f1234" opacity="0.58" transform="translate(0,4)">
+    <path d="M40 25 h14 v15 c11 5 18 15 18 27 c0 14 -11 24 -25 24 s-25 -10 -25 -24 c0 -12 7 -22 18 -27 z"/>
+    <path d="M77 27 h9 v9 h9 v9 h-9 v9 h-9 v-9 h-9 v-9 h9 z"/>
+  </g>
+  <!-- Tonic bottle silhouette (cork, collar, round flask) -->
+  <rect x="41" y="21" width="12" height="7" rx="2" fill="#e6b872" stroke="#4c1432" stroke-width="2.2"/>
+  <path d="M40 28 h14 v12 c11 4.5 18 14.5 18 26.5 c0 13.5 -11 23.5 -25 23.5 s-25 -10 -25 -23.5 c0 -12 7 -22 18 -26.5 z"
+        fill="url(#icon)" stroke="#4c1432" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Liquid level inside flask -->
+  <path d="M27 65 c0 12 8.5 20 20 20 s20 -8 20 -20 c-6 3 -13 4 -20 4 s-14 -1 -20 -4 z"
+        fill="#e06aa8" opacity="0.85"/>
+  <!-- Collar band + flask highlight -->
+  <rect x="37" y="34" width="20" height="4.5" rx="2" fill="#f2cf7c" stroke="#4c1432" stroke-width="1.6"/>
+  <path d="M31 61 c0 -7 4 -12 9 -15" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <!-- Bold plus sign top-right -->
+  <path d="M77 26 h9 v9 h9 v9 h-9 v9 h-9 v-9 h-9 v-9 h9 z"
+        fill="#fff8d6" stroke="#4c1432" stroke-width="2.4" stroke-linejoin="round"/>
 </svg>

@@ -48,8 +48,17 @@ class Hound(Creature):
         return vx / length, vy / length
 
     def _resolve_attack(self, world, p, now):
+        from mortui.systems import perks
         self.windup_start = None
         if not self.can_reach(world, p) or len(world.latched_hounds) >= balance.HOUND_MAX_LATCHED:
+            self.missed += 1
+            self._set_state("walk")
+            return
+        if perks.absorb_pounce(world, p, self):
+            self.cooldown_until = now + self.cooldown
+            self._set_state("walk")
+            return
+        if p.invulnerable(now):
             self.missed += 1
             self._set_state("walk")
             return
@@ -89,7 +98,7 @@ class Hound(Creature):
 
     def on_hit(self, world, hit, removed):
         super().on_hit(world, hit, removed)
-        if hit.source == "knife":
+        if hit.melee:
             self.detach(world)
 
     def die(self, world, cause):

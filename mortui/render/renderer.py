@@ -34,6 +34,7 @@ import pygame
 import balance
 from mortui.render.assets import Assets
 from mortui.render.barricades import BarricadeLook
+from mortui.render.bob import BobLook
 from mortui.render.boss import BossLook
 from mortui.render.camera import Camera
 from mortui.render.effects import Effects
@@ -60,6 +61,7 @@ class Renderer:
         self.player_rig = PlayerRig(assets)            # every part rasterized and rotated now, not in play
         self.effects = Effects()
         self.barricades = BarricadeLook(world, assets)
+        self.bob = BobLook(world, assets)              # Bob the Builder? temporary plank wall (slice 36)
         self.objects = ObjectLook(world, assets)
         self.lighting = Lighting(world)
         self.hazards = HazardLook(world, assets)
@@ -101,6 +103,40 @@ class Renderer:
             r = row["hitbox"] / 2
             self.standins[key] = self._standin_images(key, r)   # also used by `art circle` for rigged creatures
             self.glows[key] = self._glow_images(r)
+        # Pre-rendered additive glows for ignited Slime Balls (1 / 2 / 3+ bounces) & Pulse Cannon waves
+        self._slime_fire_glows = [
+            self._radial_glow(balance.COLOR_BURN_MID, max(4, round(balance.SLIME_FIRE_GLOW_RADIUS * px * (0.75 + 0.2 * i))),
+                              0.45 + 0.18 * i)
+            for i in range(3)
+        ]
+        self._pulse_glow = self._radial_glow(balance.PULSE_COLOR, max(4, round(0.75 * px)), 0.55)
+        # Slices 33-34: cached rotated Tech Charge & Robotic Boomerang world sprites + additive amber glows
+        step = balance.RIG_ANGLE_STEP
+        n_ang = 360 // step
+        cw, ch = balance.C4_DRAW_SIZE
+        c4_base = self.assets.image("tech_charge_held", (max(4, round(cw * px)), max(4, round(ch * px))))
+        c4_mini = self.assets.image("tech_charge_held",
+                                    (max(4, round(cw * balance.C4_MINI_DRAW_SCALE * px)),
+                                     max(4, round(ch * balance.C4_MINI_DRAW_SCALE * px))))
+        self._c4_imgs = [pygame.transform.rotate(c4_base, -ai * step).convert_alpha() for ai in range(n_ang)]
+        self._c4_mini_imgs = [pygame.transform.rotate(c4_mini, -ai * step).convert_alpha() for ai in range(n_ang)]
+        self._c4_glow = self._radial_glow(balance.COLOR_C4_AMBER, max(4, round(balance.C4_LED_GLOW_RADIUS * px)), 0.65)
+        bm_d = max(4, round(balance.BOOMERANG_DRAW_SIZE * px))
+        bm_base = self.assets.image("boomerang_held", (bm_d, bm_d))
+        bm_parked = bm_base.copy()
+        bm_parked.fill(balance.BOOMERANG_PARKED_TINT, special_flags=pygame.BLEND_RGB_MULT)
+        self._bm_imgs = [pygame.transform.rotate(bm_base, -ai * step).convert_alpha() for ai in range(n_ang)]
+        self._bm_parked_imgs = [pygame.transform.rotate(bm_parked, -ai * step).convert_alpha() for ai in range(n_ang)]
+        self._bm_glow = self._radial_glow(balance.COLOR_BOOMERANG_TRAIL, max(4, round(balance.BOOMERANG_GLOW_RADIUS * px)), 0.52)
+
+    @staticmethod
+    def _radial_glow(color, rad: int, strength: float) -> pygame.Surface:
+        cr, cg, cb = color
+        surf = pygame.Surface((rad * 2, rad * 2))
+        for i in range(rad, 0, -1):
+            f = ((1 - i / rad) ** 1.35) * strength
+            pygame.draw.circle(surf, (round(cr * f), round(cg * f), round(cb * f)), (rad, rad), i)
+        return surf.convert()
 
     def _standin_images(self, key: str, r: float) -> tuple:
         """A circle of the hitbox with the key written on it (plan 2.6: a labeled shape)."""
@@ -139,7 +175,9 @@ class Renderer:
     # Values that change how already-loaded images look: F5 clears the asset caches for them.
     _ASSET_NAMES = ("SVG_SCALE", "SHAPE_FALLBACK_COLOR", "FONT_FILES", "COLOR_OUTLINE")
     _CREATURE_NAMES = ("DUMMY_LOOK", "DUMMY_HITBOX_RADIUS", "COLOR_DUMMY_DEAD_TINT", "TILE_PX", "ENEMIES", "BOSSES",
-                       "BOSS_RIGS", "CARRIER_BABY_POSE",
+                       "BOSS_RIGS", "CARRIER_BABY_POSE", "SLIME_FIRE_GLOW_RADIUS", "COLOR_BURN_MID", "PULSE_COLOR",
+                       "C4_DRAW_SIZE", "C4_MINI_DRAW_SCALE", "C4_LED_GLOW_RADIUS", "COLOR_C4_AMBER",
+                       "BOOMERANG_DRAW_SIZE", "BOOMERANG_GLOW_RADIUS", "BOOMERANG_PARKED_TINT", "COLOR_BOOMERANG_TRAIL",
                        "CREATURE_RIGS", "RIG_ANGLE_STEP", "STANDIN_COLOR", "STANDIN_LABEL_COLOR", "COLOR_WINDUP_GLOW",
                        "WINDUP_GLOW_SCALE", "WINDUP_GLOW_LEVELS", "STANDIN_FONT_SIZE", "STANDIN_FACING_PX")
     _LABEL_NAMES = ("LABEL_FONT_SIZE", "LABEL_BG_ALPHA", "COLOR_LABEL_TEXT")
@@ -151,6 +189,7 @@ class Renderer:
             self.player_rig.load()
             self.load_creatures()
             self.barricades.load()
+            self.bob.load()
             self.objects.load()
             self.hazards.load()
             self.perks.load()
@@ -166,6 +205,7 @@ class Renderer:
                 self._label_cache.clear()
         self.effects.refresh(changed)
         self.barricades.refresh(changed)
+        self.bob.refresh(changed)
         self.objects.refresh(changed)
         self.lighting.refresh(changed)
         self.hazards.refresh(changed)
@@ -207,11 +247,13 @@ class Renderer:
         self.effects.draw_decals(target, cam, now)
         self.hazards.draw_floor(target, cam, now)
         self.barricades.draw_floor(target, cam, now)
+        self.bob.draw_floor(target, cam, now)
         self.boss.draw_floor(target, cam, now)
         self.uniques.draw_floor(target, cam, now)
         self._draw_creatures(target, cam)
         self.hazards.draw_creature_extras(target, cam, now, self._held)
         self.barricades.draw_planks(target, cam, now)
+        self.bob.draw_wall(target, cam, now)
         vis = self.world.visibility
         self.lighting.draw(target, cam, vis)
         self.lighting.draw_glows(target, cam, vis)
@@ -225,7 +267,7 @@ class Renderer:
         self.machines.draw_bright(target, cam, now)
         p = self.world.player
         if p is not None and self.show_player:
-            self.player_rig.draw(target, cam, p, self.world.time)
+            self.player_rig.draw(target, cam, p, self.world.time, self.world)
             self.hazards.draw_player_status(target, cam, now)
         self._draw_moving_shots(target, cam)
         self.effects.draw(target, cam, self.world.time)
@@ -238,26 +280,307 @@ class Renderer:
 
     def _draw_moving_shots(self, target, cam):
         px = balance.TILE_PX
+        now = self.world.time
         for wave in self.world.moving_shots:
-            if wave.gun.key == "slime_gun":
-                if self.world.visibility.shows(wave.x, wave.y):
-                    pos = cam.world_to_screen(wave.x * px, wave.y * px)
-                    radius = max(2, round(balance.SLIME_RADIUS * px))
-                    pygame.draw.circle(target, balance.SLIME_COLOR, pos, radius + 1)
-                    pygame.draw.circle(target, balance.SLIME_CORE, pos, max(1, radius // 2))
+            key = wave.gun.key
+            if key == "slime_gun":
+                self._draw_slime_ball(target, cam, wave, px, now)
+            elif key == "tech_charge":
+                self._draw_tech_charge(target, cam, wave, px, now)
+            elif key == "boomerang":
+                self._draw_boomerang(target, cam, wave, px, now)
+            else:
+                self._draw_pulse_wave(target, cam, wave, px, now)
+
+    def _draw_tech_charge(self, target, cam, charge, px: int, now: float) -> None:
+        if not self.world.visibility.shows(charge.x, charge.y):
+            return
+        sx, sy = cam.world_to_screen(charge.x * px, charge.y * px)
+        step = balance.RIG_ANGLE_STEP
+        n_ang = len(self._c4_imgs)
+        imgs = self._c4_mini_imgs if charge.mini else self._c4_imgs
+        if charge.state == "fly":
+            lift = math.sin(math.pi * charge.arc_frac) * balance.C4_THROW_ARC_HEIGHT * px
+            sh_w = max(4, round(0.45 * px * (0.75 if charge.mini else 1.0)))
+            sh_h = max(3, round(0.28 * px * (0.75 if charge.mini else 1.0)))
+            pygame.draw.ellipse(target, (18, 14, 16), (round(sx) - sh_w // 2, round(sy) - sh_h // 2 + 2, sh_w, sh_h))
+            ang_deg = math.degrees(charge.angle) + charge.state_time * 320.0
+            img = imgs[round(ang_deg / step) % n_ang]
+            target.blit(img, (round(sx) - img.get_width() // 2, round(sy - lift) - img.get_height() // 2))
+            return
+        # Landed charge block with steady blinking amber LED (faster double-pulse on U3 2nd blast)
+        img = imgs[round(math.degrees(charge.angle) / step) % n_ang]
+        target.blit(img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2))
+        fast = charge.double_blast and charge.blasts_left == 1
+        period = balance.C4_BLINK_FAST_PERIOD if fast else balance.C4_BLINK_PERIOD
+        phase = ((now - (charge.landed_at or 0.0)) % period) / period
+        lit = phase < 0.45
+        if lit:
+            g = self._c4_glow
+            target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+            rad = max(2, balance.C4_LED_PX - (1 if charge.mini else 0))
+            pygame.draw.circle(target, balance.COLOR_C4_AMBER, (round(sx), round(sy)), rad)
+            pygame.draw.circle(target, balance.COLOR_C4_AMBER_CORE, (round(sx), round(sy)), max(1, rad // 2))
+        # Subtle expanding amber pulse ring on the blink beat so placed charges read unmistakably in combat
+        ring_r = round((0.26 + 0.50 * phase) * px * (0.8 if charge.mini else 1.0))
+        if phase < 0.65 and ring_r > 2:
+            fade = 1.0 - phase / 0.65
+            col = tuple(round(c * fade) for c in balance.COLOR_C4_AMBER)
+            pygame.draw.circle(target, col, (round(sx), round(sy)), ring_r, 2 if fast else 1)
+
+    def _draw_boomerang(self, target, cam, bm, px: int, now: float) -> None:
+        if not self.world.visibility.shows(bm.x, bm.y):
+            return
+        sx, sy = cam.world_to_screen(bm.x * px, bm.y * px)
+        # Fading amber motion trail while flying out or returning (doc 12 B2)
+        if bm.state in ("out", "return") and len(bm.trail) >= 2:
+            pts = [cam.world_to_screen(tx * px, ty * px) for tx, ty in bm.trail]
+            n = len(pts) - 1
+            for i in range(n):
+                f = (i + 1) / n
+                w_outer = max(1, round(balance.BOOMERANG_TRAIL_WIDTH_PX * f))
+                col = tuple(round(c * (0.28 + 0.72 * f)) for c in balance.COLOR_BOOMERANG_TRAIL)
+                pygame.draw.line(target, col, pts[i], pts[i + 1], w_outer)
+                if f > 0.45:
+                    core_w = max(1, w_outer // 3)
+                    pygame.draw.line(target, balance.COLOR_BOOMERANG_CORE, pts[i], pts[i + 1], core_w)
+        # U3 Vortex swirling inward wind arcs & pull perimeter (doc 05 §6.3)
+        if bm.state == "spin" and bm.vortex:
+            pr_px = balance.BOOMERANG_PULL_RADIUS * px
+            swirl_base = now * balance.BOOMERANG_VORTEX_SWIRL_SPEED
+            # Subtle perimeter swirl ring
+            perim = tuple(round(c * 0.42) for c in balance.COLOR_BOOMERANG_VORTEX)
+            pygame.draw.circle(target, perim, (round(sx), round(sy)), max(4, round(pr_px)), 1)
+            n_arcs = balance.BOOMERANG_VORTEX_ARCS
+            for k in range(n_arcs):
+                a0 = swirl_base + k * (math.tau / n_arcs)
+                arc_pts = []
+                for s in range(10):
+                    t = s / 9.0
+                    rad = pr_px * (1.0 - 0.72 * t)
+                    ang = a0 + t * 1.65
+                    arc_pts.append((sx + math.cos(ang) * rad, sy + math.sin(ang) * rad))
+                col = tuple(round(c * (0.55 + 0.35 * (0.5 + 0.5 * math.sin(now * 10 + k))))
+                            for c in balance.COLOR_BOOMERANG_VORTEX)
+                pygame.draw.lines(target, col, False, arc_pts, 2)
+                # Bright tip streaking inward
+                pygame.draw.circle(target, balance.COLOR_BOOMERANG_CORE, (round(arc_pts[-1][0]), round(arc_pts[-1][1])), 2)
+        # U2 / U3 Spin shred blade-blur ring & sparks
+        if bm.state == "spin":
+            g = self._bm_glow
+            target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+            shred_r = max(4, round(balance.BOOMERANG_DRAW_SIZE * 0.56 * px))
+            pygame.draw.circle(target, balance.COLOR_BOOMERANG_TRAIL, (round(sx), round(sy)), shred_r,
+                               balance.BOOMERANG_SHRED_RING_PX)
+            pygame.draw.circle(target, balance.COLOR_BOOMERANG_CORE, (round(sx), round(sy)),
+                               max(2, shred_r - 2), 1)
+            for k in range(4):
+                ang = now * 16.0 + k * (math.pi / 2)
+                r1 = shred_r + 2
+                r2 = shred_r + 7
+                pygame.draw.line(target, balance.COLOR_BOOMERANG_CORE,
+                                 (sx + math.cos(ang) * r1, sy + math.sin(ang) * r1),
+                                 (sx + math.cos(ang + 0.25) * r2, sy + math.sin(ang + 0.25) * r2), 2)
+        elif bm.state in ("out", "return"):
+            g = self._bm_glow
+            target.blit(g, (round(sx) - g.get_width() // 2, round(sy) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+        step = balance.RIG_ANGLE_STEP
+        imgs = self._bm_parked_imgs if bm.state == "parked" else self._bm_imgs
+        img = imgs[round(bm.spin_angle / step) % len(imgs)]
+        target.blit(img, (round(sx) - img.get_width() // 2, round(sy) - img.get_height() // 2))
+
+    def _draw_slime_ball(self, target, cam, wave, px: int, now: float) -> None:
+        if not self.world.visibility.shows(wave.x, wave.y):
+            return
+        # Visually emerge from the barrel on launch without changing physics (doc 05 §2 center origin).
+        vx, vy = wave.x, wave.y
+        if wave.bounces == 0 and wave.distance < balance.SLIME_VISUAL_BLEND:
+            shift = balance.MUZZLE_FORWARD * (1.0 - wave.distance / balance.SLIME_VISUAL_BLEND)
+            cand_x, cand_y = vx + wave.dx * shift, vy + wave.dy * shift
+            if not self.world.map.blocks_shots(math.floor(cand_x), math.floor(cand_y)):
+                vx, vy = cand_x, cand_y
+        pos = cam.world_to_screen(vx * px, vy * px)
+        bounces = min(3, wave.bounces)
+        ignited = wave.level >= 2 and wave.bounces >= 1
+        rad = balance.SLIME_DRAW_RADIUS_PX + bounces * balance.SLIME_BOUNCE_GROW_PX
+        # Trailing slime drips (doc 12 B2)
+        n_drips = balance.SLIME_DRIPS
+        nx, ny = -wave.dy, wave.dx
+        for i in range(1, n_drips + 1):
+            frac = i / (n_drips + 1)
+            back = frac * balance.SLIME_DRIP_SPAN
+            wob = math.sin(now * 16.0 + i * 2.3 + wave.sid) * 0.08 * frac
+            dx_w = vx - wave.dx * back + nx * wob
+            dy_w = vy - wave.dy * back + ny * wob
+            dp = cam.world_to_screen(dx_w * px, dy_w * px)
+            dr = max(1, round((rad * 0.55) * (1.0 - frac * 0.65)))
+            col = balance.COLOR_BURN_MID if (ignited and i % 2 == 1) else balance.SLIME_COLOR
+            pygame.draw.circle(target, balance.COLOR_OUTLINE, dp, dr + 1)
+            pygame.draw.circle(target, col, dp, dr)
+        # U2 / U3 bounced slime balls catch fire (layered fiery aura, flickering flame tail & wrapping tongues)
+        if ignited:
+            glow = self._slime_fire_glows[min(2, bounces - 1)]
+            target.blit(glow, (round(pos[0]) - glow.get_width() // 2, round(pos[1]) - glow.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
+            tail_len = balance.SLIME_FIRE_TAIL_LEN * (0.95 + 0.2 * bounces)
+            nf = balance.SLIME_FIRE_FLAMES
+            for i in range(nf):
+                lat = ((i - (nf - 1) / 2.0) / max(1.0, (nf - 1) / 2.0)) * (rad * 0.85)
+                flick = 0.75 + 0.35 * math.sin(now * balance.SLIME_FLAME_SPEED * 1.3 + i * 2.4 + wave.sid)
+                L = tail_len * px * flick * (1.0 - 0.2 * abs(lat) / max(1.0, rad))
+                base_x = pos[0] + nx * lat + wave.dx * (rad * 0.15)
+                base_y = pos[1] + ny * lat + wave.dy * (rad * 0.15)
+                side_w = max(2.5, rad * 0.65)
+                tip_wob = math.sin(now * 19.0 + i * 1.9 + wave.sid) * 3.5
+                tip = (base_x - wave.dx * L + nx * tip_wob, base_y - wave.dy * L + ny * tip_wob)
+                p_l = (base_x + nx * side_w, base_y + ny * side_w)
+                p_r = (base_x - nx * side_w, base_y - ny * side_w)
+                pygame.draw.polygon(target, balance.COLOR_BURN_OUTER, (p_l, tip, p_r))
+                mid_tip = (base_x - wave.dx * (L * 0.70) + nx * tip_wob * 0.6,
+                           base_y - wave.dy * (L * 0.70) + ny * tip_wob * 0.6)
+                m_l = (base_x + nx * (side_w * 0.60), base_y + ny * (side_w * 0.60))
+                m_r = (base_x - nx * (side_w * 0.60), base_y - ny * (side_w * 0.60))
+                pygame.draw.polygon(target, balance.COLOR_BURN_MID, (m_l, mid_tip, m_r))
+                core_tip = (base_x - wave.dx * (L * 0.42), base_y - wave.dy * (L * 0.42))
+                c_l = (base_x + nx * (side_w * 0.30), base_y + ny * (side_w * 0.30))
+                c_r = (base_x - nx * (side_w * 0.30), base_y - ny * (side_w * 0.30))
+                pygame.draw.polygon(target, balance.COLOR_BURN_CORE, (c_l, core_tip, c_r))
+            # Rising crown flame licking up off the top of the burning slime ball
+            fh = (rad * 1.35 + bounces * 2.0) * (0.85 + 0.25 * math.sin(now * balance.SLIME_FLAME_SPEED + wave.sid))
+            fw = rad * 0.75
+            lean = math.sin(now * 15.0 + wave.sid) * 2.5
+            bx, by = pos[0], pos[1] - rad * 0.15
+            pygame.draw.polygon(target, balance.COLOR_BURN_OUTER,
+                                [(bx - fw, by), (bx + lean, by - fh), (bx + fw, by)])
+            pygame.draw.polygon(target, balance.COLOR_BURN_MID,
+                                [(bx - fw * 0.62, by), (bx + lean * 0.7, by - fh * 0.72), (bx + fw * 0.62, by)])
+            pygame.draw.polygon(target, balance.COLOR_BURN_CORE,
+                                [(bx - fw * 0.3, by), (bx + lean * 0.4, by - fh * 0.4), (bx + fw * 0.3, by)])
+        # Main glossy green slime ball (outline, two-tone green body, top-left specular highlight)
+        rim = balance.COLOR_BURN_MID if ignited else balance.COLOR_OUTLINE
+        pygame.draw.circle(target, balance.COLOR_OUTLINE, pos, rad + 2)
+        if ignited:
+            pygame.draw.circle(target, rim, pos, rad + 1)
+        pygame.draw.circle(target, balance.SLIME_DARK, pos, rad)
+        pygame.draw.circle(target, balance.SLIME_COLOR, (pos[0] - 1, pos[1] - 1), max(2, rad - 1))
+        hi_r = max(2, rad // 3)
+        pygame.draw.circle(target, balance.SLIME_CORE, (pos[0] - rad // 3, pos[1] - rad // 3), hi_r)
+        if ignited:
+            # Tiny hot spark orbiting the rim so the ball clearly burns even head-on
+            ang = now * 11.0 + wave.sid
+            sx = pos[0] + math.cos(ang) * (rad + 2)
+            sy = pos[1] + math.sin(ang) * (rad + 2)
+            pygame.draw.circle(target, balance.COLOR_BURN_CORE, (round(sx), round(sy)), 2)
+
+    @staticmethod
+    def _catmull_chain(pts: list[tuple[float, float]], subdiv: int) -> list[tuple[float, float]]:
+        """Smoothly subdivide a polyline of >=2 points via centripetal-like Catmull-Rom interpolation."""
+        if len(pts) < 2 or subdiv <= 1:
+            return pts
+        out = []
+        n = len(pts)
+        for i in range(n - 1):
+            p0 = pts[max(0, i - 1)]
+            p1 = pts[i]
+            p2 = pts[i + 1]
+            p3 = pts[min(n - 1, i + 2)]
+            for s in range(subdiv):
+                t = s / subdiv
+                t2 = t * t
+                t3 = t2 * t
+                x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
+                           + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
+                y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+                           + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+                out.append((x, y))
+        out.append(pts[-1])
+        return out
+
+    def _draw_pulse_wave(self, target, cam, wave, px: int, now: float) -> None:
+        # Visually emerge cleanly from the flared muzzle (physics still runs from player center per doc 05 §2).
+        blocked = self.world.map.blocks_shots
+        vis = self.world.visibility
+        ax = wave.x + wave.dx * wave.distance
+        ay = wave.y + wave.dy * wave.distance
+        if not wave.returning:
+            t_launch = min(1.0, wave.distance / balance.PULSE_VISUAL_BLEND)
+            shift_fwd = balance.PULSE_MUZZLE_FORWARD * (1.0 - t_launch)
+            w_scale = (balance.PULSE_MUZZLE_WIDTH / max(1e-6, wave.width)) * (1.0 - t_launch) + t_launch
+            arc_depth = balance.PULSE_ARC_DEPTH * (0.12 + 0.88 * t_launch)
+            fade = 1.0
+        else:
+            shift_fwd = 0.0
+            w_scale = 1.0
+            arc_depth = -balance.PULSE_ARC_DEPTH * 0.75   # curves toward the return direction while recalling
+            fade = min(1.0, wave.distance / 0.7)
+        if fade <= 0.05:
+            return
+        waiting = wave.wait_until is not None
+        pulse_k = (0.78 + 0.22 * math.sin(now * 22.0 + wave.sid)) if waiting else 1.0
+        # Build contiguous visible runs of surviving wave points (wall cuts split the arc cleanly)
+        runs: list[list[tuple[float, float]]] = []
+        cur: list[tuple[float, float]] = []
+        for offset, point in zip(wave.offsets, wave.points):
+            if point is None or not vis.shows(*point):
+                if cur:
+                    runs.append(cur)
+                    cur = []
                 continue
-            previous = None
-            for offset, point in zip(wave.offsets, wave.points):
-                if point is None or not self.world.visibility.shows(*point):
-                    previous = None
-                    continue
-                bend = balance.PULSE_ARC_DEPTH * (2 * offset) ** 2
-                pos = cam.world_to_screen((point[0] - bend * wave.dx) * px, (point[1] - bend * wave.dy) * px)
-                pygame.draw.circle(target, balance.PULSE_CORE, pos, balance.PULSE_POINT_PX)
-                if previous:
-                    pygame.draw.line(target, balance.PULSE_COLOR, previous, pos, balance.PULSE_LINE_PX)
-                    pygame.draw.line(target, balance.PULSE_CORE, previous, pos)
-                previous = pos
+            # Scale lateral spread smoothly from muzzle width to full width during launch
+            lx = ax + (point[0] - ax) * w_scale
+            ly = ay + (point[1] - ay) * w_scale
+            bend = arc_depth * (2 * offset) ** 2
+            net_fwd = shift_fwd - bend
+            vx = lx + wave.dx * net_fwd
+            vy = ly + wave.dy * net_fwd
+            # Keep visually shifted points from drawing inside a solid wall
+            if net_fwd > 0 and blocked(math.floor(vx), math.floor(vy)):
+                vx, vy = lx - wave.dx * bend, ly - wave.dy * bend
+            cur.append(cam.world_to_screen(vx * px, vy * px))
+        if cur:
+            runs.append(cur)
+        if not runs:
+            return
+        glow_col = balance.PULSE_GLOW
+        main_col = balance.PULSE_RECALL_COLOR if wave.returning else balance.PULSE_COLOR
+        core_col = balance.PULSE_CORE
+        if pulse_k < 1.0 or fade < 1.0:
+            k = pulse_k * fade
+            glow_col = tuple(round(c * k) for c in glow_col)
+            main_col = tuple(round(c * k) for c in main_col)
+            core_col = tuple(round(c * k) for c in core_col)
+        gw = max(2, round(balance.PULSE_GLOW_PX * fade))
+        mw = max(1, round(balance.PULSE_LINE_PX * fade))
+        cw = max(1, round(balance.PULSE_CORE_PX * fade))
+        trail_dir = 1.0 if wave.returning else -1.0
+        trail_dx = wave.dx * trail_dir * 0.24 * px
+        trail_dy = wave.dy * trail_dir * 0.24 * px
+        for run in runs:
+            if len(run) == 1:
+                p0 = run[0]
+                pygame.draw.circle(target, glow_col, p0, max(2, gw // 2))
+                pygame.draw.circle(target, main_col, p0, max(2, mw // 2))
+                pygame.draw.circle(target, core_col, p0, balance.PULSE_POINT_PX)
+                continue
+            smooth = self._catmull_chain(run, balance.PULSE_ARC_SUBDIV)
+            # Subtle trailing energy ripple behind the main crescent
+            ripple = [(x + trail_dx, y + trail_dy) for x, y in smooth]
+            pygame.draw.lines(target, glow_col, False, ripple, max(1, mw // 2))
+            # Outer mint aura, main mint wave, crisp bright white-mint leading edge
+            pygame.draw.lines(target, glow_col, False, smooth, gw)
+            pygame.draw.lines(target, main_col, False, smooth, mw)
+            pygame.draw.lines(target, core_col, False, smooth, cw)
+            # Glowing tips and midpoint additive sheen
+            for tip in (smooth[0], smooth[-1]):
+                pygame.draw.circle(target, main_col, tip, max(2, mw // 2 + 1))
+                pygame.draw.circle(target, core_col, tip, balance.PULSE_POINT_PX)
+            mid = smooth[len(smooth) // 2]
+            g = self._pulse_glow
+            target.blit(g, (round(mid[0]) - g.get_width() // 2, round(mid[1]) - g.get_height() // 2),
+                        special_flags=pygame.BLEND_RGB_ADD)
 
     def _draw_creatures(self, target: pygame.Surface, cam: Camera) -> None:
         """Dying ones first (under the living), then by id. Only those on screen."""

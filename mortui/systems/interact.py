@@ -252,10 +252,17 @@ def register_commands(reg) -> None:
         if key == "f":
             done = press_f(world, world.player)
             return f"F pressed (target: {what}): " + ("disposed." if done else "nothing to dispose.")
+        if key == "t":
+            done = perks.use_heavens_tp(world, world.player, source="T")
+            return "T pressed: teleported to the Music Room." if done else "T pressed: nothing happened (not owned or refused)."
+        if key == "b":
+            from mortui.systems import bob
+            done = bob.use(world, world.player, source="B")
+            return "B pressed: Bob wall built." if done else "B pressed: nothing happened (not owned, on cooldown or no space)."
         world.interact.press_queued = True
         return f"E pressed for one step (target now: {what})."
 
-    reg.add("press", press, args=[Arg("key", CHOICE, optional=True, default="e", choices=["e", "f"])],
+    reg.add("press", press, args=[Arg("key", CHOICE, optional=True, default="e", choices=["e", "f", "t", "b"])],
             help="test tool: press E once (doors, armor, chest, power switch, clue note, perk stations and the side "
-                 "panel's Buy; hold-E repair needs 'use on'), or F",
-            example="press f")
+                 "panel's Buy; hold-E repair needs 'use on'), F (dispose chest weapon), T (Heaven's TP), or B (Bob wall)",
+            example="press b")

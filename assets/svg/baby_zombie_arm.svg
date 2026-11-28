@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="95" height="34" viewBox="0 0 95 34">
-  <!-- Zombie arm from above (doc 12 B3): torn brown sleeve, olive-gray forearm and a reaching hand at the front end (+x). -->
-  <rect x="44" y="9" width="34" height="16" rx="7" fill="#afb182" stroke="#1b1216" stroke-width="3"/>
-  <ellipse cx="62" cy="15" rx="5" ry="3" fill="#6f6a42"/>
-  <path d="M3 8 L50 6 L46 12 L54 17 L46 22 L50 28 L3 26 Z" fill="#eee1bc" stroke="#1b1216" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M76 7 L90 5 M78 13 L93 13 M78 20 L92 22 M76 27 L88 30" stroke="#1b1216" stroke-width="5" stroke-linecap="round"/>
-  <path d="M76 7 L90 5 M78 13 L93 13 M78 20 L92 22 M76 27 L88 30" stroke="#afb182" stroke-width="2.5" stroke-linecap="round"/>
-  <circle cx="78" cy="17" r="10" fill="#afb182" stroke="#1b1216" stroke-width="3"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="84" height="34" viewBox="0 0 84 34">
+  <!-- Baby Zombie arm from above (doc 12 B3): short cream onesie sleeve, olive-green forearm, tiny grasping hand (+x). -->
+  <rect x="38" y="9" width="28" height="16" rx="7" fill="#a8b278" stroke="#1b1216" stroke-width="3"/>
+  <ellipse cx="52" cy="15" rx="4.5" ry="2.5" fill="#757e4c"/>
+  <path d="M3 8 L44 6 L41 12 L47 17 L41 22 L44 28 L3 26 Z" fill="#eadcb8" stroke="#1b1216" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M12 10 L36 10" fill="none" stroke="#b9a880" stroke-width="2"/>
+  <path d="M66 8 L79 6 M68 14 L81 14 M68 20 L80 22 M66 26 L77 29" stroke="#1b1216" stroke-width="5" stroke-linecap="round"/>
+  <path d="M66 8 L79 6 M68 14 L81 14 M68 20 L80 22 M66 26 L77 29" stroke="#a8b278" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="67" cy="17" r="9.5" fill="#a8b278" stroke="#1b1216" stroke-width="3"/>
 </svg>

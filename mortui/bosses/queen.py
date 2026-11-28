@@ -32,6 +32,7 @@ import math
 import balance
 from mortui.creatures.base import Creature
 from mortui.creatures.skeleton import shot_clear
+from mortui.systems import bob
 from mortui.systems import player as player_sys
 from mortui.systems.combat import Hit
 from mortui.world import flowfield, physics
@@ -127,6 +128,7 @@ class Queen(Creature):
         self.locked_hits = 0
         self.locked_damage = 0.0
         self.big_steer = ""
+        self.bob_target: tuple[float, float] | None = None
 
     # ---- stats -----------------------------------------------------------------------------------
     @property
@@ -152,6 +154,8 @@ class Queen(Creature):
 
     def windup_time(self, kind: str | None = None) -> float:
         kind = kind or self.attack_kind or "bite"
+        if kind == "bob_smash":
+            return self.bstats["bite"]["windup"]
         return self.bstats[kind]["windup"]
 
     def windup_left(self, now: float) -> float:
@@ -248,10 +252,11 @@ class Queen(Creature):
         active = world.ai_on and p is not None and not p.dead and not p.notarget
         if self.state == "windup":
             if not active:
-                self.windup_start, self.attack_kind = None, None
+                self.windup_start, self.attack_kind, self.bob_target = None, None, None
                 self._set_state("idle")
             else:
-                self._turn_to(math.atan2(p.y - self.y, p.x - self.x), dt)
+                tx, ty = self.bob_target if (self.attack_kind == "bob_smash" and self.bob_target is not None) else (p.x, p.y)
+                self._turn_to(math.atan2(ty - self.y, tx - self.x), dt)
                 if now >= self.windup_start + self.windup_time() - balance.TIME_EPSILON:
                     self._release(world, p, now)
         elif self.state == "attack" and self.state_time >= balance.ATTACK_STRIKE_TIME - balance.TIME_EPSILON:
@@ -371,6 +376,12 @@ class Queen(Creature):
             if web_ok:
                 self._start(world, p, now, "web", forced=True)
             return
+        if getattr(getattr(world, "bob", None), "wall", None) is not None and now >= self.cooldown_until - balance.TIME_EPSILON:
+            spot = bob.boss_near_wall(world, self)
+            if spot is not None and (not self.melee_clear(world, p) or not shot_clear(world, self, p)):
+                self.bob_target = spot
+                self._start(world, p, now, "bob_smash")
+                return
         if self.melee_mode(p):
             if bite_ok and now >= self.cooldown_until - balance.TIME_EPSILON:
                 self._start(world, p, now, "bite")
@@ -392,7 +403,12 @@ class Queen(Creature):
         kind = self.attack_kind or "bite"
         self.windup_start = None
         self.attack_time = now
+        self.bob_target = None
         self._set_state("attack")
+        if kind == "bob_smash":
+            self.cooldown_until = now + self.bstats["bite"]["cooldown"]
+            bob.boss_smash(world, self)
+            return
         if kind == "web":
             from mortui.weapons import projectiles
             w = self.bstats["web"]

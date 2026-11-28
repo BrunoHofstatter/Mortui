@@ -267,12 +267,18 @@ def specialis_machine(world):
 
 
 def ammo_full(p) -> bool:
-    """Every gun's magazine and reserve full and the Saber battery charged (the Laser has no ammo)."""
+    """Every gun's magazine and reserve full (Tech Charge charges included) and the Saber battery charged
+    (the Laser and Boomerang have no ammo)."""
     from mortui.weapons import base as wb
     for _i, gun in p.weapons.guns():
-        if gun.heat is not None:
-            continue
         s = wb.wstats(gun)
+        mode = s.get("ammo", "mag")
+        if mode in ("heat", "none"):
+            continue
+        if mode == "charges":
+            if gun.reserve < s["reserve"]:
+                return False
+            continue
         if gun.mag < s["magazine"] or gun.reserve < s["reserve"]:
             return False
     m = p.weapons.melee

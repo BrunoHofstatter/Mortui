@@ -188,13 +188,7 @@ def step_shot(world, s: EnemyShot, dt: float) -> None:
                 return
             origin = (s.x - s.dx, s.y - s.dy)           # pushed away along the flight
             player_sys.queue_hit(p, Hit(s.damage, s.owner_name, s.pierce, origin, s.tier,
-                                        kind="projectile", sender=s.owner, sender_ref=s.owner_ref))
-            if s.slow is not None:                       # the Queen's web: slowed (strongest slow counts)
-                from mortui.systems import status
-                amount, secs, source = s.slow
-                status.set_slow(p, source, amount, world.time + secs)
-                world.emit("status", f"player slowed {amount * 100:.0f}% for {secs:g} s by {s.owner_name}'s {s.kind}",
-                           what="slow", source=source, amount=amount, x=p.x, y=p.y)
+                                        kind="projectile", sender=s.owner, sender_ref=s.owner_ref, slow=s.slow))
             owner = _owner(world, s)
             if owner is not None:
                 owner.landed += 1
