@@ -14,6 +14,12 @@ Inside a slide (the `SlideControls` input layer, under the console + dev keys, a
 PageUp or the ◀ ▶ buttons at the top go to the next / previous slide of the part (clamped, a click there never
 fires), Backspace reloads it and Esc goes back to the slide list; both only when no menu or side panel is open
 (their own Esc / Backspace come first). Arrow keys stay movement.
+
+Waves (the rework of 2026-11-29): a slide with `waves` gets a runner for its match scene (`update`, at the start of
+every frame): the first group at once, then one every `wave_every` GAME seconds (paused time doesn't count), in
+turn; a wave due while PRESENT_WAVE_CAP creatures or more are alive is skipped. The lines run through the console
+path (`run_command`), like a scenario's setup. A new scene (reload, next slide, the menu) drops the runner.
+`waves off` / `waves on` / `waves now` in the console.
 """
 
 from __future__ import annotations
@@ -96,6 +102,8 @@ class Presentation:
         self._prev_hidden: bool | None = None
         self.layer = SlideControls(self)
         self.loads = 0                            # slides loaded since start (panel)
+        self.waves: pres.Waves | None = None      # the waves of the slide playing (None: no waves)
+        self._wave_scene = None                   # the match scene `waves` belongs to
 
     # ---- the file ------------------------------------------------------------------------------------
     def reload(self) -> list[str]:
@@ -112,14 +120,55 @@ class Presentation:
         return self.problems
 
     def lookup(self, sid: str):
-        """The Scenario of a slide id (`present_<part>_<slide>`), or None (App.load_scenario asks this)."""
-        for pi, si, _slide in self.deck.all_slides():
-            if pres.slide_id(pi, si) == sid:
-                try:
-                    return pres.slide_scenario(self.deck, pi, si, self.app.scenarios)
-                except KeyError:
-                    return None
-        return None
+        """The Scenario of a slide id (`present_<part>_<slide>`), or None (App.load_scenario asks this). A "random"
+        slide gets a fresh match seed every time (the same one Play uses)."""
+        where = pres.find(self.deck, sid)
+        if where is None:
+            return None
+        try:
+            return pres.slide_scenario(self.deck, *where, self.app.scenarios, fresh_seed=self.app.match_seed())
+        except KeyError:
+            return None
+
+    # ---- waves ---------------------------------------------------------------------------------------
+    def update(self) -> None:
+        """Every frame (App.frame, before the steps): start the runner for a new slide scene, fire what's due."""
+        app = self.app
+        scene = app.scene
+        world = getattr(scene, "world", None)
+        if world is None or getattr(scene, "ending", None) is not None:
+            return
+        if scene is not self._wave_scene:
+            self._wave_scene = scene
+            self.waves = None
+            where = pres.find(self.deck, getattr(scene, "scenario", None) or "")
+            if where is not None:
+                slide = self.deck.parts[where[0]].slides[where[1]]
+                if slide.waves:
+                    every = slide.wave_every if slide.wave_every is not None else balance.PRESENT_WAVE_EVERY
+                    self.waves = pres.Waves(slide.waves, every, next_at=world.time)
+                    app.events.emit("present", f"waves: {len(slide.waves)} group(s), every {every:g} s, cap "
+                                               f"{balance.PRESENT_WAVE_CAP}", what="waves")
+        if self.waves is None:
+            return
+        from mortui.creatures.registry import alive
+        n = len(alive(world))
+        group, what = pres.next_wave(self.waves, world.time, n, balance.PRESENT_WAVE_CAP)
+        if what == "skip":
+            app.events.emit("present", f"wave skipped: {n} alive (cap {balance.PRESENT_WAVE_CAP})", what="wave_skip")
+        if group is None:
+            return
+        app.events.emit("present", f"wave {self.waves.fired}: group {group + 1}", what="wave", group=group + 1)
+        for line in self.waves.groups[group]:
+            ok, out = app.run_command(line, source="waves")
+            if not ok and app.dev is not None:
+                for text in out:
+                    app.dev.message(text, balance.COLOR_DEV_ERROR)
+
+    def waves_here(self) -> pres.Waves:
+        if self.waves is None or self._wave_scene is not self.app.scene:
+            raise CommandError("This slide has no waves.")
+        return self.waves
 
     def scenario_ids(self) -> list[str]:
         return [pres.slide_id(pi, si) for pi, si, _s in self.deck.all_slides()]
@@ -304,6 +353,10 @@ class Presentation:
         info = {"active": self.active, "dev layer": ("created" if self.owns_dev else "kept") if self.active else "-",
                 "parts": len(self.deck.parts), "slides": self.deck.slide_count(), "problems": len(self.problems),
                 "loads": self.loads}
+        if self.waves is not None and self._wave_scene is self.app.scene:
+            w = self.waves
+            info["waves"] = (f"{'on' if w.on else 'off'}, next group {w.index + 1}/{len(w.groups)}, every {w.every:g} s,"
+                             f" fired {w.fired}, skipped {w.skipped}")
         if self.part is not None:
             part = self.deck.parts[self.part]
             info["part"] = f"{self.part + 1} {part.name}"
@@ -402,7 +455,9 @@ def register_commands(reg) -> None:
                "dev": "on" if ctx.dev is not None else "off",
                "hidden": "on" if ctx.dev is not None and ctx.dev.hidden else "off",
                "save": "memory" if ctx.save.in_memory else "file",
-               "scene": type(ctx.scene).__name__ if ctx.scene is not None else "-"}[what]
+               "scene": type(ctx.scene).__name__ if ctx.scene is not None else "-",
+               "waves": (f"{c.waves.fired}{'' if c.waves.on else ' off'}"
+                         if c.waves is not None and c._wave_scene is ctx.scene else "-")}[what]
         if got != value:
             ctx.emit("error", f"present expect {what} {value}: got {got}")
             raise CommandError(f"present expect {what}: wanted {value}, got {got}")
@@ -410,6 +465,25 @@ def register_commands(reg) -> None:
 
     def pos(v):
         return None if v >= 1 else "must be 1 or more"
+
+    def waves(ctx, state=None):
+        c = ctrl_of(ctx)
+        w = c.waves_here()
+        world = ctx.require_world()
+        if state == "now":
+            w.on = True
+            w.next_at = world.time
+            return f"Wave group {w.index + 1} comes now; then every {w.every:g} s."
+        if state is not None:
+            w.on = state == "on"
+            if w.on:
+                w.next_at = min(w.next_at, world.time + w.every)
+            ctx.emit("present", f"waves {state} (command)", what="waves")
+        left = max(0.0, w.next_at - world.time)
+        return (f"Waves {'on' if w.on else 'off'}: next group {w.index + 1}/{len(w.groups)} "
+                + (f"in {left:.1f} s" if w.on else "when they're back on")
+                + f", every {w.every:g} s, skipped when {balance.PRESENT_WAVE_CAP}+ are alive; "
+                  f"fired {w.fired}, skipped {w.skipped}.")
 
     reg.add("present", show, help="presentation state: part, slide, dev layer, save, problems")
     reg.add("present start", start, help="start the presentation (dev layer hidden, in-memory save): the part list")
@@ -424,8 +498,11 @@ def register_commands(reg) -> None:
     reg.add("present reset", reset, help="load the slide again (Backspace)")
     reg.add("present menu", menu, help="back to the part's slide list (Esc)")
     reg.add("reload presentation", reload_, help="read dev/presentation.py again")
+    reg.add("waves", waves, args=[Arg("state", CHOICE, optional=True, choices=["on", "off", "now"])],
+            help="the slide's creature waves: show, stop (off), go on (on), or the next group right away (now)",
+            example="waves off")
     reg.add("present expect", expect,
-            args=[Arg("what", CHOICE, choices=["active", "part", "slide", "dev", "hidden", "save", "scene"],
+            args=[Arg("what", CHOICE, choices=["active", "part", "slide", "dev", "hidden", "save", "scene", "waves"],
                       what="value"),
                   Arg("value", "str")],
             help="automation: fail the run unless the presentation value matches", example="present expect slide 2")

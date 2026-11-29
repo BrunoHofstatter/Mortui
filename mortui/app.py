@@ -544,6 +544,7 @@ class App:
             raise RuntimeError("Forced crash (the 'crash' command): testing the bug record.")
         t0 = time.perf_counter()
         self._run_later()
+        self.presentation.update()                  # a slide's creature waves (game time)
         audio.update_music(real_dt)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:

@@ -385,6 +385,8 @@ PRESENT_ARROW_GAP = 8                   # px between the two
 PRESENT_ARROW_TOP = 10                  # px from the top of the screen (centered horizontally)
 PRESENT_ARROW_ALPHA = 150               # 0-255: the buttons' fill while not hovered (they stay out of the way)
 PRESENT_ARROW_GLYPH = 0.32              # the triangle's half-height as a share of the button height
+PRESENT_WAVE_EVERY = 15.0               # game s between a slide's creature waves (a slide's "wave_every" overrides it)
+PRESENT_WAVE_CAP = 30                   # a wave due with this many creatures (or more) alive is skipped
 FPS_COUNTER_FONT_SIZE = 16              # the FPS counter setting (left of the minimap, top)
 FPS_COUNTER_GAP = 12                    # px left of the minimap
 FPS_SMOOTHING = 0.1                     # weight of the newest frame
@@ -2419,6 +2421,9 @@ def load_checks():
          and all(is_int(v) and v > 0 for v in PRESENT_ARROW_SIZE), "PRESENT_ARROW_SIZE must be (w, h) in px")
     need(is_int(PRESENT_ARROW_ALPHA) and 0 <= PRESENT_ARROW_ALPHA <= 255, "PRESENT_ARROW_ALPHA must be 0-255")
     need(is_num(PRESENT_ARROW_GLYPH) and 0 < PRESENT_ARROW_GLYPH < 0.5, "PRESENT_ARROW_GLYPH must be in (0, 0.5)")
+    need(is_num(PRESENT_WAVE_EVERY) and PRESENT_WAVE_EVERY > 0, "PRESENT_WAVE_EVERY must be > 0 s")
+    need(is_int(PRESENT_WAVE_CAP) and 1 <= PRESENT_WAVE_CAP <= CREATURE_MAX,
+         "PRESENT_WAVE_CAP must be 1..CREATURE_MAX")
     need(is_int(MENU_BG_SEED), "MENU_BG_SEED must be a whole number")
     need(is_int(MENU_BG_DARKEN) and 0 <= MENU_BG_DARKEN <= 255, "MENU_BG_DARKEN must be a whole number 0-255")
     need(is_num(MENU_BG_FADE_IN) and MENU_BG_FADE_IN >= 0, "MENU_BG_FADE_IN must be a number >= 0")

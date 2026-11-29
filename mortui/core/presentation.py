@@ -10,6 +10,11 @@ The file (plain Python, loaded by path like dev/scenarios.py, so the copy next t
     ]
     ALWAYS = ["buddha on"]        # every slide's setup ends with these lines
 
+A slide may also have `"seed": "random"` (a new match seed every time it loads: e.g. the switch room changes) and
+`waves`: a list of groups (each a list of command lines) run in turn, the first at once, then one every
+`wave_every` game seconds (default PRESENT_WAVE_EVERY), A, B, A, B... (`next_wave` below; the runner lives in
+scenes/presentation.py).
+
 A slide is a scenario with no second format: `slide_scenario` turns it into a `Scenario` (setup = the base
 scenario's setup + the slide's own lines + ALWAYS; difficulty / seed: the slide's, else the base's) that loads
 through the same scenario loader as test mode (checked first, fresh match, setup run). Overlays never turn on
@@ -23,7 +28,8 @@ from dataclasses import dataclass
 
 from mortui.core import scenarios as sc_mod
 
-SLIDE_FIELDS = ("name", "scenario", "difficulty", "seed", "setup")
+SLIDE_FIELDS = ("name", "scenario", "difficulty", "seed", "setup", "waves", "wave_every")
+RANDOM = "random"                         # "seed": "random" -> a fresh match seed at every load
 PART_FIELDS = ("name", "slides")
 ID_PREFIX = "present"
 
@@ -33,8 +39,10 @@ class Slide:
     name: str
     scenario: str | None = None           # base scenario id (dev/scenarios.py) or None
     difficulty: str | None = None
-    seed: int | None = None
+    seed: int | str | None = None         # a whole number, RANDOM, or None (the base scenario's)
     setup: tuple[str, ...] = ()
+    waves: tuple[tuple[str, ...], ...] = ()
+    wave_every: float | None = None       # game seconds between waves (None: PRESENT_WAVE_EVERY)
 
 
 @dataclass(frozen=True)
@@ -140,20 +148,31 @@ def _parse_slide(rs, scenario_ids) -> tuple[Slide | None, str]:
     if diff is not None and diff not in sc_mod.DIFFICULTIES:
         bad.append(f"'difficulty' must be {' or '.join(sc_mod.DIFFICULTIES)} (got {diff!r})")
     seed = rs.get("seed")
-    if seed is not None and not (_is_int(seed) and seed >= 0):
-        bad.append(f"'seed' must be a whole number >= 0 (got {seed!r})")
+    if seed is not None and seed != RANDOM and not (_is_int(seed) and seed >= 0):
+        bad.append(f"'seed' must be a whole number >= 0 or \"{RANDOM}\" (got {seed!r})")
     if base is None and (diff is None or seed is None):
         bad.append("needs 'difficulty' and 'seed' (or a base 'scenario')")
     setup = rs.get("setup", ())
     if not _lines(setup):
         bad.append("'setup' must be a list of command lines (text)")
+    waves = rs.get("waves", ())
+    if not (isinstance(waves, (list, tuple)) and all(_lines(g) and g for g in waves)):
+        bad.append("'waves' must be a list of groups, each a non-empty list of command lines (text)")
+        waves = ()
+    every = rs.get("wave_every")
+    if every is not None and not (isinstance(every, (int, float)) and not isinstance(every, bool) and every > 0):
+        bad.append(f"'wave_every' must be a number of seconds > 0 (got {every!r})")
+    if every is not None and not waves:
+        bad.append("'wave_every' needs 'waves'")
     if bad:
         return None, "; ".join(bad)
-    return Slide(name.strip(), base, diff, seed, tuple(setup)), ""
+    return Slide(name.strip(), base, diff, seed, tuple(setup), tuple(tuple(g) for g in waves),
+                 float(every) if every is not None else None), ""
 
 
-def slide_scenario(deck: Deck, pi: int, si: int, scenarios: dict) -> sc_mod.Scenario:
-    """The Scenario a slide loads as. Raises KeyError for a missing slide or base scenario."""
+def slide_scenario(deck: Deck, pi: int, si: int, scenarios: dict, fresh_seed: int = 0) -> sc_mod.Scenario:
+    """The Scenario a slide loads as (`fresh_seed`: the seed of a "random" slide). Raises KeyError for a missing slide
+    or base scenario."""
     slide = deck.parts[pi].slides[si]
     base = scenarios[slide.scenario] if slide.scenario is not None else None
     setup = (base.setup if base is not None else ()) + slide.setup + tuple(deck.always)
@@ -164,10 +183,46 @@ def slide_scenario(deck: Deck, pi: int, si: int, scenarios: dict) -> sc_mod.Scen
         about=f"Presentation, part {pi + 1} ({part.name}), slide {si + 1}/{len(part.slides)}"
               + (f", built on scenario '{slide.scenario}'" if slide.scenario else ""),
         difficulty=slide.difficulty if slide.difficulty is not None else base.difficulty,
-        seed=slide.seed if slide.seed is not None else base.seed,
+        seed=fresh_seed if slide.seed == RANDOM else slide.seed if slide.seed is not None else base.seed,
         setup=setup,
         overlays=(),
     )
+
+
+def find(deck: Deck, sid: str) -> tuple[int, int] | None:
+    """A slide scenario id -> (part, slide) 0-based, or None."""
+    for pi, si, _slide in deck.all_slides():
+        if slide_id(pi, si) == sid:
+            return pi, si
+    return None
+
+
+@dataclass
+class Waves:
+    """A slide's waves while it plays (scenes/presentation.py keeps one per match scene)."""
+    groups: tuple[tuple[str, ...], ...]
+    every: float
+    next_at: float                        # game time of the next wave
+    index: int = 0                        # the next group
+    on: bool = True
+    fired: int = 0
+    skipped: int = 0
+
+
+def next_wave(w: Waves, now: float, alive: int, cap: int) -> tuple[int | None, str]:
+    """One check (every frame). Returns (group index to run now or None, what happened: "" | "fire" | "skip").
+    Due and under the cap: that group, the next one queued. Due at or over the cap: skipped (the turn moves on, so
+    the A / B order stays). Off: nothing (the timer waits)."""
+    if not w.on or not w.groups or now < w.next_at:
+        return None, ""
+    w.next_at = now + w.every
+    group = w.index
+    w.index = (w.index + 1) % len(w.groups)
+    if alive >= cap:
+        w.skipped += 1
+        return None, "skip"
+    w.fired += 1
+    return group, "fire"
 
 
 def step(index: int, count: int, delta: int) -> int:

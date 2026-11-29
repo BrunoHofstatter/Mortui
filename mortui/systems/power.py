@@ -627,11 +627,13 @@ def register_commands(reg) -> None:
     def task_keys_ok(text):
         keys = [k.strip().lower() for k in text.replace(",", " ").split()]
         built = tasks_base.built()
+        if keys == ["all"]:
+            return None
         bad = [k for k in keys if k not in built]
         if bad:
             return f"not built: {', '.join(bad)} (built: {', '.join(built)})"
-        if not keys or len(set(keys)) != len(keys) or len(keys) > balance.POWER_TASK_OPTIONS:
-            return f"1 to {balance.POWER_TASK_OPTIONS} different tasks"
+        if not keys or len(set(keys)) != len(keys):
+            return "different task keys (or all)"
         return None
 
     def power_offer(ctx, tasks):
@@ -640,6 +642,8 @@ def register_commands(reg) -> None:
         if ps.paid:
             raise CommandError("A payment is running: the offer changes after it (or 'power off').")
         keys = [k.strip().lower() for k in tasks.replace(",", " ").split()]
+        if keys == ["all"]:
+            keys = list(tasks_base.built())          # every built task (the presentation's task slides)
         ps.offer = tuple(sorted(keys, key=tasks_base._order))
         ps.selected = ps.offer[0] if len(ps.offer) == 1 else None
         if ps.menu_open:
@@ -773,7 +777,8 @@ def register_commands(reg) -> None:
     reg.add("power flicker", power_flicker, help="replay the power-on light wave")
     reg.add("power room", power_room, args=[Arg("where", REST, help="library | taxidermy | master")],
             help="move the switch to the spot in that room (best in a scenario's setup)", example="power room library")
-    reg.add("power offer", power_offer, args=[Arg("tasks", REST, check=task_keys_ok, help="built task keys")],
+    reg.add("power offer", power_offer, args=[Arg("tasks", REST, check=task_keys_ok,
+                                                   help="built task keys, or all (every built task)")],
             help="force the task offer (before paying)", example="power offer quick_math timing_bar")
     reg.add("power attempts", power_attempts, args=[Arg("n", INT, check=att_ok)],
             help="set the attempts used of the current payment", example="power attempts 2")

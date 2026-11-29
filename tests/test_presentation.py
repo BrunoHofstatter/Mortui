@@ -161,3 +161,48 @@ def test_showcase_refuses_a_room_without_spots(map_data):
     w = make_world(map_data)
     with pytest.raises(ValueError):
         clue.showcase(w, "Kitchen")
+
+
+# ---- rework 2026-11-29: waves, random seed --------------------------------------------------------------------
+def test_waves_and_random_seed_parse():
+    data = {"PARTS": [{"name": "A", "slides": [
+        slide(name="Fight", waves=[["spawn zombie 3"], ["spawn bat 2", "spawn tank"]], wave_every=10),
+        slide(name="Rand", seed="random"),
+        slide(name="Bad waves", waves=[[]]),
+        slide(name="Bad every", waves=[["spawn zombie"]], wave_every=0),
+        slide(name="Every alone", wave_every=5),
+        slide(name="Bad seed", seed="sometimes"),
+    ]}]}
+    deck, problems = pres.parse(data)
+    fight, rand = deck.parts[0].slides
+    assert fight.waves == (("spawn zombie 3",), ("spawn bat 2", "spawn tank")) and fight.wave_every == 10.0
+    assert rand.seed == pres.RANDOM
+    assert len(problems) == 4
+    assert pres.slide_scenario(deck, 0, 1, {}, fresh_seed=77).seed == 77
+    assert pres.slide_scenario(deck, 0, 0, {}, fresh_seed=77).seed == 1        # a fixed seed stays
+    assert pres.slide_scenario(deck, 0, 0, {}).setup == ("god on",)            # waves are not setup lines
+    assert pres.find(deck, "present_1_2") == (0, 1) and pres.find(deck, "present_9_9") is None
+
+
+def test_next_wave_alternates_waits_and_skips_over_the_cap():
+    w = pres.Waves((("a",), ("b",)), every=15.0, next_at=0.0)
+    assert pres.next_wave(w, 0.0, alive=0, cap=30) == (0, "fire")           # the first group at once
+    assert pres.next_wave(w, 14.9, alive=0, cap=30) == (None, "")
+    assert pres.next_wave(w, 15.0, alive=5, cap=30) == (1, "fire")
+    assert pres.next_wave(w, 30.0, alive=30, cap=30) == (None, "skip")       # too many alive: A is skipped...
+    assert pres.next_wave(w, 45.0, alive=0, cap=30) == (1, "fire")           # ...and the turn moved on to B
+    assert (w.fired, w.skipped) == (3, 1)
+    w.on = False
+    assert pres.next_wave(w, 100.0, alive=0, cap=30) == (None, "")
+    w.on = True
+    assert pres.next_wave(w, 100.0, alive=0, cap=30) == (0, "fire")
+
+
+def test_the_real_file_has_the_agreed_coins_and_no_aim_lock():
+    data = loader.load_data_file(paths.PRESENTATION_FILE, "dev/presentation.py")
+    deck, problems = pres.parse(data)
+    assert problems == []
+    for pi, si, s in deck.all_slides():
+        assert not any(line.split()[0] == "aim" for line in s.setup), s.name      # the mouse always aims
+        free = s.name == "Free play"
+        assert ("coins 3141592" in s.setup) != free, s.name

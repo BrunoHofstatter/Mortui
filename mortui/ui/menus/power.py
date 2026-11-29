@@ -92,6 +92,10 @@ class PowerMenu(widgets.PausingMenu):
         ps = self.ps()
         self.view = ps.phase
         pw, ph = balance.POWER_PANEL_SIZE
+        if ps.phase == "offer" and ps.offer:           # more cards than usual (`power offer all`): wider panel
+            cw, _ch = balance.POWER_CARD_SIZE
+            need = len(ps.offer) * cw + (len(ps.offer) - 1) * balance.POWER_CARD_GAP + 2 * balance.MENU_PAD_PX
+            pw = max(pw, min(need, balance.SCREEN_W - 2 * balance.MENU_PAD_PX))
         cx, cy = balance.SCREEN_W // 2, balance.SCREEN_H // 2
         self.panel_rect = pygame.Rect(cx - pw // 2, cy - ph // 2, pw, ph)
         pad = balance.MENU_PAD_PX

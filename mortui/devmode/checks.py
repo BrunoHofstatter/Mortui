@@ -819,7 +819,9 @@ def check_scenarios(report: Report, registry, ctx, scenarios=None, keys=None) ->
 
 def check_presentation(report: Report, registry, ctx, scenarios=None) -> None:
     """dev/presentation.py (slice 25): parts and slides well formed, base scenarios exist, every slide's setup (with
-    ALWAYS) passes the same command check as a scenario's."""
+    ALWAYS) and wave groups pass the same command check as a scenario's."""
+    import dataclasses
+
     from mortui.core import presentation as pres
     from mortui.devmode.overlays import OVERLAYS
     from mortui.scenes.presentation import read_file
@@ -832,6 +834,9 @@ def check_presentation(report: Report, registry, ctx, scenarios=None) -> None:
     for pi, si, slide in deck.all_slides():
         sc = pres.slide_scenario(deck, pi, si, scenarios)
         errors = sc_mod.check(sc, registry, ctx, OVERLAYS)
+        for gi, group in enumerate(slide.waves, 1):     # wave lines: the same command check
+            wave = dataclasses.replace(sc, setup=group)
+            errors += [f"wave {gi}: {e}" for e in sc_mod.check(wave, registry, ctx, OVERLAYS)]
         bad += bool(errors)
         report.errors += [f"presentation slide {pi + 1}.{si + 1} ({slide.name}): {e}" for e in errors]
     if not deck.parts and not problems:

@@ -563,8 +563,10 @@ def _match_room(names, word: str) -> str:
 
 
 def parse_tp(ctx, text: str) -> tuple:
-    """`tp` target -> ("room", name) | ("object", id) | ("xy", x, y). Raises CommandError."""
+    """`tp` target -> ("room", name) | ("object", id) | ("switch",) | ("xy", x, y). Raises CommandError."""
     words = text.split()
+    if len(words) == 1 and words[0].lower() == "switch":
+        return ("switch",)
     if len(words) == 2:
         try:
             return ("xy", float(words[0]), float(words[1]))
@@ -659,6 +661,13 @@ def register_commands(reg) -> None:
         if kind == "xy":
             x, y = val
             where = f"{x:g},{y:g}"
+        elif kind == "switch":
+            sid = world.power.switch
+            obj = world.power.switches.get(sid) if sid is not None else None
+            if obj is None:
+                raise CommandError("This map has no power switch.")
+            x, y = obj.center
+            where = f"the power switch #{obj.id}"
         elif kind == "object":
             obj = next((o for o in world.map.data.objects if o.id == val[0]), None)
             if obj is None:
@@ -735,7 +744,7 @@ def register_commands(reg) -> None:
                                       what="armor tier or piece", help="none|weak|strong (all pieces) or a piece"),
                                   Arg("tier", CHOICE, optional=True, choices=list(TIERS), what="armor tier")],
             help="show / set armor", example="armor helmet strong")
-    reg.add("tp", tp, args=[Arg("target", REST, check=_tp_problem, help="a room name, #id or x y (tiles)")],
+    reg.add("tp", tp, args=[Arg("target", REST, check=_tp_problem, help="a room name, #id, switch (this match's power switch) or x y (tiles)")],
             help="teleport to the nearest free spot (Shift + middle click: to the mouse)", example="tp lib")
     reg.add("room", room, help="the room(s) under the player")
     reg.add("walk", walk, args=[Arg("dx", FLOAT), Arg("dy", FLOAT),
