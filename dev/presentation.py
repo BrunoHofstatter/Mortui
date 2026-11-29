@@ -38,22 +38,25 @@ _YOU = "tp 158 58"
 _THEM = "at=186,58"
 
 
-def _fight(name, guns, melee, wave_a, wave_b):
+def _fight(name, guns, melee, wave_a, wave_b, tier=None):
     """A weapons + creatures slide: the guns in slots 1-3 (+1 Weapon Slot when there are 3), the melee weapon,
-    infinite ammo (infammo off to show reloads), waves A / B every 15 s from the right."""
+    infinite ammo (infammo off to show reloads), waves A / B every 15 s from the right. `tier`: the creatures' round
+    tier (1-4: hidden HP / damage scaling, 3 = rounds 11-15); None = tier 1."""
     setup = [_COINS, "power on instant=on"]
     if len(guns) > 2:
         setup.append("perk weapon_slot")
     setup += [f"weapon {g} slot={i}" for i, g in enumerate(guns, 1)]
     setup += [f"melee {melee}", "select 1", "infammo on", _YOU]
     return {"name": name, "difficulty": "easy", "seed": _SEED, "setup": setup,
-            "waves": [[f"spawn {c} {_THEM}" for c in wave_a], [f"spawn {c} {_THEM}" for c in wave_b]]}
+            "waves": [[f"spawn {c} {_THEM}{f' tier={tier}' if tier else ''}" for c in wave]
+                      for wave in (wave_a, wave_b)]}
 
 
-def _perk(name, station):
-    """Next to the perk's station with the power on and plenty of coins: E opens it, buy it live."""
+def _perk(name, station, extra=()):
+    """Next to the perk's station with the power on and plenty of coins: E opens it, buy it live. `extra`: more setup
+    lines (run before the teleport)."""
     return {"name": name, "difficulty": "easy", "seed": _SEED, "setup": [
-        _COINS, "power on instant=on", f"tp #{station}",
+        _COINS, "power on instant=on", *extra, f"tp #{station}",
     ]}
 
 
@@ -82,14 +85,14 @@ PARTS = [
     ]},
     {"name": "Weapons & Creatures", "slides": [
         _fight("Pistol, Laser, Knife", ["pistol", "laser"], "knife",
-               ["zombie 10", "zombie 3 shield", "skeleton 4"],
-               ["spider 5", "web_spider 4", "translucent_spider 4"]),
+               ["zombie 2", "skeleton 2"],
+               ["spider 2", "web_spider 2", "translucent_spider 2"]),
         _fight("Rifle, Rainbow, Slime, Saber", ["rifle", "rainbow", "slime_gun"], "saber",
                ["bat 10", "tank"],
-               ["bomb_skeleton 6", "tank"]),
+               ["bomb_skeleton 3", "tank"]),
         _fight("Sniper, Ray Gun, Shotgun, Hammer", ["sniper", "ray_gun", "shotgun"], "hammer",
                ["volatile_bomber 5", "splasher 5"],
-               ["zigzag_bat 8", "poison_zombie 6"]),
+               ["zigzag_bat 8", "poison_zombie 6"], tier=3),
         _fight("Pulse, Boomerang, Charge, Hammer", ["pulse_cannon", "boomerang", "tech_charge"], "hammer",
                ["carrier_zombie 4", "baby_zombie 8"],
                ["hound 7"]),
@@ -129,7 +132,7 @@ PARTS = [
         _perk("+1 Perk Slot", 49),
         _perk("Energy Shield", 119),
         _perk("Heaven's TP", 118),
-        _perk("Fast Hands", 65),
+        _perk("Fast Hands", 65, ["weapon rainbow slot=1", "weapon rifle u1 slot=2", "select 1"]),
         _perk("Sacrifice of Arms", 66),
         _perk("Barricadman", 31),
         _perk("Bob the Builder?", 116),

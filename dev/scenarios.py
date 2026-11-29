@@ -1970,7 +1970,7 @@ SCENARIOS = {
         "about": "Slice 25, headless: the presentation driven by 'later' lines (they survive scene changes): the part "
                  "list, Weapons & Creatures' slides, the Lineup slide, prev / next clamped at the part's end, Free "
                  "play, Backspace (reset), Esc (the slide list), the notes slide (every Dining spot, own texts), a "
-                 "fight slide's waves (A at once, B 15 s later, waves off / now), 'up', the all-tasks switch, stop -> "
+                 "fight slide's waves (A at once, B 15 s later, waves off / now), 'up 1' / 'up' / 'up 0', the all-tasks switch, stop -> "
                  "the main menu with the dev layer as it was. 'present expect' fails the run. Shots: "
                  "dev/screens/present_*.png.",
         "difficulty": "easy",
@@ -2008,15 +2008,16 @@ SCENARIOS = {
             "later 236 present slide 2 1",
             "later 238 present expect waves 1",
             "later 300 shot present_7_wave_a",
-            "later 301 up",
-            "later 302 up max",
+            "later 301 up 1",
+            "later 302 up",
+            "later 303 up 0",
             "later 1150 present expect waves 2",
             "later 1180 shot present_8_wave_b",
             "later 1181 waves off",
-            "later 1182 present expect waves 2 off",
+            "later 1182 present expect waves 2-off",
             "later 1183 killall",
             "later 1184 waves now",
-            "later 1186 present expect waves 3",
+            "later 1186 present expect waves 3-off",   # 'now' fires even while off, and leaves them off
             "later 1190 present slide 4 3",
             "later 1192 present expect waves -",
             "later 1200 power open",

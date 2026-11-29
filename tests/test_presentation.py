@@ -206,3 +206,16 @@ def test_the_real_file_has_the_agreed_coins_and_no_aim_lock():
         assert not any(line.split()[0] == "aim" for line in s.setup), s.name      # the mouse always aims
         free = s.name == "Free play"
         assert ("coins 3141592" in s.setup) != free, s.name
+
+
+def test_waves_now_skips_the_timer_and_the_cap_and_keeps_on_off():
+    w = pres.Waves((("a",), ("b",)), every=15.0, next_at=10.0)
+    w.force = True
+    assert pres.next_wave(w, 2.0, alive=99, cap=30) == (0, "fire")           # before the timer, over the cap
+    assert w.next_at == 17.0 and not w.force                                  # the timer starts again from now
+    assert pres.next_wave(w, 10.0, alive=0, cap=30) == (None, "")             # the old due time is gone
+    w.on = False
+    w.force = True
+    assert pres.next_wave(w, 11.0, alive=0, cap=30) == (1, "fire")
+    assert not w.on                                                           # still off
+    assert pres.next_wave(w, 60.0, alive=0, cap=30) == (None, "")

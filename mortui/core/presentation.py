@@ -207,20 +207,28 @@ class Waves:
     on: bool = True
     fired: int = 0
     skipped: int = 0
+    force: bool = False                   # `waves now`: the next check fires, whatever the timer, cap or on / off
 
 
 def next_wave(w: Waves, now: float, alive: int, cap: int) -> tuple[int | None, str]:
     """One check (every frame). Returns (group index to run now or None, what happened: "" | "fire" | "skip").
-    Due and under the cap: that group, the next one queued. Due at or over the cap: skipped (the turn moves on, so
-    the A / B order stays). Off: nothing (the timer waits)."""
-    if not w.on or not w.groups or now < w.next_at:
+    Forced (`waves now`): the next group at once, even over the cap or while off (on / off stays as it was); the
+    timer starts again from now. Otherwise: due and under the cap: that group, the next one queued. Due at or over
+    the cap: skipped (the turn moves on, so the A / B order stays). Off: nothing (the timer waits)."""
+    if not w.groups:
         return None, ""
+    if w.force:
+        w.force = False
+    elif not w.on or now < w.next_at:
+        return None, ""
+    elif alive >= cap:
+        w.next_at = now + w.every
+        w.index = (w.index + 1) % len(w.groups)
+        w.skipped += 1
+        return None, "skip"
     w.next_at = now + w.every
     group = w.index
     w.index = (w.index + 1) % len(w.groups)
-    if alive >= cap:
-        w.skipped += 1
-        return None, "skip"
     w.fired += 1
     return group, "fire"
 

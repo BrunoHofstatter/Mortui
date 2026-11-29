@@ -1247,25 +1247,19 @@ def register_commands(reg) -> None:
         return f"Melee slot: {key}" + (f" U{lv}" if lv else "") + f" ({s['damage']:g} dmg, push {s['knockback']:g})."
 
     def up(ctx, level=None):
-        """The weapon in your hands one upgrade level up (or to a level / max), free, through set_level."""
+        """The weapon in your hands to an upgrade level, free, through set_level: no level = every upgrade (the top),
+        `up 1` / `up 2` / `up 3` that level, `up 0` back to no upgrades."""
         world, p = player_of(ctx)
         lo = p.weapons
         w = lo.held_weapon()
         if w is None:
             raise CommandError("Nothing in your hands.")
         top = upgrades.max_level(w.key)
-        if level is None:
-            if w.level >= top:
-                return f"{w.key} is already U{w.level} (the top): 'up 0' takes it back to the base gun."
-            target = w.level + 1
-        elif level == "max":
-            target = top
-        else:
-            target = level_of(level)
-            if target > top:
-                raise CommandError(f"{w.key} has levels 0..{top}.")
+        target = top if level is None else int(level.lstrip("u"))
+        if target > top:
+            raise CommandError(f"{w.key} has levels 0..{top}.")
         set_level(world, p, lo.held, target, "up command")
-        return f"{w.key} U{target} (refilled)" + (" = the top." if target == top else "; 'up' again for the next.")
+        return f"{w.key} U{target} (refilled)" + (" = every upgrade." if target == top and target else ".")
 
     def ammo_ok(v):
         if v in ("full", "empty"):
@@ -1398,10 +1392,11 @@ def register_commands(reg) -> None:
                                                           "else the one in your hands)")],
             help="give a fresh gun (full ammo, optional upgrade level) and hold it", example="weapon pistol u3 slot=2")
     reg.add("weapons", weapons, help="every owned weapon: ammo, reload, fire and cooldown timers")
-    reg.add("up", up, args=[Arg("level", CHOICE, optional=True, choices=levels + ["max"],
-                                help="u0-u3 or max (default: one level up)")],
-            help="upgrade the weapon in your hands one level, free (the Upgrade Machine's refill too)",
-            example="up")
+    reg.add("up", up, args=[Arg("level", CHOICE, optional=True,
+                                choices=[str(i) for i in range(upgrades.MAX_LEVEL + 1)] + levels,
+                                help="0-3 (0 = no upgrades; default: every upgrade)")],
+            help="set the upgrade level of the weapon in your hands, free (refilled like the Upgrade Machine)",
+            example="up 1")
     reg.add("melee", melee, args=[Arg("key", CHOICE, choices=lambda ctx: melee_keys(), what="melee weapon"),
                                   Arg("level", CHOICE, optional=True, choices=levels, help="upgrade level u0-u3")],
             help="set the melee weapon (optional upgrade level)", example="melee knife u3")

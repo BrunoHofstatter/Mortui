@@ -19,7 +19,7 @@ Waves (the rework of 2026-11-29): a slide with `waves` gets a runner for its mat
 every frame): the first group at once, then one every `wave_every` GAME seconds (paused time doesn't count), in
 turn; a wave due while PRESENT_WAVE_CAP creatures or more are alive is skipped. The lines run through the console
 path (`run_command`), like a scenario's setup. A new scene (reload, next slide, the menu) drops the runner.
-`waves off` / `waves on` / `waves now` in the console.
+`waves off` / `waves on` / `waves now` (the next group at once, skipping the timer and the cap) in the console.
 """
 
 from __future__ import annotations
@@ -456,7 +456,7 @@ def register_commands(reg) -> None:
                "hidden": "on" if ctx.dev is not None and ctx.dev.hidden else "off",
                "save": "memory" if ctx.save.in_memory else "file",
                "scene": type(ctx.scene).__name__ if ctx.scene is not None else "-",
-               "waves": (f"{c.waves.fired}{'' if c.waves.on else ' off'}"
+               "waves": (f"{c.waves.fired}{'' if c.waves.on else '-off'}"
                          if c.waves is not None and c._wave_scene is ctx.scene else "-")}[what]
         if got != value:
             ctx.emit("error", f"present expect {what} {value}: got {got}")
@@ -471,9 +471,10 @@ def register_commands(reg) -> None:
         w = c.waves_here()
         world = ctx.require_world()
         if state == "now":
-            w.on = True
-            w.next_at = world.time
-            return f"Wave group {w.index + 1} comes now; then every {w.every:g} s."
+            w.force = True                       # fired at the start of the next frame (even over the cap / off)
+            ctx.emit("present", "waves now (command)", what="waves")
+            return (f"Wave group {w.index + 1} comes now (skips the timer); "
+                    + (f"then every {w.every:g} s." if w.on else "waves stay off after it."))
         if state is not None:
             w.on = state == "on"
             if w.on:
@@ -499,7 +500,8 @@ def register_commands(reg) -> None:
     reg.add("present menu", menu, help="back to the part's slide list (Esc)")
     reg.add("reload presentation", reload_, help="read dev/presentation.py again")
     reg.add("waves", waves, args=[Arg("state", CHOICE, optional=True, choices=["on", "off", "now"])],
-            help="the slide's creature waves: show, stop (off), go on (on), or the next group right away (now)",
+            help="the slide's creature waves: show, stop (off), go on (on), or the next group right away, skipping the "
+                 "timer and the cap (now)",
             example="waves off")
     reg.add("present expect", expect,
             args=[Arg("what", CHOICE, choices=["active", "part", "slide", "dev", "hidden", "save", "scene", "waves"],
