@@ -1467,7 +1467,7 @@ PLAYER_BLAST_SMOKE_ALPHA = 125          # 0-255 lighter than enemy soot
 PLAYER_BLAST_SPARKS = 18                # golden-orange sparks on detonation
 HUD_C4_DOT_PX = 5                       # px radius of each placed-charge blinking amber dot on HUD
 HUD_C4_DOT_GAP = 14                     # px spacing between HUD placed-charge dots
-BOOMERANG_DRAW_SIZE = 1.05              # tiles: flying / parked / spinning Robotic Boomerang diameter
+BOOMERANG_DRAW_SIZE = 1.7              # tiles: flying / parked / spinning Robotic Boomerang diameter
 BOOMERANG_SPIN_DEG_S = 1080.0           # deg / s rotation speed while flying out / back
 BOOMERANG_SHRED_DEG_S = 2160.0          # deg / s ultra-fast rotation speed during U2/U3 spin
 BOOMERANG_TRAIL_POINTS = 14             # recent flight positions kept for the amber motion trail
@@ -1505,8 +1505,8 @@ PLAYER_ACCEL_TIME = 0.05        # s from standing to full speed (snappy)
 PLAYER_DECEL_TIME = 0.06        # s from full speed to standing
 WALK_MULTIPLIER = 1.0           # speed multipliers; bonuses (perks, upgrades) are ADDED to these (doc 05 §2)
 SPRINT_MULTIPLIER = 1.5
-SPEED_CAP_WALK = 1.8            # safety caps on the multipliers with every bonus (doc 05 §2)
-SPEED_CAP_SPRINT = 2.2
+SPEED_CAP_WALK = 2.5            # safety caps on the multipliers with every bonus (doc 05 §2)
+SPEED_CAP_SPRINT = 3.4
 PLAYER_HITBOX_RADIUS = 0.6      # collision circle (diameter 1.2: fits the map's 2-wide gaps)
 INVULN_TIME = 0.2               # s after a hit: blocks damage and knockback (not body blocking)
 HIT_KNOCKBACK = 6.0             # start speed of a hit's push (push distance = speed / decay = 0.5 tiles)
@@ -1574,14 +1574,14 @@ SABER_BATTERY = 100             # kJ = swings before the hilt bash (doc 05 §7)
 DOT_TICK = 0.5                  # s between damage-over-time ticks (bleed, burn; doc 05 §2)
 PISTOL_DOUBLE_GAP = 0.15        # s from the 1st to the 2nd bullet of a Pistol U2 / U3 pair (doc 05 §6.3)
 PISTOL_DOUBLE_DAMAGE = (0.5, 1.0)   # the 2nd bullet's damage share: U2 half, U3 full
-KNIFE_SPEED_BONUS = (0.15, 0.07)    # Knife U2 "light feet": + walk, + sprint while holding the knife
+KNIFE_SPEED_BONUS = (0.3, 0.15)    # Knife U2 "light feet": + walk, + sprint while holding the knife
 KNIFE_STAB_MULT = 4.0           # Knife U3 stab: x knife damage, one creature, no knockback
-KNIFE_STAB_COOLDOWN = 12.0      # s (separate from the swing)
-KNIFE_BLEED_DPS = 30            # the stab's bleed: damage / s until the creature dies (ticks every DOT_TICK)
+KNIFE_STAB_COOLDOWN = 8.0      # s (separate from the swing)
+KNIFE_BLEED_DPS = 100            # the stab's bleed: damage / s until the creature dies (ticks every DOT_TICK)
 # Slice 27 (doc 05 §6.3-§6.5): the unique upgrades of the Shotgun, Sniper, Rifle and Rainbow Rifle.
 SHOTGUN_STUN_MAX_PELLETS = 2    # Shotgun U3 glancing stun: a creature surviving 1..this many landed pellets of a blast
-SHOTGUN_STUN_TIME = 0.6         # s stunned
-SNIPER_CRIT_ZONE = 0.35         # Sniper U3: the ray passes within this x the creature's radius of its center = crit
+SHOTGUN_STUN_TIME = 1.5         # s stunned
+SNIPER_CRIT_ZONE = 0.25         # Sniper U3: the ray passes within this x the creature's radius of its center = crit
 SNIPER_CRIT_MULT = 2.0          # crit damage multiplier (coins still follow the HP removed)
 RIFLE_LONE_BONUS = 0.45         # Rifle U3 lone target: + damage with no other creature near the target
 RIFLE_LONE_PER_NEIGHBOR = 0.15  # - this per other creature near it (3+ = no bonus)
@@ -1592,29 +1592,29 @@ RAINBOW_TRAIL_WIDTH = 1.0       # tiles (the strip along the burst's first bulle
 RAINBOW_TRAIL_TIME = 3.0        # s a trail lasts
 RAINBOW_SLOW = 0.30             # slow trail: 30% of the creature's speed removed (strongest slow counts)
 RAINBOW_SLOW_LINGER = 0.25      # s the slow stays after the creature leaves the trail
-RAINBOW_SPEED_BONUS = (0.25, 0.20)  # speed trail: + walk, + sprint while the boost runs
+RAINBOW_SPEED_BONUS = (0.6, 0.45)  # speed trail: + walk, + sprint while the boost runs
 RAINBOW_SPEED_TIME = 2.0        # s the boost runs, restarted by touching a speed trail again
 # Slice 28 (doc 05 §6.3-§6.5): the unique upgrades of the Ray Gun, Laser Pistol, Hammer and Red Light Saber.
 RAY_REAR_DAMAGE = (0.5, 1.0)    # Ray Gun U2 / U3 rear shot damage share: U2 50%, U3 full
 RAY_REAR_INTERVAL = 0.5         # s: rear shot's own fire_interval (independent of left click, doc 05 §6.3)
 LASER_HEAT_DAMAGE = 0.5         # Laser U2: damage x (1 + this x heat fraction); +45% at 90% heat
-LASER_HEAT_SPEED = (0.15, 0.10) # Laser U3: + walk, + sprint at full heat while holding it
+LASER_HEAT_SPEED = (0.8, 0.50) # Laser U3: + walk, + sprint at full heat while holding it
 HAMMER_STUN_TIME = 1.0          # Hammer U3: every creature hit is stunned this long (bosses immune)
-SABER_BLOCK_WINDOW = 0.2        # Saber U2: s after a powered swing lands where front attacks are blocked
+SABER_BLOCK_WINDOW = 0.4        # Saber U2: s after a powered swing lands where front attacks are blocked
 SABER_BLOCK_ARC = 90            # degrees: front arc centered on facing that blocks
 SABER_REFLECT_MULT = 2.0        # Saber U3: blocked attacks deal this x saber damage back to the sender
-SLIME_SPEED = 18.0
+SLIME_SPEED = 30.0
 SLIME_RADIUS = 0.18
 SLIME_MAX_BOUNCES = 10
 # Rows are weapon levels, columns are direct / one / two / three or more banks.
 SLIME_DAMAGE = ((30, 55, 75, 90), (41, 74, 101, 121), (51, 92, 126, 151), (60, 110, 150, 180))
-SLIME_BURN_DPS = (0, 10, 15, 20)
+SLIME_BURN_DPS = (0, 15, 30, 45)
 SLIME_BURN_TIME = 3.0
 SLIME_SPREAD_RADIUS = 1.0
 PULSE_POINTS = 7
-PULSE_SPEED = 15.0
+PULSE_SPEED = 20.0
 PULSE_WIDTH = (1.5, 8.0)
-PULSE_CHARGE_STAGES = ((0.5, 11.0, 5), (1.0, 14.0, 4))
+PULSE_CHARGE_STAGES = ((0.3, 14.0, 5), (0.7, 18.0, 4))
 PULSE_RECALL_DAMAGE = 0.5
 PULSE_END_WAIT = 0.5
 # Slice 33: Tech Charge (doc 05 §3, §5.1, §6.2-§6.5, §7).
@@ -1635,14 +1635,14 @@ BOOMERANG_THROW_INTERVAL = 0.6          # s throw-to-throw interval (caps point-
 BOOMERANG_CATCH_DELAY = 0.1             # s min wait after catch before next throw
 BOOMERANG_SPEED_OUT = 16.0              # tiles / s outbound speed
 BOOMERANG_SPEED_BACK = 20.0             # tiles / s return speed (through walls)
-BOOMERANG_HITBOX = 0.6                  # tiles diameter (doc 05 §5.1)
+BOOMERANG_HITBOX = 1.5                  # tiles diameter (doc 05 §5.1)
 BOOMERANG_RADIUS = BOOMERANG_HITBOX / 2 # tiles collision radius
 BOOMERANG_SPIN_TIME = 1.5               # U2 spin duration (s)
-BOOMERANG_VORTEX_TIME = 2.5             # U3 vortex spin duration (s)
-BOOMERANG_SPIN_TICK = 0.25              # s between spin damage ticks
+BOOMERANG_VORTEX_TIME = 1.6             # U3 vortex spin duration (s)
+BOOMERANG_SPIN_TICK = 0.2              # s between spin damage ticks
 BOOMERANG_SPIN_DAMAGE = 0.40            # fraction of boomerang damage per spin tick
-BOOMERANG_PULL_RADIUS = 3.0             # U3 vortex pull radius (tiles)
-BOOMERANG_PULL_SPEED = 3.0              # U3 vortex pull speed (tiles / s, reduced by kb_resist)
+BOOMERANG_PULL_RADIUS = 5.0             # U3 vortex pull radius (tiles)
+BOOMERANG_PULL_SPEED = 10.0              # U3 vortex pull speed (tiles / s, reduced by kb_resist)
 
 WEAPONS = {
     "pistol": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 25, "fire_interval": 0.40,
@@ -1650,8 +1650,8 @@ WEAPONS = {
                "knockback": 0.0,
                "upgrades": (
                    {"damage": 34, "total": 400},
-                   {"damage": 42, "magazine": 16, "unique": "double_barrel", "double": PISTOL_DOUBLE_DAMAGE[0]},
-                   {"damage": 50, "total": 500, "unique": "full_second", "double": PISTOL_DOUBLE_DAMAGE[1]})},
+                   {"damage": 42, "magazine": 16, "knockback": 0.7, "unique": "double_barrel", "double": PISTOL_DOUBLE_DAMAGE[0]},
+                   {"damage": 50, "total": 500, "knockback": 1.4, "unique": "full_second", "double": PISTOL_DOUBLE_DAMAGE[1]})},
     "shotgun": {"type": "gun", "fire_mode": "semi", "shot": "hitscan", "damage": 20, "fire_interval": 0.80,
                 "magazine": 6, "reserve": 42, "reload_time": None, "range": 10.0, "pierce": 0,
                 "knockback": 0.15, "pellets": 8, "spread_angle": 30,
@@ -1952,19 +1952,19 @@ TASKS = {
                  "mixed_bc": (2, 9), "sub": (10, 99)},
     },
     "aim_test": {                # one target at a time, shrinking; time limit = targets x target_life (built in)
-        "easy": {"targets": 12, "target_radius": 28, "target_life": 1.5, "hearts": 4},
-        "hard": {"targets": 15, "target_radius": 18, "target_life": 1.0, "hearts": 2},
+        "easy": {"targets": 12, "target_radius": 28, "target_life": 1.6, "hearts": 4},
+        "hard": {"targets": 15, "target_radius": 18, "target_life": 1.3, "hearts": 2},
     },
     "timing_bar": {
         "easy": {"hits": 5, "zone_width": 0.15, "marker_speed": 1.0, "speed_gain_per_hit": 0.0, "hearts": 3,
                  "time": 20.0},
-        "hard": {"hits": 6, "zone_width": 0.09, "marker_speed": 1.4, "speed_gain_per_hit": 0.10, "hearts": 2,
+        "hard": {"hits": 6, "zone_width": 0.09, "marker_speed": 1.4, "speed_gain_per_hit": 0.05, "hearts": 2,
                  "time": 20.0},
     },
     "signal_conflict": {         # rule_switch_every = (low, high) prompts, both included
-        "easy": {"prompts": 16, "rule_switch_every": (4, 6), "conflict_chance": 0.55, "switch_grace": 0.35,
+        "easy": {"prompts": 16, "rule_switch_every": (3, 5), "conflict_chance": 0.55, "switch_grace": 0.35,
                  "hearts": 3, "time": 30.0},
-        "hard": {"prompts": 24, "rule_switch_every": (2, 3), "conflict_chance": 0.85, "switch_grace": 0.35,
+        "hard": {"prompts": 22, "rule_switch_every": (2, 3), "conflict_chance": 0.85, "switch_grace": 0.35,
                  "hearts": 2, "time": 30.0},
     },
 }
@@ -1990,8 +1990,8 @@ PERK_PRICES = {                 # price multiplier per perk (doc 09 §2)
 }
 MENU_CLOSE_MARGIN = 1.0         # tiles past INTERACT_RADIUS before a side panel closes (doc 10 §1: no flicker)
 QUICK_FIRE_RATE = 1.2           # every gun's fire_interval is divided by this (bursts: burst to burst only)
-SPEED_PERK_WALK = 0.15          # added to the walk multiplier
-SPEED_PERK_SPRINT = 0.10        # added to the sprint multiplier
+SPEED_PERK_WALK = 0.3          # added to the walk multiplier
+SPEED_PERK_SPRINT = 0.2        # added to the sprint multiplier
 MORE_HP_BONUS = 8               # HP (+2 hearts: 20 -> 28)
 GOLDEN_BAG_SIZE = 10            # kills per shuffle bag
 GOLDEN_LUCKY_PER_BAG = 1        # lucky kills per bag
