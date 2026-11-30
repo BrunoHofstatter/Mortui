@@ -18,6 +18,7 @@ import sys
 import pygame
 
 import balance
+from mortui.core import paths
 
 
 def set_dpi_awareness() -> None:
@@ -63,6 +64,7 @@ class Screen:
         self.mode = balance.WINDOW_SCALING
         self.problems: list[str] = []           # shown by the dev layer
         self.surface: pygame.Surface
+        self._set_icon()                         # before set_mode, so the first frame already has it
         if self.mode == "sdl":
             os.environ["SDL_RENDER_SCALE_QUALITY"] = balance.WINDOW_SCALE_FILTER
             try:
@@ -78,6 +80,15 @@ class Screen:
         self.fullscreen = False                  # the Display setting (set_fullscreen)
         self._set_minimum_size()
         self.fix_scaling()
+
+    def _set_icon(self) -> None:
+        """Window / taskbar icon from assets/svg/app_icon.svg (slice 26). A missing or broken file keeps pygame's."""
+        path = os.path.join(paths.SVG_DIR, "app_icon.svg")
+        size = (balance.WINDOW_ICON_SIZE, balance.WINDOW_ICON_SIZE)
+        try:
+            pygame.display.set_icon(pygame.image.load_sized_svg(path, size))
+        except (pygame.error, AttributeError, FileNotFoundError, OSError) as e:
+            self.problems.append(f"window icon: {e}")
 
     # ---- SDL window details ----------------------------------------------------------------------
     def _window(self):

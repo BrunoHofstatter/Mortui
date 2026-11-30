@@ -22,6 +22,8 @@ WINDOW_SCALING = "sdl"          # "sdl" = pygame.SCALED (GPU letterbox) · "manu
 WINDOW_SCALE_FILTER = "linear"  # "linear" (smooth) or "nearest" (sharp pixels) when the window isn't 1280x720
 WINDOW_MIN_W = 320              # smallest window the player can drag it to (px)
 WINDOW_MIN_H = 180
+WINDOW_ICON_SIZE = 64            # window / taskbar icon, rasterized once from assets/svg/app_icon.svg (slice 26)
+GAME_VERSION = "1.0"            # the exe's file properties and the zip name (tools/build_exe.py)
 FPS_CAP = 60                    # frame rate limit
 
 TILE_PX = 20                    # 1 tile = 20 px (doc 12 A2)
@@ -1952,7 +1954,7 @@ TASKS = {
                  "mixed_bc": (2, 9), "sub": (10, 99)},
     },
     "aim_test": {                # one target at a time, shrinking; time limit = targets x target_life (built in)
-        "easy": {"targets": 12, "target_radius": 28, "target_life": 1.6, "hearts": 4},
+        "easy": {"targets": 12, "target_radius": 28, "target_life": 1.6, "hearts": 4},  
         "hard": {"targets": 15, "target_radius": 18, "target_life": 1.3, "hearts": 2},
     },
     "timing_bar": {

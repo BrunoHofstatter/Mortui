@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- App icon (exe + window): a pale skull on a dark blood-red rounded tile. Placeholder (slice 26). -->
+  <defs>
+    <linearGradient id="tile" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#5a1418"/>
+      <stop offset="1" stop-color="#1c0608"/>
+    </linearGradient>
+    <linearGradient id="bone" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0" stop-color="#f4ecd8"/>
+      <stop offset="1" stop-color="#c8bc9e"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="44" ry="44" fill="url(#tile)" stroke="#0e0304" stroke-width="8"/>
+  <ellipse cx="128" cy="110" rx="78" ry="72" fill="url(#bone)" stroke="#2a1a14" stroke-width="7"/>
+  <rect x="84" y="150" width="88" height="56" rx="14" ry="14" fill="url(#bone)" stroke="#2a1a14" stroke-width="7"/>
+  <ellipse cx="128" cy="150" rx="60" ry="14" fill="#d9ceb2"/>
+  <ellipse cx="98" cy="118" rx="22" ry="25" fill="#1a0b0b"/>
+  <ellipse cx="158" cy="118" rx="22" ry="25" fill="#1a0b0b"/>
+  <circle cx="102" cy="122" r="6" fill="#c4262c"/>
+  <circle cx="154" cy="122" r="6" fill="#c4262c"/>
+  <polygon points="128,140 117,162 139,162" fill="#1a0b0b"/>
+  <line x1="106" y1="178" x2="106" y2="204" stroke="#2a1a14" stroke-width="6"/>
+  <line x1="128" y1="178" x2="128" y2="206" stroke="#2a1a14" stroke-width="6"/>
+  <line x1="150" y1="178" x2="150" y2="204" stroke="#2a1a14" stroke-width="6"/>
+</svg>
